@@ -573,7 +573,9 @@ public:
         presetFolder.onClick=[this]{if(presetDirectory.isDirectory()||presetDirectory.createDirectory())presetDirectory.revealToUser();else presetStatus.setText("The preset folder could not be created.",juce::dontSendNotification);};
         for(auto* l:{&presetStatus,&presetCount}){l->setFont(juce::FontOptions(10.f));l->setColour(juce::Label::textColourId,mutedColour);l->setJustificationType(juce::Justification::topLeft);l->setMinimumHorizontalScale(1.f);}
         presetStatus.setComponentID("synthPresetStatus");presetCount.setComponentID("synthPresetCount");
-        presetView_={&presetList,&presetBank,&presetType,&presetSearch,&presetNameEditor,&presetSaveType,&presetSave,&presetDelete,&presetFolder,&presetStatus,&presetCount};
+        presetUndo.setButtonText("UNDO LOAD");presetUndo.setComponentID("synthPresetUndo");presetUndo.setTooltip("Return to the settings (and imported wavetables) from just before the last preset was loaded");
+        presetUndo.onClick=[this]{undoPresetLoad();};presetUndo.setEnabled(false);
+        presetView_={&presetList,&presetBank,&presetType,&presetSearch,&presetNameEditor,&presetSaveType,&presetSave,&presetDelete,&presetFolder,&presetUndo,&presetStatus,&presetCount};
         for(auto* c:presetView_)addChildComponent(*c);
         for(const auto* id:{"synthVoices","synthOctave"}){auto s=std::make_unique<Knob>(state,id,juce::String(id)=="synthVoices"?"VOICES":"OCTAVE");header.push_back(s.get());add(std::move(s));}
         // Oscillators A, B and C
@@ -733,6 +735,9 @@ public:
                 if(built==nullptr){presetStatus.setText("The preset holds a damaged wavetable.",juce::dontSendNotification);return;}
                 built->sourceFrames=t.sourceFrames;built->sourceFrameSize=t.sourceFrameSize;tables[size_t(t.osc)]=std::move(built);}
         }
+        // What UNDO LOAD returns to: every carried parameter as it is now, the oscillators' tables, and the preset that was loaded.
+        undo.values=presetNormalsNow();for(int o=0;o<synthOscCount;++o)undo.tables[size_t(o)]=processor.synthEngine().sharedTable(o);
+        undo.name=currentPreset;undo.user=currentUser;undo.valid=true;presetUndo.setEnabled(true);
         // The tables go in first: an oscillator whose switch the preset turns on finds its table there. An oscillator the preset has no table for keeps its own.
         for(int o=0;o<synthOscCount;++o)if(tables[size_t(o)]!=nullptr)processor.setSynthTable(o,std::move(tables[size_t(o)]));
         for(const auto& [parameter,normal]:presetNormals(preset)){
@@ -740,6 +745,19 @@ public:
             parameter->beginChangeGesture();parameter->setValueNotifyingHost(normal);parameter->endChangeGesture();
         }
         setCurrentPreset(preset.name,preset.user);
+        updateModes();repaint();
+    }
+    // Returns to the settings and tables from just before the last preset load (one step; a second press does nothing).
+    bool canUndoPresetLoad() const noexcept {return undo.valid;}
+    void undoPresetLoad() {
+        if(!undo.valid)return;
+        for(int o=0;o<synthOscCount;++o)processor.restoreSynthTable(o,std::move(undo.tables[size_t(o)]));
+        for(const auto& [parameter,normal]:undo.values){
+            if(std::abs(normal-parameter->getValue())<1e-6f)continue;
+            parameter->beginChangeGesture();parameter->setValueNotifyingHost(normal);parameter->endChangeGesture();
+        }
+        const auto name=undo.name;const bool user=undo.user;undo={};presetUndo.setEnabled(false);
+        setCurrentPreset(name,user);disarmPresetButtons();presetStatus.setText("Returned to the settings before the load.",juce::dontSendNotification);
         updateModes();repaint();
     }
     // The preset browser in the lower row (a view of the page, not a parameter).
@@ -881,7 +899,7 @@ public:
          presetBank.setBounds(left.removeFromTop(20));left.removeFromTop(4);presetType.setBounds(left.removeFromTop(20));left.removeFromTop(4);presetSearch.setBounds(left.removeFromTop(20));left.removeFromTop(4);presetCount.setBounds(left);
          presetNameEditor.setBounds(right.removeFromTop(20));right.removeFromTop(4);presetSaveType.setBounds(right.removeFromTop(20));right.removeFromTop(4);
          {auto row=right.removeFromTop(20);presetSave.setBounds(row.removeFromLeft(row.getWidth()/2-2));row.removeFromLeft(4);presetDelete.setBounds(row);}
-         right.removeFromTop(4);presetFolder.setBounds(right.removeFromTop(18));right.removeFromTop(4);presetStatus.setBounds(right);}
+         right.removeFromTop(4);{auto row=right.removeFromTop(18);presetFolder.setBounds(row.removeFromLeft(row.getWidth()/2-2));row.removeFromLeft(4);presetUndo.setBounds(row);}right.removeFromTop(4);presetStatus.setBounds(right);}
         {auto r=p[8].first.reduced(8,6);r.removeFromTop(16);auto sub=r.removeFromTop(r.getHeight()/2);
          auto head=sub.removeFromTop(18);subOn->setBounds(head.removeFromLeft(50));sub.removeFromTop(3);
          auto menus=sub.removeFromLeft(sub.getWidth()*3/5);subOctave->setBounds(menus.removeFromTop(20));menus.removeFromTop(3);subShape->setBounds(menus.removeFromTop(20));
@@ -1050,6 +1068,14 @@ private:
         }
         return out;
     }
+    // Every carried parameter with the normalised value it holds now.
+    std::vector<std::pair<juce::RangedAudioParameter*,float>> presetNormalsNow() const {
+        std::vector<std::pair<juce::RangedAudioParameter*,float>> out;
+        for(auto* raw:processor.getParameters())if(auto* parameter=dynamic_cast<juce::RangedAudioParameter*>(raw);parameter!=nullptr&&synthPresets::carries(parameter->getParameterID()))out.push_back({parameter,parameter->getValue()});
+        return out;
+    }
+    struct PresetUndo {bool valid{};std::vector<std::pair<juce::RangedAudioParameter*,float>> values;std::array<std::shared_ptr<const SynthUserTable>,synthOscCount> tables;juce::String name;bool user{};};
+    PresetUndo undo;
     int currentPresetIndex() const {
         if(currentPreset.isNotEmpty())for(int i=0;i<int(presets.size());++i)if(presets[size_t(i)].user==currentUser && presets[size_t(i)].name==currentPreset)return i;
         return -1;
@@ -1180,7 +1206,7 @@ private:
     juce::Component* on{};juce::Component* type{};juce::Component* output{};juce::Slider* character{};juce::Component* source{};juce::Component* insert{};
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> characterAttachment;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::ArrowButton presetPrev{"Previous preset",.5f,inkColour},presetNext{"Next preset",0.f,inkColour};juce::TextButton presetButton,presetSave,presetDelete,presetFolder;juce::ListBox presetList;juce::ComboBox presetBank,presetType,presetSaveType;
+    juce::ArrowButton presetPrev{"Previous preset",.5f,inkColour},presetNext{"Next preset",0.f,inkColour};juce::TextButton presetButton,presetSave,presetDelete,presetFolder,presetUndo;juce::ListBox presetList;juce::ComboBox presetBank,presetType,presetSaveType;
     juce::TextEditor presetSearch,presetNameEditor;juce::Label presetStatus,presetCount;std::vector<juce::Component*> presetView_;
     std::vector<SynthPreset> presets;std::vector<int> shownPresets;juce::File presetDirectory{synthPresets::defaultDirectory()};int unreadablePresets{};bool listed{};
     std::vector<std::pair<juce::RangedAudioParameter*,float>> presetTargets;juce::String currentPreset,presetShownText;

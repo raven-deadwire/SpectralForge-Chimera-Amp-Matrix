@@ -502,6 +502,16 @@ void contractAndPatches() {
     for(int patch=1;patch<int(patches.size());++patch){Host x;for(const auto& [id,v]:patches[size_t(patch)].values)x.set(id.toRawUTF8(),v);x.set("synthOn",1);x.set("synthSource",2);
         const double level=rms(render(x,24000,silence(),hold({57})).l,2400,12000);line+=std::string(" ")+patches[size_t(patch)].name+" "+juce::String(db(level),1).toStdString()+" dBFS;";require(level>1e-3,"A factory patch is silent");}
     std::cout<<"MEASURE factory patches, A3:"<<line<<"\n";
+    // The host is told how long the synth rings on (docs/SYNTH_POLISH.md).
+    {auto p=std::make_unique<ChimeraProcessor>();const auto put=[&](const char* id,float v){auto* q=p->parameters().getParameter(id);require(q!=nullptr,std::string("no parameter ")+id);q->setValueNotifyingHost(q->convertTo0to1(v));};
+     put("synthFxDelayOn",1);put("synthFxReverbOn",1);const double off=p->getTailLengthSeconds();
+     put("synthFxDelayOn",0);put("synthFxReverbOn",0);put("synthOn",1);put("synthAmpRelease",300);const double on=p->getTailLengthSeconds()-off;
+     put("synthFxDelayOn",1);put("synthFxDelaySync",0);put("synthFxDelayTime",500);put("synthFxDelayFeedback",50);const double delay=p->getTailLengthSeconds()-off-on;
+     put("synthFxDelaySync",4);const double synced=p->getTailLengthSeconds()-off-on;
+     put("synthFxDelaySync",0);put("synthFxDelayTime",2000);put("synthFxDelayFeedback",95);const double longest=p->getTailLengthSeconds()-off-on;
+     put("synthFxDelayOn",0);put("synthFxReverbOn",1);put("synthFxReverbDecay",3);const double reverb=p->getTailLengthSeconds()-off-on;
+     std::cout<<"MEASURE reported tail: synth on adds "<<on<<" s (release 0.3 s); delay 500 ms at 50 % adds "<<delay<<" s (10 repeats to -60 dB: 4.98); 1/8 at 120 BPM "<<synced<<" s (2.49); 2 s at 95 % "<<longest<<" s (held at 60); reverb 3 s adds "<<reverb<<" s\n";
+     require(std::abs(on-.3)<1e-3 && std::abs(delay-4.983)<.01 && std::abs(synced-2.491)<.01 && std::abs(longest-60)<1e-6 && std::abs(reverb-3)<1e-3,"The synth's reported tail is wrong, or reported while the synth is off");}
     std::cout<<"PASS off contract, full load bounded and allocation-free, factory patches sound\n";
 }
 
@@ -1235,6 +1245,42 @@ void processorInsertsAndPage() {
        file.replaceWithText(text);}
       for(const char* name:{"Table Lead","No Table"})dir.getChildFile(juce::String(name)+".chimerasynth").deleteFile();
       p->clearSynthTable(1);page.applyPatch(0);page.refreshPresets();nameEditor->setText("Glass Pad",true);pumpNow();
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Glass Pad")row=i;list->selectRow(row);}}
+     // UNDO LOAD (docs/SYNTH_POLISH.md): one step back to the settings, the tables and the preset name from before the load.
+     {auto* undoButton=static_cast<juce::Button*>(page.control("synthPresetUndo"));auto* status=static_cast<juce::Label*>(page.control("synthPresetStatus"));
+      const auto wavOf=[&](int frames){const auto wav=juce::File::createTempFile(".wav");juce::AudioBuffer<float> b(1,frames*2048);for(int k=0;k<frames;++k)for(int n=0;n<2048;++n)b.setSample(0,k*2048+n,float(.5*std::sin(2*pi*(k+1)*n/2048)));
+          juce::WavAudioFormat format;auto stream=wav.createOutputStream();std::unique_ptr<juce::AudioFormatWriter> w(format.createWriterFor(stream.get(),48000,1,24,{},0));stream.release();w->writeFromAudioSampleBuffer(b,0,b.getNumSamples());return wav;};
+      // A preset that holds a three-frame table for oscillator B.
+      {const auto wav=wavOf(3);require(page.importTable(1,wav).wasOk(),"The table for the undo test was not imported");wav.deleteFile();}
+      nameEditor->setText("Undo Three",true);pumpNow();click("synthPresetSave");
+      // Now the project: a five-frame table in B, the cutoff at 1111 Hz, preset "Glass Pad" loaded and edited.
+      {const auto wav=wavOf(5);require(page.importTable(1,wav).wasOk(),"The second table for the undo test was not imported");wav.deleteFile();}
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Glass Pad")row=i;list->selectRow(row);}
+      {const auto wav=wavOf(5);require(page.importTable(1,wav).wasOk(),"The table was not imported again");wav.deleteFile();}
+      put("synthCutoff",1111);put("synthFxDelayOn",1);const auto mine=p->synthEngine().sharedTable(1);
+      require(mine!=nullptr && mine->frames==5 && page.currentPresetName()=="Glass Pad" && page.currentPresetEdited(),"The state before the load is not as the test needs it");
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Undo Three")row=i;require(row>=0,"The undo test preset is not listed");list->selectRow(row);}
+      require(p->synthEngine().sharedTable(1)->frames==3 && page.currentPresetName()=="Undo Three" && std::abs(raw("synthCutoff")-1111)>1 && undoButton->isEnabled() && page.canUndoPresetLoad(),"Loading the preset did not replace the table, or UNDO LOAD is not offered");
+      writes.gestures=0;writes.changes.clear();click("synthPresetUndo");
+      require(p->synthEngine().sharedTable(1)==mine && std::abs(raw("synthCutoff")-1111)<.5f && raw("synthFxDelayOn")>.5f && raw("synthOscBImported")>.5f && page.currentPresetName()=="Glass Pad" && page.currentPresetEdited(),
+              "UNDO LOAD did not bring back the table, the settings and the preset name");
+      require(!undoButton->isEnabled() && !page.canUndoPresetLoad() && writes.gestures==2*int(writes.changes.size()) && !writes.changes.empty() && status->getText().contains("before the load"),"UNDO LOAD is not one gesture per parameter, or stays armed");
+      writes.changes.clear();page.undoPresetLoad();require(writes.changes.empty(),"A second UNDO LOAD changed something");
+      // An oscillator that had no table gets none back.
+      p->clearSynthTable(1);{int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Undo Three")row=i;list->selectRow(row);}
+      require(p->synthEngine().sharedTable(1)!=nullptr,"The preset's table was not loaded");click("synthPresetUndo");
+      require(p->synthEngine().sharedTable(1)==nullptr && raw("synthOscBImported")<.5f,"UNDO LOAD left a table in an oscillator that had none");
+      // The preset name follows an A/B switch: each slot keeps the one loaded in it.
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="My Bass")row=i;list->selectRow(row);}
+      require(page.currentPresetName()=="My Bass","The preset for slot A was not loaded");
+      p->selectComparison(1);(void)page.currentPresetEdited();const auto inB=page.currentPresetName();
+      page.applyPatch(2);require(page.currentPresetName()=="Seidr Dynamic","The preset for slot B was not loaded");
+      p->selectComparison(0);(void)page.currentPresetEdited();const auto backInA=page.currentPresetName();const bool editedA=page.currentPresetEdited();
+      p->selectComparison(1);(void)page.currentPresetEdited();const auto backInB=page.currentPresetName();
+      std::cout<<"MEASURE preset name across A/B: A \"My Bass\"; first time in B \""<<inB<<"\"; B loads \"Seidr Dynamic\"; back in A \""<<backInA<<"\" (edited: "<<(editedA?"yes":"no")<<"); back in B \""<<backInB<<"\"\n";
+      require(backInA=="My Bass" && !editedA && backInB=="Seidr Dynamic","The preset name does not follow an A/B switch");
+      p->selectComparison(0);(void)page.currentPresetEdited();
+      dir.getChildFile("Undo Three.chimerasynth").deleteFile();page.applyPatch(0);page.refreshPresets();
       {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Glass Pad")row=i;list->selectRow(row);}}
      // A hand-written file: values beyond a control's range are held at its limit; parameters it does not name take their defaults.
      dir.getChildFile("Wild.chimerasynth").replaceWithText("{\"format\":\"chimera-synth-preset\",\"version\":1,\"category\":\"FX\",\"parameters\":{\"synthCutoff\":1e8,\"synthResonance\":-50,\"synthFilterType\":99,\"synthOn\":0,\"synthNotThere\":1}}");
