@@ -279,7 +279,8 @@ public:
         } else if(shimmerUsed) clearShimmer();
         // The wet sum is shaped only away from the defaults (low cut off, tone flat, width as made).
         // The tempo shape: its level is followed over 3 ms, so the Chop and the end of Rewind do not click.
-        const int shape=k.shape>reverbShapeOff && k.shape<reverbShapeCount?k.shape:reverbShapeOff;
+        // A drawn shape stands in for the chosen one: it runs whatever TYPE says, Off included.
+        const int shape=k.shapeDrawn?int(reverbShapeCount):k.shape>reverbShapeOff && k.shape<reverbShapeCount?k.shape:reverbShapeOff;
         const float shapeDepth=juce::jlimit(0.f,1.f,k.shapeDepth),shapePole=spatial_detail::onePole(1./(juce::MathConstants<double>::twoPi*.003),rate);
         // In seconds the pass runs freely at its own length; in bars it follows the tempo and the host's position.
         const double shapeStep=k.shapeInSeconds?1./(double(juce::jlimit(reverbShapeMinSeconds,reverbShapeMaxSeconds,k.shapeSeconds))*rate):juce::jlimit(20.,999.,k.tempo)/60./rate/reverbShapeBeats[juce::jlimit(0,reverbShapeLengthCount-1,k.shapeLength)];
@@ -338,7 +339,7 @@ public:
             const float widthNow=shaped?widthGain.getNextValue():1.f;
             const float driftNow=drifting?driftDepth.getNextValue():0.f,keyNow=keyed?keyAmount.getNextValue():0.f;
             bool converterTick=false;if(converter!=reverbConverterOff){converterPhase+=converterStep;if(converterPhase>=1.){converterPhase-=1.;converterTick=true;}}
-            if(shaping){shapeValue=reverbShapeCurved(reverbShapeLevel(shape,shapePhase),shapeCurve);const float target=1.f-shapeDepth*(1.f-shapeValue);shapeLevel+=shapePole*(target-shapeLevel);shapePhase+=shapeStep;shapePhase-=std::floor(shapePhase);}
+            if(shaping){shapeValue=reverbShapeCurved(k.shapeDrawn?reverbShapeDrawnLevel(k.shapeSteps,shapePhase):reverbShapeLevel(shape,shapePhase),shapeCurve);const float target=1.f-shapeDepth*(1.f-shapeValue);shapeLevel+=shapePole*(target-shapeLevel);shapePhase+=shapeStep;shapePhase-=std::floor(shapePhase);}
             const bool extended=weights[3]>0.f||weights[4]>0.f||weights[5]>0.f;
             if(extended!=extendedActive){if(!extended)clearExtended();extendedActive=extended;}
             float gate=1.f;

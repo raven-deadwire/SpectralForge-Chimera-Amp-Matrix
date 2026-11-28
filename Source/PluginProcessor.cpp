@@ -990,6 +990,7 @@ spectralforge::appendPostReverbShapeMoreParameters(p);
 spectralforge::appendPostReverbCharacterParameters(p);
 spectralforge::appendPostReverbShimmerParameters(p);
 spectralforge::appendPostReverbKeyParameters(p);
+spectralforge::appendPostReverbDrawParameters(p);
 return p;
 }
 

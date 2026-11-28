@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cmath>
 #include <limits>
 
@@ -40,6 +41,9 @@ struct ReverbControls {
     int keyScale{0};         // index into reverbKeyScales
     float keyTuneCents{0.f}; // -50 .. +50
     float keyRing{.5f};      // 0 = broad .. 1 = narrow, ringing long
+    // A drawn shape (docs/POST_REVERB_DRAW.md): sixteen levels through the pass, in place of the chosen shape.
+    bool shapeDrawn{false};
+    std::array<float,16> shapeSteps{1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f,1.f};
     float decaySeconds{0.f}; // below reverbDecayMinSeconds: SIZE sets the decay; from there up: the time to fall 60 dB
 };
 enum ReverbShape {reverbShapeOff=0,reverbShapeRise,reverbShapeRewind,reverbShapeChop,reverbShapeTide,reverbShapeDuck,reverbShapeCount};
@@ -60,6 +64,11 @@ inline constexpr double reverbKeyOverlapDb[2][6]{{6.5,5.1,3.67,2.3,1.15,.4},{5.0
 inline double reverbKeyOverlap(int notesToTheOctave,float ring) noexcept {
     const double at=double(ring<0.f?0.f:ring>1.f?1.f:ring)*10.;if(at>=5.)return reverbKeyOverlapDb[notesToTheOctave<7?1:0][5]*(at<6.?6.-at:0.);
     const int i=int(at);const double* row=reverbKeyOverlapDb[notesToTheOctave<7?1:0];return row[i]+(at-i)*(row[i+1]-row[i]);
+}
+inline constexpr int reverbShapeStepCount=16;
+// The drawn shape's level at `phase`: the step the phase is in, held through it.
+inline float reverbShapeDrawnLevel(const std::array<float,16>& steps,double phase) noexcept {
+    const double p=phase-std::floor(phase);const int i=int(p*reverbShapeStepCount);const float v=steps[size_t(i<0?0:i>=reverbShapeStepCount?reverbShapeStepCount-1:i)];return v<0.f?0.f:v>1.f?1.f:v;
 }
 inline constexpr int reverbShimmerIntervalCount=3;
 inline constexpr double reverbShimmerRatios[reverbShimmerIntervalCount]{2.,1.5,.5};   // an octave up, a fifth up, an octave down
