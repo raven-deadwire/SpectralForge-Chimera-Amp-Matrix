@@ -37,8 +37,8 @@ order be changed.
 
 ## Parameters and compatibility
 
-- One parameter appended at version hint 46, after the POST reverb decay
-  bank: `synthFxOrder`, default "Chorus > Phaser > Delay > Reverb > EQ".
+- One parameter appended at version hint 50, after the POST reverb key
+  bank (the last one): `synthFxOrder`, default "Chorus > Phaser > Delay > Reverb > EQ".
   Automatable.
 - At the default the rack is as it was: the tests that compare it sample for
   sample still pass.

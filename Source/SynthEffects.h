@@ -26,7 +26,7 @@ inline constexpr double synthFxEqLowHz = 200.0, synthFxEqHighHz = 4000.0;
 // 120 orders of the five effects, so every value is a whole order. Index 0
 // is Chorus, Phaser, Delay, Reverb, EQ - the rack as it was. The orders are
 // in dictionary order of the effects' numbers.
-inline constexpr int synthFxOrderParameterVersion = 46, synthFxOrderParameterCount = 1, synthFxOrderCount = 120;
+inline constexpr int synthFxOrderParameterVersion = 50, synthFxOrderParameterCount = 1, synthFxOrderCount = 120;
 inline std::array<int, synthEffectCount> synthFxOrder(int index) noexcept {
     std::array<int, synthEffectCount> left{0, 1, 2, 3, 4}, order{};
     int rest = std::clamp(index, 0, synthFxOrderCount - 1), block = synthFxOrderCount;
@@ -48,7 +48,7 @@ inline juce::StringArray synthFxOrderNames() {
     for (int index = 0; index < synthFxOrderCount; ++index) { juce::StringArray parts;for (const int e : synthFxOrder(index)) parts.add(effects[e]);names.add(parts.joinIntoString(" > ")); }
     return names;
 }
-// Appended at version hint 46, after the POST reverb decay bank (the last bank so far).
+// Appended at version hint 50, after the POST reverb key bank (the last bank so far).
 inline void appendSynthFxOrderParameter(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
     layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"synthFxOrder", synthFxOrderParameterVersion}, "Synth effect order", synthFxOrderNames(), 0));
 }

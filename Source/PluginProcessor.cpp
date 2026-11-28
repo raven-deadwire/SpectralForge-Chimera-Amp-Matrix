@@ -986,7 +986,11 @@ spectralforge::appendPostReverbControlParameters(p);
 // POST reverb tempo shape for every slot, version hint 44 (docs/POST_REVERB_SHAPE.md).
 spectralforge::appendPostReverbShapeParameters(p);
 spectralforge::appendPostReverbDecayParameters(p);
-// SYNTH effect order, version hint 46 (docs/SYNTH_EFFECT_ORDER.md).
+spectralforge::appendPostReverbShapeMoreParameters(p);
+spectralforge::appendPostReverbCharacterParameters(p);
+spectralforge::appendPostReverbShimmerParameters(p);
+spectralforge::appendPostReverbKeyParameters(p);
+// SYNTH effect order, version hint 50 (docs/SYNTH_EFFECT_ORDER.md).
 spectralforge::appendSynthFxOrderParameter(p);
 return p;
 }
