@@ -36,7 +36,8 @@ Wavetable import is not in this change.
 - Copying a file into or out of that folder is how presets are shared.
 - The file is JSON: a format name, a format version (1), a type and the
   parameters by id with their real values (Hz, %, dB, list positions).
-- A file is refused when it is over 256 KB, is not this format, is from a
+- A file is refused when it is over 4 MB (256 KB before presets carried
+  wavetables, docs/SYNTH_PRESET_TABLES.md), is not this format, is from a
   newer format version, or holds a value that is not a finite number. Refused
   files are counted under the list, not shown.
 - When a file is read, ids that presets do not carry and ids this version

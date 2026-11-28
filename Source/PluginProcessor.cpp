@@ -806,6 +806,11 @@ juce::Result ChimeraProcessor::loadSynthTable(int osc,const juce::File& file,int
     setRawParameter(spectralforge::synthWavetableID(osc,"Imported"),1);
     return result;
 }
+void ChimeraProcessor::setSynthTable(int osc,std::unique_ptr<spectralforge::SynthUserTable> table)
+{
+    if(osc<0 || osc>=spectralforge::synthOscCount || table==nullptr)return;
+    synth.swapTable(osc,std::move(table));   // the replaced table is destroyed here, on this thread
+}
 void ChimeraProcessor::clearSynthTable(int osc)
 {
     if(osc<0 || osc>=spectralforge::synthOscCount)return;

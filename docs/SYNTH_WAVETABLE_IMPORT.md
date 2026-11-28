@@ -69,8 +69,9 @@ Chosen in the oscillator's table menu.
   shapes play, as if it were off.
 - No earlier parameter changed. The table menu's parameter (`synthOscATable`
   ...) still holds the built-in table.
-- A patch or a preset carries the three switches (187 parameters now), but
-  not the table itself.
+- A patch or a preset carries the three switches (187 parameters now). A
+  user preset also carries the table an oscillator plays
+  (docs/SYNTH_PRESET_TABLES.md); a factory preset does not.
 
 ## In the project
 
@@ -82,8 +83,6 @@ Chosen in the oscillator's table menu.
 
 ## Not done
 
-- Presets do not carry imported tables. A preset saved with an imported
-  table plays the built-in table on a project that has none.
 - No library of imported tables: a table lives in the project it was
   imported into, one per oscillator.
 - No drag and drop for tables, and no export.
