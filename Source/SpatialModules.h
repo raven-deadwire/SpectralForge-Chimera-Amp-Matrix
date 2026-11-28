@@ -181,19 +181,20 @@ class SpaceModule {
     // Key (docs/POST_REVERB_KEY.md): one two-pole resonator for each note of the key in range, on the reverb.
     struct KeyNote {float b0{},a1{},a2{};};std::array<KeyNote,reverbKeyMaxNotes> keyNotes{};int keyCount{};float keyGain{1.f};
     std::array<std::array<std::array<float,4>,reverbKeyMaxNotes>,2> keyState{};juce::SmoothedValue<float> keyAmount;
-    int keySetRoot{-1},keySetScale{-1};float keySetTune{1e9f},keySetRing{-1.f};bool keyUsed{};
+    int keySetRoot{-1},keySetScale{-1},keySetNotes{-1};float keySetTune{1e9f},keySetRing{-1.f};bool keyUsed{};
     void clearKey() noexcept {keyState={};keyUsed=false;}
-    void setKey(int root,int scale,float cents,float ring) noexcept {
-        if(root==keySetRoot && scale==keySetScale && cents==keySetTune && ring==keySetRing)return;
-        keySetRoot=root;keySetScale=scale;keySetTune=cents;keySetRing=ring;keyCount=0;double passed=0;const double q=reverbKeyQ(ring);
+    // `notes`: the pitch classes to ring as a mask, or 0 for the root and scale.
+    void setKey(int root,int scale,float cents,float ring,int notes) noexcept {
+        if(root==keySetRoot && scale==keySetScale && cents==keySetTune && ring==keySetRing && notes==keySetNotes)return;
+        keySetRoot=root;keySetScale=scale;keySetTune=cents;keySetRing=ring;keySetNotes=notes;keyCount=0;double passed=0;const double q=reverbKeyQ(ring);
         for(int note=reverbKeyLowestNote;note<=reverbKeyHighestNote && keyCount<reverbKeyMaxNotes;++note) {
-            if(!reverbKeyHolds(scale,root,note))continue;
+            if(notes?((notes>>(note%12))&1)==0:!reverbKeyHolds(scale,root,note))continue;
             const double hz=reverbKeyHz(note,cents);if(hz>=rate*.45)break;
             const double width=hz/q,r=std::exp(-juce::MathConstants<double>::pi*width/rate),w=juce::MathConstants<double>::twoPi*hz/rate;
             keyNotes[(size_t)keyCount++]={float(.5*(1.-r*r)),float(-2.*r*std::cos(w)),float(r*r)};passed+=.5*juce::MathConstants<double>::pi*width/(1.+(hz/reverbKeyColourHz)*(hz/reverbKeyColourHz));
         }
         // The resonators together pass this share of a reverb's power (see reverbKeyOverlap): the gain gives it back.
-        int toTheOctave=0;for(const int step:reverbKeyScales[scale])toTheOctave+=step>=0;
+        int toTheOctave=0;if(notes){for(int bit=0;bit<12;++bit)toTheOctave+=(notes>>bit)&1;}else for(const int step:reverbKeyScales[scale])toTheOctave+=step>=0;
         const double whole=reverbKeyColourHz*std::atan(.5*rate/reverbKeyColourHz),share=passed*std::pow(10.,reverbKeyOverlap(toTheOctave,ring)/10.)/whole;
         keyGain=share>0.?float(std::sqrt(juce::jmin(400.,1./share))):1.f;
     }
@@ -300,7 +301,7 @@ public:
         // KEY: the reverb through the key's resonators, crossed with the reverb as it is by the amount.
         keyAmount.setTargetValue(juce::jlimit(0.f,1.f,k.keyAmount));
         const bool keyed=keyAmount.isSmoothing() || keyAmount.getTargetValue()>0.f;
-        if(keyed){keyUsed=true;setKey(juce::jlimit(0,11,k.keyRoot),juce::jlimit(0,reverbKeyScaleCount-1,k.keyScale),juce::jlimit(-50.f,50.f,k.keyTuneCents),juce::jlimit(0.f,1.f,k.keyRing));}
+        if(keyed){keyUsed=true;setKey(juce::jlimit(0,11,k.keyRoot),juce::jlimit(0,reverbKeyScaleCount-1,k.keyScale),juce::jlimit(-50.f,50.f,k.keyTuneCents),juce::jlimit(0.f,1.f,k.keyRing),k.keyFromMidi?k.keyNotes&0xfff:0);}
         else if(keyUsed)clearKey();
         const bool shaped=keyed || converter!=reverbConverterOff || dirt>0.f || drifting || shaping || cutHz>reverbLowCutMinHz || toneAmount.isSmoothing() || toneAmount.getTargetValue()!=0.f || widthGain.isSmoothing() || widthGain.getTargetValue()!=1.f;
         if(!shaped && shapeUsed)clearShape();
