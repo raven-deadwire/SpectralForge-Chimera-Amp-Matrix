@@ -333,6 +333,21 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                     require(box!=nullptr && box->isShowing() && box->getNumItems()==choices.size(),"Reverb ALL is missing the key's ROOT or SCALE or one of its choices");
                     for(int choice=0;choice<choices.size();++choice){box->setSelectedId(choice+1,juce::sendNotificationSync);settle(20);require(box->getText()==choices[choice] && juce::roundToInt(processor.parameters().getRawParameterValue(id)->load())==choice,"Reverb ALL key menu callback is disconnected");}
                     box->setSelectedId(1,juce::sendNotificationSync);settle(20);}}
+                // A drawn shape (docs/POST_REVERB_DRAW.md): DRAW switches it on; a point in the display sets the step under it to the level at its height; TYPE is greyed meanwhile.
+                {auto* display=dynamic_cast<ReverbShapeDisplay*>(panel.findChildWithID(spectralforge::postSlotID(0,"reverbShapeDisplay")));require(display!=nullptr,"Reverb ALL is missing the shape display");
+                 const auto switchID=spectralforge::reverbDrawID(0,0);auto* button=find<juce::TextButton>(panel,switchID);auto* type=find<juce::ComboBox>(panel,spectralforge::reverbShapeID(0,0));
+                 require(button!=nullptr && button->isShowing() && type!=nullptr && display->getLocalBounds().contains(button->getBounds()),"Reverb ALL is missing the DRAW switch");
+                 const auto raw=[&](int step){return processor.parameters().getRawParameterValue(spectralforge::reverbDrawID(0,step))->load();};
+                 const auto point=[&](int step,float level){const auto area=display->plot();return juce::Point<float>(area.getX()+area.getWidth()*(float(step-1)+.5f)/16.f,area.getBottom()-area.getHeight()*level);};
+                 display->drawAt(point(3,.25f));display->endDraw();require(raw(3)==1,"The shape display draws while DRAW is off");
+                 button->triggerClick();settle(200);display->refresh();require(raw(0)>.5f && display->shownDrawn() && !type->isEnabled(),"Reverb ALL DRAW does not switch the drawn shape on and grey TYPE");
+                 display->drawAt(point(3,.25f));display->drawAt(point(4,.75f));display->drawAt(point(16,0.f));display->endDraw();settle(40);display->refresh();
+                 require(std::abs(raw(3)-.25f)<.02f && std::abs(raw(4)-.75f)<.02f && raw(16)<.02f && raw(1)==1 && std::abs(display->shownStep(2)-.25f)<.02f,"Drawing in the shape display does not set the steps under the points");
+                 set(processor,spectralforge::reverbShapeID(0,1),1.f);set(processor,spectralforge::reverbShapeMoreID(0,2),0.f);settle(60);display->refresh();
+                 require(std::abs(display->shownLevel(2.5/16.)-.25f)<.02f && std::abs(display->shownLevel(3.5/16.)-.75f)<.02f,"The shape display does not show the drawn steps as the level");
+                 if(scale==0)snapshot(panel,directory,"Native-Post-Reverb-ALL-Drawn");
+                 for(int step=1;step<=16;++step)set(processor,spectralforge::reverbDrawID(0,step),1.f);
+                 button->triggerClick();settle(200);display->refresh();require(raw(0)<.5f && !display->shownDrawn() && type->isEnabled(),"Reverb ALL DRAW does not switch the drawn shape off again");}
                 // DECAY (docs/POST_REVERB_DECAY.md): at its lowest it reads SIZE, above it reads seconds and writes its parameter; a double-click returns it.
                 {const auto id=spectralforge::reverbDecayID(0);auto* slider=find<juce::Slider>(panel,id);require(slider!=nullptr && slider->isShowing(),"Reverb ALL is missing DECAY");
                  const auto raw=[&]{return processor.parameters().getRawParameterValue(id)->load();};

@@ -16,15 +16,36 @@ public:
         setTitle("Reverb shape");setDescription("The level the reverb follows through one pass of the shape");
         for(int i=0;i<spectralforge::postReverbShapePerSlot;++i)values[(size_t)i]=processor.parameters().getRawParameterValue(spectralforge::reverbShapeID(slot,i));
         for(int i=0;i<spectralforge::postReverbShapeMorePerSlot;++i)more[(size_t)i]=processor.parameters().getRawParameterValue(spectralforge::reverbShapeMoreID(slot,i));
-        read();startTimerHz(30);
+        for(int i=0;i<spectralforge::postReverbDrawPerSlot;++i)draw[(size_t)i]=processor.parameters().getRawParameterValue(spectralforge::reverbDrawID(slot,i));
+        // DRAW (docs/POST_REVERB_DRAW.md): the switch for the drawn shape, in the display's top line. While it is on the display takes the mouse.
+        addAndMakeVisible(drawButton);drawButton.setButtonText("DRAW");drawButton.setClickingTogglesState(true);drawButton.setComponentID(spectralforge::reverbDrawID(slot,0));
+        drawButton.setTitle("Draw the reverb shape");drawButton.setTooltip("SHAPE / DRAW");
+        drawAttachment=std::make_unique<juce::ParameterAttachment>(*processor.parameters().getParameter(spectralforge::reverbDrawID(slot,0)),[this](float value){drawButton.setToggleState(value>.5f,juce::dontSendNotification);});drawAttachment->sendInitialUpdate();
+        drawButton.onClick=[this]{drawAttachment->setValueAsCompleteGesture(drawButton.getToggleState()?1.f:0.f);};
+        read();setInterceptsMouseClicks(drawn,true);startTimerHz(30);
     }
-    ~ReverbShapeDisplay() override {stopTimer();}
+    ~ReverbShapeDisplay() override {stopTimer();endDraw();}
+    void resized() override {drawButton.setBounds(getWidth()/2-28,3,56,17);}
+    // Drawing: the step under the point takes the level at its height. A gesture is opened for each step the first time it is touched and closed by endDraw.
+    void drawAt(juce::Point<float> at) {
+        if(!drawn)return;const auto area=plot();if(area.isEmpty())return;
+        const int step=juce::jlimit(0,spectralforge::reverbShapeStepCount-1,int((at.x-area.getX())/area.getWidth()*float(spectralforge::reverbShapeStepCount)));
+        const float level=juce::jlimit(0.f,1.f,(area.getBottom()-at.y)/area.getHeight());
+        if(auto* parameter=processor.parameters().getParameter(spectralforge::reverbDrawID(slot,step+1))){if(!touched[(size_t)step]){touched[(size_t)step]=true;parameter->beginChangeGesture();}parameter->setValueNotifyingHost(level);}
+        if(read())repaint();
+    }
+    void endDraw() {for(int step=0;step<spectralforge::reverbShapeStepCount;++step)if(touched[(size_t)step]){touched[(size_t)step]=false;if(auto* parameter=processor.parameters().getParameter(spectralforge::reverbDrawID(slot,step+1)))parameter->endChangeGesture();}}
+    void mouseDown(const juce::MouseEvent& e) override {drawAt(e.position);}
+    void mouseDrag(const juce::MouseEvent& e) override {drawAt(e.position);}
+    void mouseUp(const juce::MouseEvent&) override {endDraw();}
+    bool shownDrawn() const noexcept {return drawn;}
+    float shownStep(int step) const noexcept {return steps[(size_t)juce::jlimit(0,spectralforge::reverbShapeStepCount-1,step)];}
     // What is drawn, for the tests.
     int shownShape() const noexcept {return shape;}
     float shownDepth() const noexcept {return depth;}
     int shownLength() const noexcept {return length;}
     float shownPosition() const noexcept {return position;}
-    float shownLevel(double phase) const noexcept {return shape==spectralforge::reverbShapeOff?1.f:1.f-depth*(1.f-spectralforge::reverbShapeCurved(spectralforge::reverbShapeLevel(shape,phase),curve));}
+    float shownLevel(double phase) const noexcept {return !drawn && shape==spectralforge::reverbShapeOff?1.f:1.f-depth*(1.f-spectralforge::reverbShapeCurved(drawn?spectralforge::reverbShapeDrawnLevel(steps,phase):spectralforge::reverbShapeLevel(shape,phase),curve));}
     bool shownInSeconds() const noexcept {return inSeconds;}
     float shownSeconds() const noexcept {return seconds;}
     float shownCurve() const noexcept {return curve;}
@@ -35,30 +56,39 @@ public:
     void paint(juce::Graphics& g) override {
         const auto all=getLocalBounds().toFloat();
         g.setColour(juce::Colour(0xff0d1010));g.fillRoundedRectangle(all,4.f);g.setColour(juce::Colour(0xff2b302e));g.drawRoundedRectangle(all.reduced(.5f),4.f,1.f);
-        const auto area=plot();const bool off=shape==spectralforge::reverbShapeOff;
+        const auto area=plot();const bool off=!drawn && shape==spectralforge::reverbShapeOff;
         const juce::Colour ink=off?juce::Colour(0xff6c706a):juce::Colour(0xffd0b386);
         g.setFont(juce::FontOptions(10.5f));g.setColour(juce::Colour(0xffa4a79f));
-        g.drawText(inSeconds?juce::String("FREE"):juce::String(juce::roundToInt(tempo))+" BPM",juce::Rectangle<float>(area.getX(),4.f,90.f,16.f),juce::Justification::centredLeft);
-        g.drawText(off?juce::String("SHAPE OFF"):spectralforge::reverbShapeChoices()[shape]+" / "+(inSeconds?juce::String(seconds,2)+" s":spectralforge::reverbShapeLengthChoices()[length]),juce::Rectangle<float>(area.getRight()-200.f,4.f,200.f,16.f),juce::Justification::centredRight);
+        g.drawText(inSeconds?juce::String("FREE"):juce::String(juce::roundToInt(tempo))+" BPM",juce::Rectangle<float>(area.getX(),4.f,60.f,16.f),juce::Justification::centredLeft);
+        // The top line holds the tempo, the DRAW switch and the length; the shape's name is in the TYPE menu beside the display.
+        g.drawText(off?juce::String("OFF"):inSeconds?juce::String(seconds,2)+" s":spectralforge::reverbShapeLengthChoices()[length],juce::Rectangle<float>(area.getRight()-64.f,4.f,64.f,16.f),juce::Justification::centredRight);
         const int beats=shownDivisions();
         g.setColour(juce::Colour(0xff2b302e));for(int beat=0;beat<=beats;++beat){const float x=area.getX()+area.getWidth()*float(beat)/float(beats);g.drawVerticalLine(juce::roundToInt(x),area.getY(),area.getBottom());}
         g.drawHorizontalLine(juce::roundToInt(area.getBottom()),area.getX(),area.getRight());
-        juce::Path line;const int steps=juce::jmax(2,juce::roundToInt(area.getWidth()));
-        for(int i=0;i<=steps;++i){const double phase=juce::jmin(.999999,double(i)/double(steps));const float x=area.getX()+area.getWidth()*float(i)/float(steps),y=area.getBottom()-area.getHeight()*shownLevel(phase);if(i==0)line.startNewSubPath(x,y);else line.lineTo(x,y);}
+        // The drawn steps as they are set, behind the level they give once DEPTH and CURVE have acted.
+        if(drawn){const float width=area.getWidth()/float(spectralforge::reverbShapeStepCount);g.setColour(ink.withAlpha(.22f));
+            for(int step=0;step<spectralforge::reverbShapeStepCount;++step){const float height=area.getHeight()*juce::jlimit(0.f,1.f,steps[(size_t)step]);g.fillRect(area.getX()+width*float(step)+1.f,area.getBottom()-height,width-2.f,height);}}
+        juce::Path line;const int points=juce::jmax(2,juce::roundToInt(area.getWidth()));
+        for(int i=0;i<=points;++i){const double phase=juce::jmin(.999999,double(i)/double(points));const float x=area.getX()+area.getWidth()*float(i)/float(points),y=area.getBottom()-area.getHeight()*shownLevel(phase);if(i==0)line.startNewSubPath(x,y);else line.lineTo(x,y);}
         juce::Path fill=line;fill.lineTo(area.getRight(),area.getBottom());fill.lineTo(area.getX(),area.getBottom());fill.closeSubPath();
-        g.setColour(ink.withAlpha(off?.08f:.18f));g.fillPath(fill);g.setColour(ink);g.strokePath(line,juce::PathStrokeType(1.6f));
+        g.setColour(ink.withAlpha(off?.08f:drawn?.06f:.18f));g.fillPath(fill);g.setColour(ink);g.strokePath(line,juce::PathStrokeType(1.6f));
         if(!off && position>=0.f){const float x=area.getX()+area.getWidth()*juce::jlimit(0.f,1.f,position);g.setColour(juce::Colour(0xffe1dbce));g.drawVerticalLine(juce::roundToInt(x),area.getY(),area.getBottom());
             g.fillEllipse(x-3.f,area.getBottom()-area.getHeight()*shownLevel(juce::jmin(.999999,double(position)))-3.f,6.f,6.f);}
     }
 private:
     ChimeraProcessor& processor;int slot{};std::array<std::atomic<float>*,spectralforge::postReverbShapePerSlot> values{};std::array<std::atomic<float>*,spectralforge::postReverbShapeMorePerSlot> more{};
     int shape{},length{};float depth{1.f},position{-1.f},tempo{120.f},seconds{1.f},curve{0.f};bool inSeconds{};
+    std::array<std::atomic<float>*,spectralforge::postReverbDrawPerSlot> draw{};std::array<float,16> steps{};bool drawn{};std::array<bool,16> touched{};
+    juce::TextButton drawButton;std::unique_ptr<juce::ParameterAttachment> drawAttachment;
     bool read() {
         const int s=juce::jlimit(0,spectralforge::reverbShapeCount-1,juce::roundToInt(values[0]->load())),l=juce::jlimit(0,spectralforge::reverbShapeLengthCount-1,juce::roundToInt(values[2]->load()));
         const float d=juce::jlimit(0.f,1.f,values[1]->load()),where=processor.reverbShapePosition(slot),bpm=processor.currentTempo();
         const bool unit=more[0]->load()>.5f;const float time=more[1]->load(),bend=juce::jlimit(-1.f,1.f,more[2]->load());
         const bool changed=s!=shape || l!=length || d!=depth || where!=position || juce::roundToInt(bpm)!=juce::roundToInt(tempo) || unit!=inSeconds || time!=seconds || bend!=curve;
-        shape=s;length=l;depth=d;position=where;tempo=bpm;inSeconds=unit;seconds=time;curve=bend;return changed;
+        shape=s;length=l;depth=d;position=where;tempo=bpm;inSeconds=unit;seconds=time;curve=bend;
+        const bool on=draw[0]->load()>.5f;bool moved=on!=drawn;for(int step=0;step<spectralforge::reverbShapeStepCount;++step){const float v=draw[(size_t)step+1]->load();moved=moved || v!=steps[(size_t)step];steps[(size_t)step]=v;}
+        if(on!=drawn){drawn=on;setInterceptsMouseClicks(drawn,true);if(!drawn)endDraw();}
+        return changed || moved;
     }
     void timerCallback() override {if(read())repaint();}
 };
@@ -153,7 +183,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> enabledAttachment;std::vector<std::unique_ptr<NativeControlView>> controls;std::unique_ptr<ReverbShapeDisplay> shapeDisplay;
     void timerCallback() override {
         // The reverb shape's length is set in bars or in seconds: the one not in use is greyed.
-        if(family==2 && controls.size()>=15){const bool seconds=processor.parameters().getRawParameterValue(spectralforge::reverbShapeMoreID(slot,0))->load()>.5f;controls[13]->choice.setEnabled(!seconds);controls[14]->slider.setEnabled(seconds);}
+        if(family==2 && controls.size()>=15){const bool seconds=processor.parameters().getRawParameterValue(spectralforge::reverbShapeMoreID(slot,0))->load()>.5f;controls[13]->choice.setEnabled(!seconds);controls[14]->slider.setEnabled(seconds);
+            controls[11]->choice.setEnabled(processor.parameters().getRawParameterValue(spectralforge::reverbDrawID(slot,0))->load()<.5f);}   // TYPE is not read while the shape is drawn
         if(family==1 && !controls.empty()){controls.front()->slider.setEnabled(processor.parameters().getRawParameterValue(id("delaysync"))->load()<.5f);controls.front()->slider.updateText();}}
     void refreshModel(){const int selected=juce::jmax(0,model.getSelectedId()-1);reference.setText(juce::String::fromUTF8(spectralforge::modelInfo(family,selected).character),juce::dontSendNotification);reference.setTooltip(reference.getText());for(auto& control:controls)control->slider.getProperties().set("knobStyle",spectralforge::art::rackStyle(family,selected).knobStyle);repaint();}
 };
