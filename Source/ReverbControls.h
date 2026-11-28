@@ -83,6 +83,11 @@ struct ReverbKeyNotes {
     void allOff() noexcept {for(bool& h:held)h=false;holding=0;}
     void clear() noexcept {allOff();mask=0;}
 };
+inline constexpr int reverbShapeStepCount=16;
+// The drawn shape's level at `phase`: the step the phase is in, held through it.
+inline float reverbShapeDrawnLevel(const std::array<float,16>& steps,double phase) noexcept {
+    const double p=phase-std::floor(phase);const int i=int(p*reverbShapeStepCount);const float v=steps[size_t(i<0?0:i>=reverbShapeStepCount?reverbShapeStepCount-1:i)];return v<0.f?0.f:v>1.f?1.f:v;
+}
 inline constexpr int reverbShimmerIntervalCount=3;
 inline constexpr double reverbShimmerRatios[reverbShimmerIntervalCount]{2.,1.5,.5};   // an octave up, a fifth up, an octave down
 // The shifter's grain, the share of its output fed back into it at full (so octaves stack), and its low-pass.
