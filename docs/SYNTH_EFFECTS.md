@@ -69,7 +69,7 @@ safety stage, always in this order:
 
 ## Not done
 
-- The order of the effects is fixed, and there is one of each.
+- There is one of each effect. (Their order can be changed: docs/SYNTH_EFFECT_ORDER.md.)
 - No effect is a target in the modulation matrix.
 - No compressor, flanger or multi-mode filter in the rack. The distortion
   stays in the voice (docs/SYNTH_FILTERS.md).

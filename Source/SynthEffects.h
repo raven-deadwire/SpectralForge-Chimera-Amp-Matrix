@@ -22,6 +22,37 @@ inline constexpr std::array<double, 9> synthFxDelaySyncBeats{0., 2., 1., 1.5, .5
 inline constexpr double synthFxDelayMaxSeconds = 2.0;
 inline constexpr double synthFxEqLowHz = 200.0, synthFxEqHighHz = 4000.0;
 
+// The order of the rack (docs/SYNTH_EFFECT_ORDER.md): one choice among the
+// 120 orders of the five effects, so every value is a whole order. Index 0
+// is Chorus, Phaser, Delay, Reverb, EQ - the rack as it was. The orders are
+// in dictionary order of the effects' numbers.
+inline constexpr int synthFxOrderParameterVersion = 46, synthFxOrderParameterCount = 1, synthFxOrderCount = 120;
+inline std::array<int, synthEffectCount> synthFxOrder(int index) noexcept {
+    std::array<int, synthEffectCount> left{0, 1, 2, 3, 4}, order{};
+    int rest = std::clamp(index, 0, synthFxOrderCount - 1), block = synthFxOrderCount;
+    for (int k = 0; k < synthEffectCount; ++k) {
+        block /= synthEffectCount - k;
+        const int pick = rest / block;rest %= block;
+        order[size_t(k)] = left[size_t(pick)];
+        for (int i = pick; i + 1 < synthEffectCount - k; ++i) left[size_t(i)] = left[size_t(i + 1)];
+    }
+    return order;
+}
+// The index of an order; 0 when `order` is not each effect once.
+inline int synthFxOrderIndex(const std::array<int, synthEffectCount>& order) noexcept {
+    for (int index = 0; index < synthFxOrderCount; ++index) if (synthFxOrder(index) == order) return index;
+    return 0;
+}
+inline juce::StringArray synthFxOrderNames() {
+    juce::StringArray names;const auto effects = synthEffectNames();
+    for (int index = 0; index < synthFxOrderCount; ++index) { juce::StringArray parts;for (const int e : synthFxOrder(index)) parts.add(effects[e]);names.add(parts.joinIntoString(" > ")); }
+    return names;
+}
+// Appended at version hint 46, after the POST reverb decay bank (the last bank so far).
+inline void appendSynthFxOrderParameter(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"synthFxOrder", synthFxOrderParameterVersion}, "Synth effect order", synthFxOrderNames(), 0));
+}
+
 inline void appendSynthEffectsParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
     constexpr int v = synthEffectsParameterVersion;
     const auto toggle = [&](const char* id, const char* name) { layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{id, v}, name, false)); };
@@ -85,9 +116,10 @@ public:
         bool delayOn{}; int delaySync{4}; float delayMs{350.f}, delayFeedback{.35f}; bool delayPingPong{}; float delayMix{.3f};
         bool reverbOn{}; float reverbDecay{2.f}, reverbDamp{.4f}, reverbMix{.25f};
         bool eqOn{}; float eqLow{}, eqHigh{};
+        int order{};   // a synthFxOrder index; 0 is the rack as it was
         bool any() const noexcept { return chorusOn || phaserOn || delayOn || reverbOn || eqOn; }
     };
-    struct Pointers { std::array<std::atomic<float>*, synthEffectsParameterCount> a{}; };
+    struct Pointers { std::array<std::atomic<float>*, synthEffectsParameterCount> a{};std::atomic<float>* order{}; };
     static juce::StringArray parameterIDs() {
         return {"synthFxChorusOn", "synthFxChorusRate", "synthFxChorusDepth", "synthFxChorusMix",
                 "synthFxPhaserOn", "synthFxPhaserRate", "synthFxPhaserDepth", "synthFxPhaserFeedback", "synthFxPhaserMix",
@@ -98,6 +130,7 @@ public:
     void bind(juce::AudioProcessorValueTreeState& state) {
         const auto ids = parameterIDs();
         for (int i = 0; i < synthEffectsParameterCount; ++i) p.a[size_t(i)] = state.getRawParameterValue(ids[i]);
+        p.order = state.getRawParameterValue("synthFxOrder");   // null in a host without it: the first order
     }
     Settings read() const noexcept {
         const Settings d;int k = 0;
@@ -110,11 +143,13 @@ public:
         s.delayFeedback = f(35.f, 0.f, 95.f) * .01f;s.delayPingPong = on();s.delayMix = f(30.f, 0.f, 100.f) * .01f;
         s.reverbOn = on();s.reverbDecay = f(d.reverbDecay, .2f, 12.f);s.reverbDamp = f(40.f, 0.f, 100.f) * .01f;s.reverbMix = f(25.f, 0.f, 100.f) * .01f;
         s.eqOn = on();s.eqLow = f(0.f, -12.f, 12.f);s.eqHigh = f(0.f, -12.f, 12.f);
+        if (p.order != nullptr) { const float v = p.order->load();s.order = std::isfinite(v) ? juce::jlimit(0, synthFxOrderCount - 1, juce::roundToInt(v)) : 0; }
         return s;
     }
     void prepare(double sampleRate) {
         rate = sampleRate;
         ramp = 1.0 / (.02 * rate);
+        orderRamp = 1.0 / (.005 * rate);
         chorusLength = int(std::ceil(.04 * rate)) + 8;
         for (auto& b : chorus) b.assign(size_t(chorusLength), 0.f);
         delayLength = int(std::ceil(synthFxDelayMaxSeconds * rate)) + 8;
@@ -133,6 +168,7 @@ public:
         for (int e = 0; e < synthEffectCount; ++e) clear(e);
         dirty = {};
         delaySamples = 0;
+        orderGain = 1.0;
     }
     // True while any effect is on or still fading out: the rack must run.
     bool running(const Settings& s) const noexcept {
@@ -151,13 +187,27 @@ public:
             reverbDamp = .7 * double(s.reverbDamp);
         }
     }
-    // One stereo sample through the rack.
+    // Takes the order at once (the rack is not running, or the order cannot be heard).
+    void adopt(int order) noexcept { activeOrder = std::clamp(order, 0, synthFxOrderCount - 1);sequence = synthFxOrder(activeOrder);orderGain = 1.0; }
+    int order() const noexcept { return activeOrder; }
+    // One stereo sample through the rack, in its order. A new order is taken
+    // in a 5 ms dip of the synth's output (down, switch, up), so it does not
+    // click; with fewer than two effects sounding it is taken at once.
     void process(double& l, double& r, const Settings& s, double bpm) noexcept {
-        if (step(synthFxChorus, s.chorusOn, s.chorusMix)) chorusSample(l, r, s);
-        if (step(synthFxPhaser, s.phaserOn, s.phaserMix)) phaserSample(l, r, s);
-        if (step(synthFxDelay, s.delayOn, s.delayMix)) delaySample(l, r, s, bpm);
-        if (step(synthFxReverb, s.reverbOn, s.reverbMix)) reverbSample(l, r);
-        if (step(synthFxEq, s.eqOn, 1.f)) eqSample(l, r);
+        if (s.order != activeOrder) {
+            const bool on[synthEffectCount]{s.chorusOn, s.phaserOn, s.delayOn, s.reverbOn, s.eqOn};
+            int sounding = 0;for (int e = 0; e < synthEffectCount; ++e) sounding += on[e] || wet[size_t(e)] > 0;
+            if (sounding < 2 && orderGain >= 1.0) adopt(s.order);
+            else { orderGain -= orderRamp;if (orderGain <= 0.0) { activeOrder = s.order;sequence = synthFxOrder(activeOrder);orderGain = 0.0; } }
+        } else if (orderGain < 1.0) orderGain = std::min(1.0, orderGain + orderRamp);
+        for (const int e : sequence) switch (e) {
+            case synthFxChorus: if (step(synthFxChorus, s.chorusOn, s.chorusMix)) chorusSample(l, r, s);break;
+            case synthFxPhaser: if (step(synthFxPhaser, s.phaserOn, s.phaserMix)) phaserSample(l, r, s);break;
+            case synthFxDelay: if (step(synthFxDelay, s.delayOn, s.delayMix)) delaySample(l, r, s, bpm);break;
+            case synthFxReverb: if (step(synthFxReverb, s.reverbOn, s.reverbMix)) reverbSample(l, r);break;
+            default: if (step(synthFxEq, s.eqOn, 1.f)) eqSample(l, r);break;
+        }
+        if (orderGain < 1.0) { l *= orderGain;r *= orderGain; }
     }
     // The delay time in seconds for these settings (the page and the tests).
     static double delaySeconds(const Settings& s, double bpm) noexcept {
@@ -276,7 +326,8 @@ private:
         l = out[0];r = out[1];
     }
     Pointers p;
-    double rate{48000}, ramp{1e-3};
+    double rate{48000}, ramp{1e-3}, orderRamp{4e-3}, orderGain{1.0};
+    int activeOrder{};std::array<int, synthEffectCount> sequence{0, 1, 2, 3, 4};
     std::array<double, synthEffectCount> wet{};std::array<bool, synthEffectCount> dirty{};
     std::array<std::vector<float>, 2> chorus;int chorusLength{8}, chorusWrite{};double chorusPhase{};
     std::array<std::array<double, phaserStages>, 2> phaserState{};std::array<double, 2> phaserLast{};double phaserPhase{};

@@ -39,7 +39,7 @@ void require(bool ok,const std::string& message){if(!ok)throw std::runtime_error
 double db(double v){return 20*std::log10(std::max(v,1.e-30));}
 struct Host final : juce::AudioProcessor {
     juce::AudioProcessorValueTreeState state;
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout(){juce::AudioProcessorValueTreeState::ParameterLayout l;appendSynthParameters(l);appendSynthWavetableParameters(l,synthOscCount);appendSynthFiltersParameters(l);appendSynthSequencerParameters(l);appendSynthEffectsParameters(l);appendSynthTableImportParameters(l,synthOscCount);return l;}
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout(){juce::AudioProcessorValueTreeState::ParameterLayout l;appendSynthParameters(l);appendSynthWavetableParameters(l,synthOscCount);appendSynthFiltersParameters(l);appendSynthSequencerParameters(l);appendSynthEffectsParameters(l);appendSynthTableImportParameters(l,synthOscCount);appendSynthFxOrderParameter(l);return l;}
     Host():state(*this,nullptr,"SYNTH",layout()){}
     void set(const char* id,float v){auto* p=state.getParameter(id);require(p!=nullptr,std::string("no parameter ")+id);p->setValueNotifyingHost(p->convertTo0to1(v));}
     const juce::String getName() const override {return "synth";}
@@ -411,6 +411,41 @@ void effects() {
      double peak=0;bool finite=true;for(const float v:x.l){finite&=std::isfinite(v);peak=std::max(peak,double(std::abs(v)));}
      std::cout<<"MEASURE every effect on, eight voices, +6 dB: peak "<<peak<<", allocations "<<allocations<<"\n";
      require(finite && peak<=2.0 && allocations==0,"The effect rack is unbounded or allocates");}
+    // The rack's order (docs/SYNTH_EFFECT_ORDER.md).
+    {std::set<std::array<int,synthEffectCount>> seen;
+     for(int index=0;index<synthFxOrderCount;++index){const auto order=synthFxOrder(index);auto sorted=order;std::sort(sorted.begin(),sorted.end());
+        require(sorted==std::array<int,synthEffectCount>{0,1,2,3,4} && seen.insert(order).second && synthFxOrderIndex(order)==index,"The effect orders are not 120 different whole orders");}
+     require(synthFxOrder(0)==std::array<int,synthEffectCount>{0,1,2,3,4} && synthFxOrderNames()[0]=="Chorus > Phaser > Delay > Reverb > EQ" && synthFxOrderNames().size()==synthFxOrderCount && synthFxOrder(999)==synthFxOrder(119) && synthFxOrder(-3)==synthFxOrder(0),"The first effect order is not the rack as it was, or an index out of range is not held");
+     const auto index=[](std::array<int,synthEffectCount> order){return float(synthFxOrderIndex(order));};
+     const auto rmsOf=[](const std::vector<float>& a,const std::vector<float>& b){double e=0;for(size_t n=0;n<a.size();++n)e+=double(a[n]-b[n])*(a[n]-b[n]);return std::sqrt(e/a.size());};
+     // A delay and the EQ are both the same for every sample, so either order gives the same sound; a phaser and a ping-pong delay are not.
+     const Values delayEq{{"synthFxDelayOn",1},{"synthFxDelaySync",0},{"synthFxDelayTime",100},{"synthFxDelayFeedback",40},{"synthFxEqOn",1},{"synthFxEqLow",9},{"synthFxEqHigh",-6}};
+     auto swapped=delayEq;swapped.push_back({"synthFxOrder",index({0,1,4,3,2})});
+     // (Compared once both have faded in and the repeats of that first 20 ms have died away: while an effect fades in, it is not the same for every sample.)
+     const auto tail=[](const std::vector<float>& x){return std::vector<float>(x.begin()+120000,x.end());};
+     const auto a=play(delayEq,57,0,144000),b=play(swapped,57,0,144000);const double same=std::max(largest(tail(a.l),tail(b.l)),largest(tail(a.r),tail(b.r)));
+     const Values phaserDelay{{"synthFxPhaserOn",1},{"synthFxPhaserRate",2},{"synthFxPhaserMix",100},{"synthFxDelayOn",1},{"synthFxDelaySync",0},{"synthFxDelayTime",100},{"synthFxDelayFeedback",40},{"synthFxDelayPingPong",1},{"synthFxDelayMix",50}};
+     auto delayFirst=phaserDelay;delayFirst.push_back({"synthFxOrder",index({0,2,1,3,4})});
+     const auto c=play(phaserDelay,57,10),d=play(delayFirst,57,10);const double differs=std::max(rmsOf(c.l,d.l),rmsOf(c.r,d.r));
+     // Chorus (the right channel a quarter cycle behind) before or after the ping-pong delay (which sums the channels on its way in).
+     const Values chorusDelay{{"synthFxChorusOn",1},{"synthFxChorusRate",2},{"synthFxChorusDepth",100},{"synthFxChorusMix",100},{"synthFxDelayOn",1},{"synthFxDelaySync",0},{"synthFxDelayTime",100},{"synthFxDelayPingPong",1},{"synthFxDelayMix",100}};
+     auto last=chorusDelay;last.push_back({"synthFxOrder",index({1,2,3,4,0})});
+     const auto e=play(chorusDelay,57),f=play(last,57);
+     std::cout<<"MEASURE effect order: a held note through delay and EQ, either way round, differs by "<<same<<" after 2.5 s; phaser before or after a ping-pong delay differ by "<<db(differs)<<" dBFS RMS; chorus before or after it by "<<db(std::max(rmsOf(e.l,f.l),rmsOf(e.r,f.r)))<<" dBFS RMS\n";
+     require(same<1e-6 && differs>1e-3 && std::max(rmsOf(e.l,f.l),rmsOf(e.r,f.r))>1e-3,"The order parameter does not change the order of the effects, or changes more than the order");
+     // A change of order inside a held note, two effects sounding: a dip, not a click. One effect sounding: nothing to hear, so no dip.
+     const auto stepOf=[](const std::vector<float>& x,int from,int to){double m=0;for(int n=from+1;n<to;++n)m=std::max(m,double(std::abs(x[size_t(n)]-x[size_t(n-1)])));return m;};
+     const auto low=[](const std::vector<float>& x,int from,int to){double m=1e9;for(int n=from;n+48<=to;n+=48){double p=0;for(int i=n;i<n+48;++i)p=std::max(p,double(std::abs(x[size_t(i)])));m=std::min(m,p);}return m;};
+     const Values two{{"synthFxPhaserOn",1},{"synthFxPhaserMix",50},{"synthFxEqOn",1},{"synthFxEqLow",6}};
+     const int at=24000/block;const float other=index({0,4,2,3,1});
+     const auto steady=play(two,45),changed=play(two,45,0,48000,120,[&](Host& h,int k){if(k==at)h.set("synthFxOrder",other);});
+     const double before=stepOf(steady.l,12000,24000),during=stepOf(changed.l,24000,25000),dip=low(changed.l,24000,25000)/low(steady.l,24000,25000);
+     const Values one{{"synthFxEqOn",1},{"synthFxEqLow",6}};
+     const auto oneSteady=play(one,45),oneChanged=play(one,45,0,48000,120,[&](Host& h,int k){if(k==at)h.set("synthFxOrder",other);});
+     const auto none=play({},45),noneChanged=play({{"synthFxOrder",other}},45);
+     std::cout<<"MEASURE order changed inside a held 110 Hz note, two effects on: largest step between samples "<<during<<" (the note's own "<<before<<"), level falls to "<<juce::String(100*dip,1)<<" % and returns; one effect on: difference "<<largest(oneSteady.l,oneChanged.l)<<"; none on: "<<largest(none.l,noneChanged.l)<<"\n";
+     require(during<=before*1.05 && dip<.25 && rms(changed.l,36000,48000)>.9*rms(steady.l,36000,48000),"A change of effect order clicks, or does not dip and return");
+     require(largest(oneSteady.l,oneChanged.l)==0 && largest(none.l,noneChanged.l)==0,"A change of order that cannot be heard changes the sound");}
 }
 void envelopes() {
     // Amp A 100 ms, D 200 ms, S 50 %, R 300 ms; note off at 1 s; 2 ms frames of a 2 kHz sine.
@@ -425,7 +460,7 @@ void envelopes() {
     const double release=(gone-off)*2.0;
     std::cout<<"MEASURE amp envelope: attack to 98 % "<<attack<<" ms (98), level at 250 ms "<<db(at250)<<" dB (analytic "<<db(expected250)<<"), sustain "<<db(sustain)<<" dB (-6.02), release to -60 dB "<<release<<" ms (300)\n";
     require(std::abs(attack-98)<5 && std::abs(db(at250)-db(expected250))<.3 && std::abs(db(sustain)+6.02)<.1 && std::abs(release-300)<15,"Amp envelope timing wrong");
-    std::cout<<"PASS ADSR attack, decay, sustain and release against the graph's formula\n";
+        std::cout<<"PASS ADSR attack, decay, sustain and release against the graph's formula\n";
 }
 
 void lfoAndMatrix() {
@@ -1080,6 +1115,21 @@ void processorInsertsAndPage() {
      auto* time=page.control("synthFxDelayTime")->getParentComponent();
      put("synthFxDelaySync",0);page.updateModes();require(time->isEnabled(),"TIME is not usable in Free");
      put("synthFxDelaySync",4);page.updateModes();require(!time->isEnabled(),"TIME is not dimmed while the delay follows the tempo");
+     // The rack's order: each panel has an earlier and a later arrow; the panels stand in the rack's order.
+     {const auto x=[&](const char* id){auto* c=page.control(id);return page.getLocalArea(c->getParentComponent(),c->getBounds()).getX();};
+      const auto order=[&]{return juce::roundToInt(value("synthFxOrder"));};
+      require(order()==0 && x("synthFxChorusOn")<x("synthFxPhaserOn") && x("synthFxPhaserOn")<x("synthFxDelayOn") && x("synthFxReverbOn")<x("synthFxEqOn"),"The rack does not start in its first order");
+      require(!page.control("synthFxChorusEarlier")->isEnabled() && page.control("synthFxChorusLater")->isEnabled() && !page.control("synthFxEqLater")->isEnabled() && page.control("synthFxEqEarlier")->isEnabled(),"The first or last effect's arrows are wrong");
+      writes.gestures=0;writes.changes.clear();static_cast<juce::Button*>(page.control("synthFxChorusLater"))->triggerClick();pumpNow();
+      require(synthFxOrder(order())==std::array<int,synthEffectCount>{1,0,2,3,4} && x("synthFxPhaserOn")<x("synthFxChorusOn") && x("synthFxChorusOn")<x("synthFxDelayOn") && writes.gestures==2 && writes.changes.size()==1,
+              "LATER does not move the chorus one place, as one host gesture");
+      require(!page.control("synthFxPhaserEarlier")->isEnabled() && page.control("synthFxChorusEarlier")->isEnabled(),"The arrows do not follow the new order");
+      static_cast<juce::Button*>(page.control("synthFxEqEarlier"))->triggerClick();pumpNow();static_cast<juce::Button*>(page.control("synthFxEqEarlier"))->triggerClick();pumpNow();
+      require(synthFxOrder(order())==std::array<int,synthEffectCount>{1,0,4,2,3} && x("synthFxEqOn")<x("synthFxDelayOn") && x("synthFxChorusOn")<x("synthFxEqOn"),"EARLIER twice does not move the EQ two places");
+      {std::vector<juce::Rectangle<int>> taken;for(const char* id:{"synthFxChorusOn","synthFxChorusEarlier","synthFxChorusLater","synthFxDelayOn","synthFxDelayEarlier","synthFxDelayLater","synthFxDelaySync","synthFxDelayPingPong"}){
+          auto* c=page.control(id);const auto area=page.getLocalArea(c->getParentComponent(),c->getBounds());for(const auto& t:taken)require(!t.intersects(area),std::string("An effect's arrows overlap another control: ")+id);taken.push_back(area);}}
+      // A preset holds the order; Init returns to the first.
+      page.applyPatch(0);page.resized();require(order()==0 && x("synthFxChorusOn")<x("synthFxPhaserOn"),"Init does not return the rack to its first order");}
      view->triggerClick();pumpNow();
      require(!page.effectsShown() && shown("synthAmpAttack") && shown("synthSubOn") && shown("synthModAdd") && shown("synthLfo1Rate") && !shown("synthSeqGraph") && !shown("synthFxChorusOn") && !shown("synthFxEqHigh"),"FX off does not bring the envelopes, LFOs and matrix back");
      int count=0;const int total=p->getParameters().size()-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
