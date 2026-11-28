@@ -59,8 +59,8 @@ inline double reverbKeyHz(int note,float cents) noexcept {return 440.*std::pow(2
 // RING: each resonator's width, from a quarter of its frequency down to a 250th.
 inline double reverbKeyQ(float ring) noexcept {return 4.*std::pow(62.5,double(ring<0.f?0.f:ring>1.f?1.f:ring));}
 // The key keeps the reverb's level. A reverb is taken to fall off above 5 kHz with one pole; the resonators pass a
-// share of that, counted one by one, and at a low RING they overlap and pass more: by these decibels at RING 0, 0.1
-// and so on up on, by how many notes there are to the octave (computed from the resonators' own response).
+// share of that, counted one by one, and at a low RING they overlap and pass more, by the decibels of the table
+// below, which goes by RING and by how many notes there are to the octave (computed from the resonators' own response).
 inline constexpr double reverbKeyColourHz=5000.;
 // One row for 1, 2, 3, 5, 7 and 12 notes to the octave; RING 0, 0.1 and so on up to 0.8, nothing above.
 inline constexpr int reverbKeyOverlapNotes[6]{1,2,3,5,7,12};

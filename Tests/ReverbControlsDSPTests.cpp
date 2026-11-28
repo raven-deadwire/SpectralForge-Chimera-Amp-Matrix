@@ -449,6 +449,44 @@ void drawn() {
     std::cout<<"MEASURE reverb drawn shape (steps at 1, 0.5, 0.25 and 0.125 by quarters of the bar, against the plain reverb; expected 0.0 / -6.0 / -12.0 / -18.1 dB): "<<measured<<'\n';
     std::cout<<"PASS reverb drawn shape: each step is held through its sixteenth; eight on and eight off are the Chop; a drawn level is the reverb's level; DEPTH scales it; off, the steps are not there\n";
 }
+// The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): the notes played ring, in place of the root and scale.
+void keyFromMidi() {
+    // The notes played, as the processor keeps them.
+    {ReverbKeyNotes notes;require(notes.mask==0,"Notes before any was played");notes.noteOn(57);notes.noteOn(61);require(notes.mask==((1<<9)|(1<<1)),"The notes played are not kept");
+     notes.noteOff(57);notes.noteOff(61);require(notes.mask==((1<<9)|(1<<1)) && notes.holding==0,"The notes are forgotten when let go");
+     notes.noteOn(60);require(notes.mask==1,"A note with none held does not start the set again");notes.noteOn(72);require(notes.mask==1 && notes.holding==2,"An octave of a held note changes the set");
+     notes.noteOff(60);notes.noteOn(67);require(notes.mask==(1|(1<<7)),"A note added while one is held does not join the set");notes.noteOn(67);notes.noteOff(67);notes.noteOff(72);require(notes.holding==0,"A note counted twice is still held");
+     notes.noteOn(200);notes.noteOff(-1);notes.allOff();require(notes.holding==0 && notes.mask==(1|(1<<7)),"Notes out of range or all-notes-off change the set");}
+    // The level's allowance for overlap is what it was for scales of seven and five, falls with RING, and grows with the notes to the octave.
+    {const double seven[6]{6.5,5.1,3.67,2.3,1.15,.4},five[6]{5.07,3.73,2.35,1.16,.35,0.};
+     for(int i=0;i<6;++i)require(std::abs(reverbKeyOverlap(7,float(i)/10)-seven[i])<1e-6 && std::abs(reverbKeyOverlap(5,float(i)/10)-five[i])<1e-6,"The overlap allowance for a scale changed");
+     for(int n=1;n<12;++n)for(float ring=0;ring<=1.f;ring+=.05f)require(reverbKeyOverlap(n+1,ring)>=reverbKeyOverlap(n,ring)-1e-9 && reverbKeyOverlap(n,ring)>=reverbKeyOverlap(n,ring+.05f)-1e-9 && reverbKeyOverlap(n,ring)>=0,"The overlap allowance does not grow with the notes or fall with RING");}
+    const auto hiss=noise(8,8,71);std::string measured;
+    const double a4=440,asharp4=440*std::pow(2.,1./12.),b4=440*std::pow(2.,2./12.),csharp5=440*std::pow(2.,4./12.),e5=440*std::pow(2.,7./12.);
+    for(int model=0;model<5;++model) {
+        const auto plain=render(model,hiss,hiss,fixed({}));const auto over=[&](const Wet& w,double hz){return partial(w,hz,4,7,4)-partial(plain,hz,4,7,4);};
+        // A, C sharp and E played: they ring; B, in the scale set (A major) but not played, does not, and neither does A sharp.
+        ReverbControls k;k.keyAmount=1;k.keyRoot=9;k.keyScale=0;k.keyRing=.8f;k.keyFromMidi=true;k.keyNotes=(1<<9)|(1<<1)|(1<<4);
+        const auto triad=render(model,hiss,hiss,fixed(k));const double in=(over(triad,a4)+over(triad,csharp5)+over(triad,e5))/3,out=.5*(over(triad,b4)+over(triad,asharp4));
+        require(in-out>12,std::string(modelNames[model])+": the notes played do not ring in place of the scale (played "+num(in,1)+" dB, not played "+num(out,1)+" dB, against the plain reverb)");
+        // The root and scale are not read then; with no note played yet they are, sample for sample; with the switch off the notes are not read.
+        auto other=k;other.keyRoot=3;other.keyScale=2;const auto same=render(model,hiss,hiss,fixed(other));require(same.left==triad.left && same.right==triad.right,std::string(modelNames[model])+": the root and scale act while the key comes from MIDI");
+        auto none=k;none.keyNotes=0;auto scale=k;scale.keyFromMidi=false;auto off=k;off.keyFromMidi=false;off.keyNotes=0xfff;
+        const auto a=render(model,hiss,hiss,fixed(none)),b=render(model,hiss,hiss,fixed(scale)),c=render(model,hiss,hiss,fixed(off));
+        require(a.left==b.left && a.right==b.right && c.left==b.left,std::string(modelNames[model])+": the key from MIDI is not the root and scale before a note, or reads notes while off");
+        // One note, and all twelve: the level stays within bounds.
+        std::string levels;for(const int notes:{1<<9,(1<<9)|(1<<1)|(1<<4),0xfff}){auto set=k;set.keyNotes=notes;const double level=db(render(model,hiss,hiss,fixed(set)).power(4,7))-db(plain.power(4,7));
+            require(std::abs(level)<7,std::string(modelNames[model])+": the key from MIDI changes the reverb's level by "+num(level,1)+" dB");levels+=(levels.empty()?"":" / ")+num(level,1);}
+        measured+=std::string(model?" | ":"")+modelNames[model]+": played "+num(in,1)+", not played "+num(out,1)+", level "+levels+" dB";
+    }
+    std::cout<<"MEASURE reverb key from MIDI (A, C sharp, E; RING 0.8; against the plain reverb; level for one note / the triad / all twelve): "<<measured<<'\n';
+    // The notes changing under loud noise, every model, mono and stereo: finite (render checks) and bounded.
+    for(int model=0;model<modelCount;++model)for(const int channels:{1,2}) {
+        const auto x=noise(4,3,72,.5f);const auto moved=render(model,x,x,[](double t){ReverbControls k;k.keyAmount=1;k.keyFromMidi=true;k.keyNotes=(int(t*9)*37)&0xfff;k.keyRing=1;return k;},.9f,.1f,channels);
+        double peak=0;for(const float v:moved.left)peak=std::max(peak,double(std::abs(v)));require(peak<100,std::string(modelNames[model])+": changing the notes made the reverb run away (peak "+num(peak,1)+")");
+    }
+    std::cout<<"PASS reverb key from MIDI: the notes played ring and the scale's other notes do not; the root and scale are not read then; before a note, and off, the key is its root and scale; the level holds for one note to twelve\n";
+}
 // DECAY (docs/POST_REVERB_DECAY.md): the time the reverb takes to fall 60 dB, whatever SIZE is.
 // Measured below 300 Hz, where DAMPING does not shorten the tail, from the backward-integrated decay after a
 // 50 ms burst of noise, fitted from -5 to -25 dB.
@@ -508,6 +546,7 @@ int main(int argc,char** argv) {
         if(only.empty() || only=="--shimmer")shimmer();
         if(only.empty() || only=="--key")key();
         if(only.empty() || only=="--drawn")drawn();
+        if(only.empty() || only=="--key-midi")keyFromMidi();
         return 0;
     } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}
 }
