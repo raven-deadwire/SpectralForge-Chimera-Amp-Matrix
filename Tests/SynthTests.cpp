@@ -903,7 +903,40 @@ void presetFiles() {
     const auto start=juce::Time::getMillisecondCounterHiRes();const auto many=sp::list(dir);const double ms=juce::Time::getMillisecondCounterHiRes()-start;
     std::cout<<"MEASURE preset folder with "<<many.size()-factoryCount<<" presets: read in "<<juce::String(ms,1)<<" ms\n";
     require(many.size()>=factoryCount+300,"Not every preset was listed");
-    std::cout<<"PASS preset names, file round trip, refusals, list order, replace and delete\n";
+    // Presets that carry imported wavetables (docs/SYNTH_PRESET_TABLES.md).
+    {const auto tdir=dir.getChildFile("tables");require(tdir.createDirectory().wasOk(),"No folder for the table presets");
+     const auto cycles=[](int frames){std::vector<float> x(size_t(frames)*synthTableSize);for(int k=0;k<frames;++k)for(int n=0;n<synthTableSize;++n)x[size_t(k)*synthTableSize+size_t(n)]=float(.5*std::sin(2*pi*(k+1)*n/synthTableSize)+.001*k);return x;};
+     auto q=captured;q.name="With Table";q.tables.push_back({1,4,100,1024,"Ladder",cycles(4)});juce::File file;
+     require(sp::write(tdir,q,&file).wasOk(),"A preset with a wavetable was not written");
+     spectralforge::SynthPreset back,light;
+     require(sp::read(file,back).wasOk() && back.tableCount==1 && back.tables.size()==1 && back.values.size()==captured.values.size(),"A preset with a wavetable was not read");
+     const auto& t=back.tables[0];double worst=0;for(size_t n=0;n<t.cycles.size();++n)worst=std::max(worst,double(std::abs(t.cycles[n]-q.tables[0].cycles[n])));
+     require(t.osc==1 && t.frames==4 && t.sourceFrames==100 && t.sourceFrameSize==1024 && t.name=="Ladder" && t.cycles.size()==q.tables[0].cycles.size() && worst==0,"The preset's wavetable did not come back exactly");
+     require(sp::read(file,light,false).wasOk() && light.tableCount==1 && light.tables.empty() && light.values.size()==back.values.size(),"A listing read keeps the wavetable, or does not count it");
+     std::cout<<"MEASURE preset with one 4-frame wavetable: "<<file.getSize()<<" bytes, largest difference after write and read "<<worst<<"\n";
+     // Refused: the tables are damaged in some way. Nothing is half-read.
+     const auto text=file.loadFileAsString();const auto bad=tdir.getChildFile("bad.chimerasynth");
+     const auto refused=[&](const juce::String& changed,bool listing=false){require(changed!=text,"A damaged-table case changes nothing");bad.replaceWithText(changed);spectralforge::SynthPreset none;none.name="untouched";const auto r=sp::read(bad,none,!listing);return r.failed() && r.getErrorMessage().containsIgnoreCase("wavetable") && none.name=="untouched";};
+     const auto key=text.fromFirstOccurrenceOf("\"cycles\": \"",false,false).upToFirstOccurrenceOf("\"",false,false);require(key.length()>1000,"The test did not find the encoded wavetable");
+     require(refused(text.replace("\"osc\": 1","\"osc\": 5")) && refused(text.replace("\"osc\": 1","\"osc\": \"B\"")) && refused(text.replace("\"frames\": 4","\"frames\": 0")) && refused(text.replace("\"frames\": 4","\"frames\": 65"))
+             && refused(text.replace("\"frames\": 4","\"frames\": 3")) && refused(text.replace("\"frames\": 4","\"frames\": 3"),true) && refused(text.replace(key,key.substring(4))) && refused(text.replace(key,juce::String::repeatedString("!",key.length())))
+             && refused(text.replace("\"tables\": [","\"tables\": 7, \"was\": [")),"A preset with a damaged wavetable was not refused");
+     {auto nan=q;nan.name="Not A Number";nan.tables[0].cycles[9]=std::numeric_limits<float>::quiet_NaN();juce::File f;require(sp::write(tdir,nan,&f).wasOk(),"The NaN test preset was not written");spectralforge::SynthPreset none;
+      require(sp::read(f,none).failed() && none.tables.empty(),"A wavetable holding a value that is not a number was read");f.deleteFile();}
+     {auto twice=q;twice.name="Twice";twice.tables.push_back(twice.tables[0]);juce::File f;require(sp::write(tdir,twice,&f).wasOk(),"The duplicate test preset was not written");spectralforge::SynthPreset none;
+      require(sp::read(f,none).failed(),"Two wavetables for one oscillator were read");f.deleteFile();}
+     {auto wrong=q;wrong.name="Wrong Size";wrong.tables[0].cycles.pop_back();require(sp::write(tdir,wrong).failed() && !tdir.getChildFile("Wrong Size.chimerasynth").exists(),"A wavetable of the wrong size was written");}
+     bad.deleteFile();
+     // A folder of presets that each hold a full table: the listing does not decode them.
+     for(int i=0;i<40;++i){auto big=captured;big.name="Big "+juce::String(i);big.tables.push_back({0,64,64,2048,"Full",cycles(64)});require(sp::write(tdir,big).wasOk(),"A preset with a 64-frame wavetable was not written");}
+     const auto size=tdir.getChildFile("Big 0.chimerasynth").getSize();
+     const auto began=juce::Time::getMillisecondCounterHiRes();const auto listed=sp::list(tdir);const double listMs=juce::Time::getMillisecondCounterHiRes()-began;
+     int holding=0;for(const auto& x:listed){holding+=x.tableCount;require(x.tables.empty(),"A listing kept a wavetable");}
+     const auto began2=juce::Time::getMillisecondCounterHiRes();spectralforge::SynthPreset whole;require(sp::read(tdir.getChildFile("Big 0.chimerasynth"),whole).wasOk() && whole.tables.size()==1,"A preset with a 64-frame wavetable was not read");
+     const double readMs=juce::Time::getMillisecondCounterHiRes()-began2;
+     std::cout<<"MEASURE preset with one 64-frame wavetable: "<<size/1024<<" KiB; a folder of 41 presets with wavetables listed in "<<juce::String(listMs,1)<<" ms; one read whole in "<<juce::String(readMs,1)<<" ms (one run, this machine)\n";
+     require(holding==41 && size<sp::maxFileBytes/3,"The listing does not count the wavetables, or three full tables do not fit a preset file");}
+    std::cout<<"PASS preset names, file round trip, refusals, list order, replace and delete, wavetables in presets\n";
 }
 void processorInsertsAndPage() {
     // Each insert point: silent input + MIDI A3 -> the synth reaches the output.
@@ -1173,6 +1206,36 @@ void processorInsertsAndPage() {
       spectralforge::synthUI::SynthPage second(*q);second.setSize(1140,438);second.setPresetDirectory(dir);
       require(second.currentPresetName()=="Glass Pad" && !second.currentPresetEdited() && static_cast<juce::Button*>(second.control("synthPreset"))->getButtonText()=="Glass Pad","A reloaded project does not show its preset");
       auto* cutoff=q->parameters().getParameter("synthCutoff");cutoff->setValueNotifyingHost(.2f);require(second.currentPresetEdited(),"A change after a reload is not marked");}
+     // A preset carries the imported wavetable an oscillator plays (docs/SYNTH_PRESET_TABLES.md).
+     {const auto wav=juce::File::createTempFile(".wav");
+      {juce::AudioBuffer<float> b(1,6*2048);for(int k=0;k<6;++k)for(int n=0;n<2048;++n)b.setSample(0,k*2048+n,float(.5*std::sin(2*pi*(k+1)*n/2048)));
+       juce::WavAudioFormat format;auto stream=wav.createOutputStream();std::unique_ptr<juce::AudioFormatWriter> w(format.createWriterFor(stream.get(),48000,1,24,{},0));stream.release();w->writeFromAudioSampleBuffer(b,0,b.getNumSamples());}
+      require(page.importTable(1,wav).wasOk(),"The table for the preset test was not imported");wav.deleteFile();
+      const auto original=p->synthEngine().sharedTable(1);auto* status=static_cast<juce::Label*>(page.control("synthPresetStatus"));
+      nameEditor->setText("Table Lead",true);pumpNow();click("synthPresetSave");
+      require(status->getText().contains("with 1 wavetable") && page.currentPresetName()=="Table Lead","Saving with an imported table does not say so: "+status->getText().toStdString());
+      {spectralforge::SynthPreset saved;require(sp::read(dir.getChildFile("Table Lead.chimerasynth"),saved).wasOk() && saved.tables.size()==1 && saved.tables[0].osc==1 && saved.tables[0].frames==6,"The saved preset does not hold the table");}
+      // Another project: no table in the oscillator. Loading the preset brings it back, exactly.
+      p->clearSynthTable(1);page.applyPatch(0);page.refreshPresets();require(p->synthEngine().sharedTable(1)==nullptr && raw("synthOscBImported")<.5f,"The table was not cleared for the test");
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Table Lead")row=i;require(row>=0,"The preset with a table is not listed");list->selectRow(row);}
+      const auto loaded=p->synthEngine().sharedTable(1);
+      require(loaded!=nullptr && loaded->frames==6 && loaded->name==original->name && loaded->data.size()==original->data.size() && raw("synthOscBImported")>.5f && page.currentPresetName()=="Table Lead" && !page.currentPresetEdited(),"Loading the preset did not bring its table back");
+      {double worst=0;for(size_t n=0;n<loaded->data.size();++n)worst=std::max(worst,double(std::abs(loaded->data[n]-original->data[n])));
+       std::cout<<"MEASURE table loaded from a preset against the imported one: largest difference "<<worst<<"\n";require(worst==0,"A table loaded from a preset differs from the imported one");}
+      require(static_cast<juce::ComboBox*>(page.control("synthOscBTable"))->getSelectedId()==spectralforge::synthUI::TableMenu::importedId,"The table menu does not show the preset's table");
+      // A preset without a table leaves the oscillator's table in place, switched off; one saved with the switch off holds no table.
+      page.applyPatch(1);require(p->synthEngine().sharedTable(1)==loaded && raw("synthOscBImported")<.5f,"A preset without a table removed the oscillator's table");
+      nameEditor->setText("No Table",true);pumpNow();click("synthPresetSave");
+      {spectralforge::SynthPreset saved;require(sp::read(dir.getChildFile("No Table.chimerasynth"),saved).wasOk() && saved.tables.empty() && saved.tableCount==0 && !status->getText().contains("wavetable"),"A preset saved with the switch off holds the table");}
+      // The file is damaged or gone after the listing: nothing changes, and the line says why.
+      put("synthCutoff",4321);writes.changes.clear();
+      {const auto file=dir.getChildFile("Table Lead.chimerasynth");const auto text=file.loadFileAsString();file.replaceWithText(text.replace("\"frames\": 6","\"frames\": 5"));
+       int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Table Lead")row=i;list->selectRow(row);
+       require(writes.changes.empty() && std::abs(raw("synthCutoff")-4321)<.5f && p->synthEngine().sharedTable(1)==loaded && status->getText().containsIgnoreCase("wavetable") && page.currentPresetName()=="No Table","A preset with a damaged table changed something: "+status->getText().toStdString());
+       file.replaceWithText(text);}
+      for(const char* name:{"Table Lead","No Table"})dir.getChildFile(juce::String(name)+".chimerasynth").deleteFile();
+      p->clearSynthTable(1);page.applyPatch(0);page.refreshPresets();nameEditor->setText("Glass Pad",true);pumpNow();
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Glass Pad")row=i;list->selectRow(row);}}
      // A hand-written file: values beyond a control's range are held at its limit; parameters it does not name take their defaults.
      dir.getChildFile("Wild.chimerasynth").replaceWithText("{\"format\":\"chimera-synth-preset\",\"version\":1,\"category\":\"FX\",\"parameters\":{\"synthCutoff\":1e8,\"synthResonance\":-50,\"synthFilterType\":99,\"synthOn\":0,\"synthNotThere\":1}}");
      dir.getChildFile("Broken.chimerasynth").replaceWithText("{");

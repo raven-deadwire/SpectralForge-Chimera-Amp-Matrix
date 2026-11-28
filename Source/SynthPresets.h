@@ -7,17 +7,29 @@
 // file each in a folder on this computer. Nothing here runs on the audio
 // thread, and nothing writes a parameter: the page applies a preset.
 namespace spectralforge {
+// An imported wavetable inside a preset (docs/SYNTH_PRESET_TABLES.md): the
+// frames as imported, from which the table is rebuilt.
+struct SynthPresetTable {
+    int osc{}, frames{}, sourceFrames{}, sourceFrameSize{};
+    juce::String name;
+    std::vector<float> cycles;   // frames x synthTableSize
+};
 struct SynthPreset {
     juce::String name, category;
     bool user{};
     juce::File file;                                      // user presets only
     std::vector<std::pair<juce::String, float>> values;   // unlisted parameters take their defaults
+    // The wavetables the preset holds. A listing counts them without keeping
+    // them (tableCount); the file is read again when the preset is loaded.
+    std::vector<SynthPresetTable> tables;
+    int tableCount{};
 };
 
 namespace synthPresets {
 constexpr const char* extension = ".chimerasynth";
 constexpr const char* formatName = "chimera-synth-preset";
-constexpr int formatVersion = 1, maxFileBytes = 256 * 1024, maxListed = 1000, maxNameLength = 48, maxValues = 4096;
+// A preset without wavetables is a few kilobytes; one 64-frame table adds about 0.7 MB.
+constexpr int formatVersion = 1, maxFileBytes = 4 * 1024 * 1024, maxListed = 1000, maxNameLength = 48, maxValues = 4096;
 
 inline const juce::StringArray& categories() {
     static const juce::StringArray names{"Bass", "Lead", "Pad", "Pluck", "Keys", "FX", "Other"};
@@ -66,10 +78,22 @@ inline SynthPreset capture(juce::AudioProcessor& processor, const juce::String& 
             preset.values.push_back({parameter->getParameterID(), parameter->convertFrom0to1(parameter->getValue())});
     return preset;
 }
+// The imported tables the oscillators play now (their switch is on), for a preset.
+inline void captureTables(const juce::AudioProcessorValueTreeState& state, const SynthLayer& synth, SynthPreset& preset) {
+    preset.tables.clear();
+    for (int o = 0; o < synthOscCount; ++o) {
+        const auto* on = state.getRawParameterValue(synthWavetableID(o, "Imported"));
+        const auto table = synth.sharedTable(o);
+        if (on == nullptr || on->load() < .5f || table == nullptr) continue;
+        preset.tables.push_back({o, table->frames, table->sourceFrames, table->sourceFrameSize, table->name, table->cycles});
+    }
+    preset.tableCount = int(preset.tables.size());
+}
 // Reads one preset file. The file's name is the preset's name. Refuses a file
 // that is too large, not this format, from a newer format version, or holds
 // anything but finite numbers; ids a preset may not change are dropped.
-inline juce::Result read(const juce::File& file, SynthPreset& preset) {
+// `withTables` false counts the wavetables without decoding them (a listing).
+inline juce::Result read(const juce::File& file, SynthPreset& preset, bool withTables = true) {
     if (!file.existsAsFile()) return juce::Result::fail("The preset file is missing.");
     if (file.getSize() > maxFileBytes) return juce::Result::fail("The preset file is too large.");
     const auto parsed = juce::JSON::parse(file);
@@ -87,6 +111,35 @@ inline juce::Result read(const juce::File& file, SynthPreset& preset) {
         if (!std::isfinite(value) || std::abs(value) > 1e9) return juce::Result::fail("The preset holds a value that is not a number.");
         if (carries(id)) out.values.push_back({id, float(value)});
     }
+    // Wavetables: at most one per oscillator, each whole or the file is refused.
+    if (const auto tables = parsed.getProperty("tables", {}); !tables.isVoid()) {
+        const auto* items = tables.getArray();
+        if (items == nullptr || items->size() > synthOscCount) return juce::Result::fail("The preset holds a damaged wavetable.");
+        std::array<bool, synthOscCount> seen{};
+        for (const auto& item : *items) {
+            SynthPresetTable t;
+            const auto osc = item.getProperty("osc", {}), frames = item.getProperty("frames", {});
+            const auto data = item.getProperty("cycles", {});
+            if (!osc.isInt() || !frames.isInt() || !data.isString()) return juce::Result::fail("The preset holds a damaged wavetable.");
+            t.osc = int(osc);t.frames = int(frames);
+            if (t.osc < 0 || t.osc >= synthOscCount || seen[size_t(t.osc)] || t.frames < 1 || t.frames > synthUserTableMaxFrames) return juce::Result::fail("The preset holds a damaged wavetable.");
+            seen[size_t(t.osc)] = true;
+            const size_t bytes = size_t(t.frames) * synthTableSize * sizeof(float);
+            const auto text = data.toString();
+            if (size_t(text.length()) != 4 * ((bytes + 2) / 3)) return juce::Result::fail("The preset holds a damaged wavetable.");
+            if (withTables) {
+                juce::MemoryOutputStream decoded;
+                if (!juce::Base64::convertFromBase64(decoded, text) || decoded.getDataSize() != bytes) return juce::Result::fail("The preset holds a damaged wavetable.");
+                t.cycles.resize(size_t(t.frames) * synthTableSize);std::memcpy(t.cycles.data(), decoded.getData(), bytes);   // 32-bit floats, least significant byte first
+                for (const float x : t.cycles) if (!std::isfinite(x)) return juce::Result::fail("The preset holds a damaged wavetable.");
+                t.name = cleanName(item.getProperty("name", {}).toString());if (t.name.isEmpty()) t.name = "Wavetable";
+                t.sourceFrames = juce::jlimit(t.frames, 256, int(item.getProperty("sourceFrames", t.frames)));
+                t.sourceFrameSize = juce::jlimit(16, 16384, int(item.getProperty("sourceFrameSize", synthTableSize)));
+                out.tables.push_back(std::move(t));
+            }
+            ++out.tableCount;
+        }
+    }
     preset = std::move(out);
     return juce::Result::ok();
 }
@@ -102,6 +155,18 @@ inline juce::Result write(const juce::File& directory, const SynthPreset& preset
     auto root = std::make_unique<juce::DynamicObject>();
     root->setProperty("format", formatName);root->setProperty("version", formatVersion);root->setProperty("category", cleanCategory(preset.category));
     root->setProperty("parameters", juce::var(values.release()));
+    if (!preset.tables.empty()) {
+        juce::Array<juce::var> tables;
+        for (const auto& t : preset.tables) {
+            if (t.osc < 0 || t.osc >= synthOscCount || t.frames < 1 || t.frames > synthUserTableMaxFrames || t.cycles.size() != size_t(t.frames) * synthTableSize) return juce::Result::fail("The preset's wavetable could not be saved.");
+            auto item = std::make_unique<juce::DynamicObject>();
+            item->setProperty("osc", t.osc);item->setProperty("name", t.name);item->setProperty("frames", t.frames);
+            item->setProperty("sourceFrames", t.sourceFrames);item->setProperty("sourceFrameSize", t.sourceFrameSize);
+            item->setProperty("cycles", juce::Base64::toBase64(t.cycles.data(), t.cycles.size() * sizeof(float)));
+            tables.add(juce::var(item.release()));
+        }
+        root->setProperty("tables", tables);
+    }
     const auto text = juce::JSON::toString(juce::var(root.release()));
     if (text.getNumBytesAsUTF8() > size_t(maxFileBytes)) return juce::Result::fail("The preset is too large to save.");
     const auto target = directory.getChildFile(name + extension);
@@ -130,7 +195,7 @@ inline std::vector<SynthPreset> list(const juce::File& directory, int* unreadabl
         });
         for (int i = 0; i < files.size() && i < maxListed; ++i) {
             SynthPreset preset;
-            if (read(files.getReference(i), preset).wasOk()) out.push_back(std::move(preset)); else ++bad;
+            if (read(files.getReference(i), preset, false).wasOk()) out.push_back(std::move(preset)); else ++bad;
         }
     }
     if (unreadable != nullptr) *unreadable = bad;

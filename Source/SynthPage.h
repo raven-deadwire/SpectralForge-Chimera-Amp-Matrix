@@ -722,7 +722,19 @@ public:
     // preset does not name return to their defaults.
     void applyPreset(int index) {
         if(index<0||index>=int(presets.size()))return;
-        const auto preset=presets[size_t(index)];
+        auto preset=presets[size_t(index)];
+        // A preset with wavetables: its file is read again (the listing did not keep them) and the tables are built before anything changes.
+        std::array<std::unique_ptr<SynthUserTable>,synthOscCount> tables;
+        if(preset.user&&preset.tableCount>0){
+            const auto result=synthPresets::read(preset.file,preset);
+            if(result.failed()){presetStatus.setText(result.getErrorMessage(),juce::dontSendNotification);return;}
+            for(auto& t:preset.tables){
+                auto built=SynthUserTable::build(std::move(t.cycles),t.frames,t.name);
+                if(built==nullptr){presetStatus.setText("The preset holds a damaged wavetable.",juce::dontSendNotification);return;}
+                built->sourceFrames=t.sourceFrames;built->sourceFrameSize=t.sourceFrameSize;tables[size_t(t.osc)]=std::move(built);}
+        }
+        // The tables go in first: an oscillator whose switch the preset turns on finds its table there. An oscillator the preset has no table for keeps its own.
+        for(int o=0;o<synthOscCount;++o)if(tables[size_t(o)]!=nullptr)processor.setSynthTable(o,std::move(tables[size_t(o)]));
         for(const auto& [parameter,normal]:presetNormals(preset)){
             if(std::abs(normal-parameter->getValue())<1e-6f)continue;
             parameter->beginChangeGesture();parameter->setValueNotifyingHost(normal);parameter->endChangeGesture();
@@ -754,11 +766,12 @@ public:
         if(name.isEmpty()){disarmPresetButtons();presetStatus.setText(presetNameEditor.getText().trim().isEmpty()?"Type a name for the preset.":"That name cannot be used as a file name.",juce::dontSendNotification);return;}
         bool exists=false;for(const auto& p:presets)exists=exists||(p.user&&p.name.equalsIgnoreCase(name));
         if(exists&&!confirmSave){disarmPresetButtons();confirmSave=true;presetSave.setButtonText("REPLACE?");presetStatus.setText("\""+name+"\" exists. Press REPLACE? to overwrite it.",juce::dontSendNotification);return;}
-        const auto result=synthPresets::write(presetDirectory,synthPresets::capture(processor,name,presetSaveType.getText()));
+        auto captured=synthPresets::capture(processor,name,presetSaveType.getText());synthPresets::captureTables(state,processor.synthEngine(),captured);
+        const auto result=synthPresets::write(presetDirectory,captured);
         disarmPresetButtons();
         if(result.failed()){presetStatus.setText(result.getErrorMessage(),juce::dontSendNotification);return;}
         refreshPresets();setCurrentPreset(name,true);
-        presetStatus.setText("Saved \""+name+"\".",juce::dontSendNotification);
+        presetStatus.setText("Saved \""+name+"\""+(captured.tables.empty()?juce::String("."):" with "+juce::String(int(captured.tables.size()))+(captured.tables.size()==1?" wavetable.":" wavetables.")),juce::dontSendNotification);
     }
     // Deletes the loaded user preset's file, on the second press. The sound stays as it is.
     void deletePreset() {
@@ -1054,7 +1067,7 @@ private:
             currentPreset=name;currentUser=user;presetTargets.clear();
             const int index=currentPresetIndex();
             if(index>=0)presetTargets=presetNormals(presets[size_t(index)]);
-            else if(name.isNotEmpty()&&user&&!listed){SynthPreset preset;if(synthPresets::read(presetDirectory.getChildFile(name+synthPresets::extension),preset).wasOk())presetTargets=presetNormals(preset);}
+            else if(name.isNotEmpty()&&user&&!listed){SynthPreset preset;if(synthPresets::read(presetDirectory.getChildFile(name+synthPresets::extension),preset,false).wasOk())presetTargets=presetNormals(preset);}
             if(index>=0&&presets[size_t(index)].user&&!presetNameEditor.hasKeyboardFocus(true)){
                 presetNameEditor.setText(name,false);presetSaveType.setSelectedId(1+juce::jmax(0,synthPresets::categories().indexOf(presets[size_t(index)].category)),juce::dontSendNotification);}
             selectCurrentRow();presetShownText={};
@@ -1095,7 +1108,7 @@ private:
         if(selected){g.setColour(accentColour.withAlpha(.3f));g.fillRect(0,0,width,height);}
         g.setFont(juce::FontOptions(12.f));g.setColour(inkColour);g.drawText(p.name,6,0,width-170,height,juce::Justification::centredLeft);
         g.setFont(juce::FontOptions(10.f));g.setColour(mutedColour);g.drawText(p.category.toUpperCase(),width-160,0,70,height,juce::Justification::centredLeft);
-        g.setColour(p.user?traceColour:mutedColour);g.drawText(p.user?"USER":"FACTORY",width-84,0,78,height,juce::Justification::centredLeft);
+        g.setColour(p.user?traceColour:mutedColour);g.drawText(p.user?(p.tableCount>0?"USER + WT":"USER"):"FACTORY",width-84,0,78,height,juce::Justification::centredLeft);
     }
     juce::String getNameForRow(int row) override {
         if(row<0||row>=int(shownPresets.size()))return {};
