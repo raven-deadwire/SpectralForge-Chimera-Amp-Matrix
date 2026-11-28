@@ -34,6 +34,8 @@ adds 68 parameters.
 
 ## The ALL window
 
+*Where these controls sit has since changed: see `POST_REVERB_TABS.md`.*
+
 - **DRAW**, a switch in the top line of the shape display, turns the drawn
   shape on. TYPE is greyed while it is on.
 - While it is on, a click or a drag in the display sets the step under the

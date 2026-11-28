@@ -36,6 +36,8 @@ Slots 2 to 4 have the same four under `slot2_`, `slot3_` and `slot4_`.
 
 ## The ALL window
 
+*Where these controls sit has since changed: see `POST_REVERB_TABS.md`.*
+
 The shape now has two rows, with its display beside both:
 
 - third row: TYPE (the shape; it was labelled SHAPE), UNIT, LENGTH, SECONDS. The length not in use (LENGTH in
