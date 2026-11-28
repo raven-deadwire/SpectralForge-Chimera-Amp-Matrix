@@ -1435,7 +1435,17 @@ void ChimeraEditor::openCreativePanel(int slot)
 void ChimeraEditor::openRackEffect(int family,int slot)
 {
     auto* full=new RackEffectDetailPanel(processor,family,slot);full->setLookAndFeel(&look);
-    juce::DialogWindow::LaunchOptions options;options.content.setOwned(full);options.dialogTitle=juce::String("CHIMERA / ")+spectralforge::modelFamilies[(size_t)family].category+spectralforge::postSlotNumber(slot);
+    // A panel taller than the display goes into its scrolling frame before the window is made: a window system that
+    // cuts an oversized window to the screen would otherwise shrink the panel itself, and its lower rows with it.
+    juce::Component* content=full;
+    if(const auto* display=juce::Desktop::getInstance().getDisplays().getDisplayForRect(getScreenBounds())) {
+        const int room=display->userArea.getHeight()-56;   // the title bar and margins fitScrollableDialog keeps clear
+        if(full->getHeight()>room) {
+            auto* frame=new spectralforge::ui::AccessibleViewport();frame->setComponentID("dialogViewport");frame->setViewedComponent(full,true);
+            frame->setSize(full->getWidth()+16,juce::jmax(200,room));content=frame;
+        }
+    }
+    juce::DialogWindow::LaunchOptions options;options.content.setOwned(content);options.dialogTitle=juce::String("CHIMERA / ")+spectralforge::modelFamilies[(size_t)family].category+spectralforge::postSlotNumber(slot);
     options.dialogBackgroundColour=panel;options.useNativeTitleBar=true;options.escapeKeyTriggersCloseButton=true;options.resizable=false;options.componentToCentreAround=this;trackDialog(options.launchAsync());
 }
 // + ADD on the POST page (docs/POST_FOUR_SLOTS.md): switches on a free slot
