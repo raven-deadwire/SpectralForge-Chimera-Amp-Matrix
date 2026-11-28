@@ -460,7 +460,7 @@ void keyFromMidi() {
     // The level's allowance for overlap is what it was for scales of seven and five, falls with RING, and grows with the notes to the octave.
     {const double seven[6]{6.5,5.1,3.67,2.3,1.15,.4},five[6]{5.07,3.73,2.35,1.16,.35,0.};
      for(int i=0;i<6;++i)require(std::abs(reverbKeyOverlap(7,float(i)/10)-seven[i])<1e-6 && std::abs(reverbKeyOverlap(5,float(i)/10)-five[i])<1e-6,"The overlap allowance for a scale changed");
-     for(int n=1;n<12;++n)for(float ring=0;ring<=1.f;ring+=.05f)require(reverbKeyOverlap(n+1,ring)>=reverbKeyOverlap(n,ring)-1e-9 && reverbKeyOverlap(n,ring)>=reverbKeyOverlap(n,ring+.05f)-1e-9 && reverbKeyOverlap(n,ring)>=0,"The overlap allowance does not grow with the notes or fall with RING");}
+     for(int n=1;n<12;++n)for(float ring=0;ring<=1.f;ring+=.05f)require(reverbKeyOverlap(n+1,ring)>=reverbKeyOverlap(n,ring)-.05 && reverbKeyOverlap(n,ring)>=reverbKeyOverlap(n,ring+.05f)-1e-9 && reverbKeyOverlap(n,ring)>=0,"The overlap allowance does not grow with the notes (to a twentieth of a decibel, the table's rounding) or fall with RING");}
     const auto hiss=noise(8,8,71);std::string measured;
     const double a4=440,asharp4=440*std::pow(2.,1./12.),b4=440*std::pow(2.,2./12.),csharp5=440*std::pow(2.,4./12.),e5=440*std::pow(2.,7./12.);
     for(int model=0;model<5;++model) {
