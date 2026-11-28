@@ -420,6 +420,35 @@ void key() {
     }
     std::cout<<"PASS reverb key: the reverb rings on the notes of the key and not between them; the root, the scale and TUNE move them; RING narrows them; the amount crosses to it; at no amount it is not there; moving it stays bounded\n";
 }
+// A drawn shape (docs/POST_REVERB_DRAW.md): sixteen levels through the pass, in place of the chosen shape.
+void drawn() {
+    std::array<float,16> steps{};for(int i=0;i<16;++i)steps[size_t(i)]=float(i)/15.f;
+    for(int i=0;i<16;++i)for(const double within:{.001,.5,.999})require(reverbShapeDrawnLevel(steps,(double(i)+within)/16.)==steps[size_t(i)] && reverbShapeDrawnLevel(steps,3.+(double(i)+within)/16.)==steps[size_t(i)],"A drawn step is not held through its sixteenth, or does not repeat");
+    {std::array<float,16> wild{};wild[0]=-1;wild[1]=2;require(reverbShapeDrawnLevel(wild,0.01)==0 && reverbShapeDrawnLevel(wild,1.5/16.)==1,"A drawn step leaves 0 to 1");}
+    const auto steady=noise(9,9,61);std::string measured;
+    for(int model=0;model<5;++model) {
+        const auto plain=render(model,steady,steady,fixed({}));
+        // Eight full steps and eight empty ones are the Chop, sample for sample, whatever TYPE says.
+        ReverbControls chop;chop.shape=reverbShapeChop;ReverbControls draw;draw.shapeDrawn=true;draw.shape=reverbShapeTide;for(int i=8;i<16;++i)draw.shapeSteps[size_t(i)]=0;
+        const auto a=render(model,steady,steady,fixed(chop)),b=render(model,steady,steady,fixed(draw));
+        require(a.left==b.left && a.right==b.right,std::string(modelNames[model])+": eight steps on and eight off are not the Chop");
+        // A staircase: each quarter of the bar at its level. The bar starts at 5.5 s (render() runs half a second first, a quarter of the bar).
+        ReverbControls stairs;stairs.shapeDrawn=true;const float levels[4]{1.f,.5f,.25f,.125f};for(int i=0;i<16;++i)stairs.shapeSteps[size_t(i)]=levels[i/4];
+        const auto w=render(model,steady,steady,fixed(stairs));std::string row;
+        for(int quarter=0;quarter<4;++quarter){const double from=5.5+.5*quarter+.1,to=5.5+.5*quarter+.4,got=db(w.power(from,to))-db(plain.power(from,to)),want=20*std::log10(double(levels[quarter]));
+            require(std::abs(got-want)<1,std::string(modelNames[model])+": a drawn level of "+num(levels[quarter],3)+" gives "+num(got,1)+" dB, not "+num(want,1)+" dB");row+=(quarter?" / ":"")+num(got,1);}
+        measured+=std::string(model?" | ":"")+modelNames[model]+": "+row+" dB";
+        // DEPTH scales it; with the switch off the steps are not there; drawn at full on every step leaves the reverb as it is.
+        auto shallow=stairs;shallow.shapeDepth=.5f;const auto s=render(model,steady,steady,fixed(shallow));const double half=db(s.power(7.1,7.4))-db(plain.power(7.1,7.4));
+        require(std::abs(half-20*std::log10(1-.5*(1-.125)))<1,std::string(modelNames[model])+": DEPTH does not scale a drawn shape");
+        const auto burst=noise(3,.05,62);ReverbControls off=stairs;off.shapeDrawn=false;const auto x=render(model,burst,burst,fixed({})),y=render(model,burst,burst,fixed(off));
+        require(x.left==y.left && x.right==y.right,std::string(modelNames[model])+": the steps changed the reverb with the drawn shape off");
+        ReverbControls all;all.shapeDrawn=true;const auto f=render(model,burst,burst,fixed(all));double d=0,e=0;for(size_t n=0;n<x.left.size();++n){d=std::max(d,double(std::abs(f.left[n]-x.left[n])));e=std::max(e,double(std::abs(x.left[n])));}
+        require(d<e*1e-4,std::string(modelNames[model])+": a drawn shape at full on every step changed the reverb");
+    }
+    std::cout<<"MEASURE reverb drawn shape (steps at 1, 0.5, 0.25 and 0.125 by quarters of the bar, against the plain reverb; expected 0.0 / -6.0 / -12.0 / -18.1 dB): "<<measured<<'\n';
+    std::cout<<"PASS reverb drawn shape: each step is held through its sixteenth; eight on and eight off are the Chop; a drawn level is the reverb's level; DEPTH scales it; off, the steps are not there\n";
+}
 // DECAY (docs/POST_REVERB_DECAY.md): the time the reverb takes to fall 60 dB, whatever SIZE is.
 // Measured below 300 Hz, where DAMPING does not shorten the tail, from the backward-integrated decay after a
 // 50 ms burst of noise, fitted from -5 to -25 dB.
@@ -478,6 +507,7 @@ int main(int argc,char** argv) {
         if(only.empty() || only=="--character")character();
         if(only.empty() || only=="--shimmer")shimmer();
         if(only.empty() || only=="--key")key();
+        if(only.empty() || only=="--drawn")drawn();
         return 0;
     } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}
 }
