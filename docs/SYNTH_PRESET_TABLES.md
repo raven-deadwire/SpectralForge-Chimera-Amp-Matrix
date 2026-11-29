@@ -66,8 +66,6 @@ preset file holds the table.
 - A warning before a preset replaces an oscillator's imported table.
 - Sharing one copy of a table between presets: each preset holds its own.
 - Factory presets with imported tables.
-- The manual text says a preset does not carry imported wavetables; it is
-  not updated here (it is in a pull request that is still open).
 
 ## Measurements
 

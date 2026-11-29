@@ -57,7 +57,6 @@ order be changed.
   draw by hand in a host.
 - A dip of about 10 ms on every change of order with two or more effects on:
   the order is not meant to be automated in time with the music.
-- DE / KO manual text is not written.
 
 ## Measurements
 
