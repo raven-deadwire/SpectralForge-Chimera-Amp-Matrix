@@ -274,7 +274,7 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                             processor.parameters().getRawParameterValue(spectralforge::effectExtensionID(family))->load())==choice,"Time/modulation ALL model callback is disconnected");
             }
             const std::array<const char*,3> ids=family==10?std::array<const char*,3>{"chorusrate","chorusdepth","chorusmix"}:family==1?std::array<const char*,3>{"delaytime","delayfeedback","delaymix"}:std::array<const char*,3>{"reverbsize","reverbdamping","reverbmix"};
-            std::vector<NativeControlView*> controls;views(panel,controls);require(controls.size()==(family==1?4u:family==2?4u+size_t(spectralforge::postReverbKeyPerSlot+spectralforge::postReverbShimmerPerSlot+spectralforge::postReverbCharacterPerSlot+spectralforge::postReverbControlsPerSlot+spectralforge::postReverbShapePerSlot+spectralforge::postReverbShapeMorePerSlot):3u),"Time/modulation ALL omitted a processor control");
+            std::vector<NativeControlView*> controls;views(panel,controls);require(controls.size()==(family==1?4u:family==2?5u+size_t(spectralforge::postReverbKeyPerSlot+spectralforge::postReverbShimmerPerSlot+spectralforge::postReverbCharacterPerSlot+spectralforge::postReverbControlsPerSlot+spectralforge::postReverbShapePerSlot+spectralforge::postReverbShapeMorePerSlot):3u),"Time/modulation ALL omitted a processor control");
             for(auto* view:controls){require(view->isVisible() || family==2,"Time/modulation ALL hides a control");inside(panel,*view,"Time/modulation ALL control exceeds panel bounds");}
             for(const auto* id:ids){auto* slider=find<juce::Slider>(panel,id);require(slider!=nullptr,"Time/modulation ALL knob missing");const auto& range=processor.parameters().getParameter(id)->getNormalisableRange();slider->setValue(range.start+(range.end-range.start)*.62,juce::sendNotificationSync);require(std::abs(processor.parameters().getRawParameterValue(id)->load()-slider->getValue())<.02,"Time/modulation ALL knob did not reach audio state");}
             const auto powerID=family==10?"choruson":family==1?"delayon":"reverbon";auto* power=find<juce::TextButton>(panel,powerID);require(power!=nullptr,"Time/modulation ALL power missing");
@@ -292,7 +292,7 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                         && shown(spectralforge::reverbKeyID(0,0))==(which==RackEffectDetailPanel::keyTab) && shown(spectralforge::reverbKeyID(0,4))==(which==RackEffectDetailPanel::keyTab),"A reverb tab shows another tab's controls or hides its own");
                     auto* display=panel.findChildWithID(spectralforge::postSlotID(0,"reverbShapeDisplay"));require(display!=nullptr && display->isShowing()==(which==RackEffectDetailPanel::shapeTab),"The shape display is not on the SHAPE tab only");
                     int showing=0;for(auto* a:controls){if(!a->isShowing())continue;++showing;for(auto* b:controls)if(b!=a && b->isShowing())require(!a->getBounds().intersects(b->getBounds()),"Controls of a reverb tab overlap");if(display->isShowing())require(!a->getBounds().intersects(display->getBounds()),"The shape display covers a control");}
-                    require(showing==9+(which==RackEffectDetailPanel::shapeTab?7:5),"A reverb tab does not show nine controls and its own");}
+                    require(showing==9+(which==RackEffectDetailPanel::shapeTab?7:which==RackEffectDetailPanel::keyTab?6:5),"A reverb tab does not show nine controls and its own");}
                  // A tab whose controls act on the sound is marked, whichever tab is shown.
                  auto* keyButton=find<juce::TextButton>(panel,"reverbTab"+juce::String(int(RackEffectDetailPanel::keyTab)));tab(RackEffectDetailPanel::shapeTab);
                  set(processor,spectralforge::reverbKeyID(0,0),0.f);settle(200);require(keyButton->getButtonText()=="KEY" && !rack->tabActive(RackEffectDetailPanel::keyTab),"The KEY tab is marked with no key");
@@ -355,6 +355,16 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                     require(box!=nullptr && box->isShowing() && box->getNumItems()==choices.size(),"Reverb ALL is missing the key's ROOT or SCALE or one of its choices");
                     for(int choice=0;choice<choices.size();++choice){box->setSelectedId(choice+1,juce::sendNotificationSync);settle(20);require(box->getText()==choices[choice] && juce::roundToInt(processor.parameters().getRawParameterValue(id)->load())==choice,"Reverb ALL key menu callback is disconnected");}
                     box->setSelectedId(1,juce::sendNotificationSync);settle(20);}}
+                // The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): FROM MIDI writes its parameter; ROOT and SCALE are greyed once it is on and a note has been played, and not before.
+                tab(RackEffectDetailPanel::keyTab);
+                {const auto id=spectralforge::reverbKeyMidiID(0);auto* button=find<juce::TextButton>(panel,id);auto* root=find<juce::ComboBox>(panel,spectralforge::reverbKeyID(0,1));auto* scaleBox=find<juce::ComboBox>(panel,spectralforge::reverbKeyID(0,2));
+                 require(button!=nullptr && button->isShowing() && root!=nullptr && scaleBox!=nullptr,"Reverb ALL is missing the key's FROM MIDI switch");
+                 const auto raw=[&]{return processor.parameters().getRawParameterValue(id)->load()>.5f;};const bool was=raw();
+                 if(!was){button->triggerClick();settle(200);}require(raw(),"Reverb ALL key FROM MIDI callback is disconnected");
+                 if(processor.reverbKeyNotesPlayed()==0)require(root->isEnabled() && scaleBox->isEnabled(),"ROOT and SCALE are greyed before any note was played");
+                 {juce::AudioBuffer<float> block(2,64);block.clear();juce::MidiBuffer notes;notes.addEvent(juce::MidiMessage::noteOn(1,57,.8f),0);notes.addEvent(juce::MidiMessage::noteOn(1,64,.8f),1);processor.processBlock(block,notes);}
+                 settle(200);require(processor.reverbKeyNotesPlayed()==((1<<9)|(1<<4)) && !root->isEnabled() && !scaleBox->isEnabled() && root->getTooltip().contains("A") && root->getTooltip().contains("E"),"ROOT and SCALE are not greyed, or do not tell the notes, once the key comes from MIDI");
+                 button->triggerClick();settle(200);require(!raw() && root->isEnabled() && scaleBox->isEnabled(),"Reverb ALL key FROM MIDI does not switch off again");}
                 tab(RackEffectDetailPanel::shapeTab);
                 // A drawn shape (docs/POST_REVERB_DRAW.md): DRAW switches it on; a point in the display sets the step under it to the level at its height; TYPE is greyed meanwhile.
                 {auto* display=dynamic_cast<ReverbShapeDisplay*>(panel.findChildWithID(spectralforge::postSlotID(0,"reverbShapeDisplay")));require(display!=nullptr,"Reverb ALL is missing the shape display");
