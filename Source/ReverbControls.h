@@ -41,6 +41,7 @@ struct ReverbControls {
     int keyScale{0};         // index into reverbKeyScales
     float keyTuneCents{0.f}; // -50 .. +50
     float keyRing{.5f};      // 0 = broad .. 1 = narrow, ringing long
+    bool keyAuto{false};     // the key is found from the playing (docs/POST_REVERB_KEY_AUTO.md), once it has been
     bool keyFromMidi{false}; // the notes played give the key, once any have been
     int keyNotes{0};         // the pitch classes last played (ReverbKeyNotes::mask); 0 = none yet
     // A drawn shape (docs/POST_REVERB_DRAW.md): sixteen levels through the pass, in place of the chosen shape.
@@ -82,6 +83,48 @@ struct ReverbKeyNotes {
     void noteOff(int note) noexcept {if(note<0 || note>127 || !held[note])return;held[note]=false;--holding;}
     void allOff() noexcept {for(bool& h:held)h=false;holding=0;}
     void clear() noexcept {allOff();mask=0;}
+};
+// Finding the key from the playing (docs/POST_REVERB_KEY_AUTO.md). The input, taken down to about 11 kHz, goes through one
+// resonator for each semitone from A1 to G sharp 5; their energies, summed by pitch class and let fall over a few
+// seconds, are matched four times a second against the twelve major and twelve minor key profiles of Krumhansl and
+// Kessler. A new key is taken when it has led for three matches running.
+struct ReverbKeyFinder {
+    static constexpr int notes=48,lowest=33;
+    static constexpr double major[12]{6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88},minor[12]{6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17};
+    struct Note {float b0{},a1{},a2{};};Note bank[notes]{};float state[notes][4]{};
+    double chroma[12]{},block[12]{},sum{};int every{1},count{},hop{},hopLength{1},leading{-1},led{},found{-1};double fall{.9},heard{};
+    void prepare(double rate) noexcept {
+        every=rate>16000.?int(rate/11025.+.5):1;const double low=rate/every;hopLength=int(low*.25);fall=std::exp(-.25/4.);   // four matches a second; the energies fall by e in four seconds
+        for(int i=0;i<notes;++i){const double hz=440.*std::pow(2.,(lowest+i-69)/12.),width=hz/30.,r=std::exp(-3.14159265358979323846*width/low),w=2.*3.14159265358979323846*hz/low;bank[i]={float(.5*(1.-r*r)),float(-2.*r*std::cos(w)),float(r*r)};}
+        reset();
+    }
+    void reset() noexcept {for(auto& s:state)for(float& v:s)v=0.f;for(double& c:chroma)c=0.;for(double& c:block)c=0.;sum=0.;count=0;hop=0;leading=-1;led=0;found=-1;heard=0.;}
+    // The key found: the root (0 = C) plus 12 for a minor key; below 0 while none has been.
+    int key() const noexcept {return found;}
+    // The best key for a set of pitch-class energies, by correlation with the rotated profiles; `margin` is how far it leads the next.
+    static int match(const double* energy,double& margin) noexcept {
+        double mean=0;for(int i=0;i<12;++i)mean+=energy[i];mean/=12.;double spread=0;for(int i=0;i<12;++i)spread+=(energy[i]-mean)*(energy[i]-mean);
+        if(spread<=0.){margin=0.;return -1;}
+        int best=-1;double top=-2.,next=-2.;
+        for(int key=0;key<24;++key){const double* profile=key<12?major:minor;const int root=key%12;double pm=0;for(int i=0;i<12;++i)pm+=profile[i];pm/=12.;
+            double dot=0,ps=0;for(int i=0;i<12;++i){const double p=profile[(i-root+12)%12]-pm;dot+=p*(energy[i]-mean);ps+=p*p;}
+            const double r=dot/std::sqrt(ps*spread);if(r>top){next=top;top=r;best=key;}else if(r>next)next=r;}
+        margin=top-next;return best;
+    }
+    void push(float x) noexcept {
+        sum+=x;if(++count<every)return;const float in=float(sum/every);sum=0.;count=0;
+        for(int i=0;i<notes;++i){float* s=state[i];const float y=bank[i].b0*(in-s[1])-bank[i].a1*s[2]-bank[i].a2*s[3];s[1]=s[0];s[0]=in;s[3]=s[2];s[2]=y;block[(lowest+i)%12]+=double(y)*y;}
+        if(++hop<hopLength)return;hop=0;
+        double loud=0;for(int i=0;i<12;++i)loud+=block[i];loud/=hopLength;
+        if(loud>1e-9){for(int i=0;i<12;++i)chroma[i]=chroma[i]*fall+block[i];heard+=.25;}   // quieter than about -90 dB: nothing is learnt from it, and what is known stays
+        for(double& c:block)c=0.;
+        if(heard<1.)return;   // a second of playing before the first match
+        double root[12];for(int i=0;i<12;++i)root[i]=std::sqrt(chroma[i]);   // the square root: a loud note does not drown the rest
+        double margin=0;const int best=match(root,margin);if(best<0)return;
+        if(best==found){leading=-1;led=0;return;}
+        if(best==leading)++led;else{leading=best;led=1;}
+        if(led>=3 && (found<0 || margin>.02)){found=best;leading=-1;led=0;}
+    }
 };
 inline constexpr int reverbShapeStepCount=16;
 // The drawn shape's level at `phase`: the step the phase is in, held through it.

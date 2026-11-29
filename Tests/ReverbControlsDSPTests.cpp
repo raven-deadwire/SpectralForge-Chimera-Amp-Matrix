@@ -487,6 +487,59 @@ void keyFromMidi() {
     }
     std::cout<<"PASS reverb key from MIDI: the notes played ring and the scale's other notes do not; the root and scale are not read then; before a note, and off, the key is its root and scale; the level holds for one note to twelve\n";
 }
+// Finding the key (docs/POST_REVERB_KEY_AUTO.md): from chords in a key, the finder names it.
+// Chords of three notes, each a fundamental with four overtones falling away, half a second apiece.
+std::vector<float> chords(std::initializer_list<std::array<int,3>> progression,int repeats,float level=.1f) {
+    std::vector<float> x;const size_t each=size_t(rate*.5);
+    for(int r=0;r<repeats;++r)for(const auto& chord:progression) {
+        const size_t start=x.size();x.resize(start+each,0.f);
+        for(const int note:chord){const double hz=440.*std::pow(2.,(note-69)/12.);for(int h=1;h<=5;++h)for(size_t n=0;n<each;++n){const double t=double(n)/rate;x[start+n]+=float(level/h*std::sin(2*pi*hz*h*t)*std::exp(-3.*t)*std::min(1.,t/.005));}}
+    }
+    return x;
+}
+int findKey(const std::vector<float>& x){ReverbKeyFinder finder;finder.prepare(rate);for(const float v:x)finder.push(v);return finder.key();}
+void keyAuto() {
+    const char* const names[12]{"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+    // The profiles: a set of energies that is a key's own profile is matched to that key.
+    for(int key=0;key<24;++key){double energy[12];const double* profile=key<12?ReverbKeyFinder::major:ReverbKeyFinder::minor;for(int i=0;i<12;++i)energy[i]=profile[(i-key%12+12)%12];double margin=0;
+        require(ReverbKeyFinder::match(energy,margin)==key && margin>.05,"A key's own profile is not matched to it");}
+    {double flat[12];for(double& v:flat)v=1;double margin=1;require(ReverbKeyFinder::match(flat,margin)<0,"Equal energy on every note is matched to a key");}
+    // I, IV, V, I in every major key and i, iv, V, i in every minor one, eight seconds of each: the finder names the key.
+    int right=0;std::string wrong;
+    for(int root=0;root<12;++root)for(int minor=0;minor<2;++minor) {
+        const int tonic=48+root,third=minor?3:4;
+        const auto x=chords({{{tonic,tonic+third,tonic+7}},{{tonic+5,tonic+5+third,tonic+12}},{{tonic+7,tonic+11,tonic+14}},{{tonic,tonic+third,tonic+7}}},4);
+        const int found=findKey(x);if(found==root+12*minor)++right;else wrong+=std::string(wrong.empty()?"":", ")+names[root]+(minor?" minor":" major")+" as "+(found<0?std::string("none"):std::string(names[found%12])+(found>=12?" minor":" major"));
+    }
+    require(right==24,"The key was found in "+std::to_string(right)+" of 24 progressions ("+wrong+")");
+    // Nothing is found from silence, from under a second of playing, or from noise that favours no note; and silence after playing keeps the key.
+    require(findKey(std::vector<float>(size_t(rate*6),0.f))<0,"A key was found in silence");
+    {const auto brief=chords({{{57,61,64}}},1);require(findKey(brief)<0,"A key was found from half a second of playing");}
+    {auto x=chords({{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}},4);const int before=findKey(x);x.resize(x.size()+size_t(rate*10),0.f);require(before==9 && findKey(x)==9,"The key is lost in the silence after playing");}
+    // A change of key is followed: eight seconds of A major, then twelve of C minor.
+    {auto x=chords({{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}},4);const auto then=chords({{{48,51,55}},{{53,56,60}},{{55,59,62}},{{48,51,55}}},6);x.insert(x.end(),then.begin(),then.end());
+     require(findKey(x)==12,"A change of key from A major to C minor is not followed in twelve seconds");}
+    // At other sample rates the finder is tuned the same.
+    for(const double other:{44100.,96000.}){ReverbKeyFinder finder;finder.prepare(other);const size_t each=size_t(other*.5);
+        for(int r=0;r<4;++r)for(const auto& chord:std::initializer_list<std::array<int,3>>{{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}})for(size_t n=0;n<each;++n){const double t=double(n)/other;double v=0;for(const int note:chord)v+=.1*std::sin(2*pi*440.*std::pow(2.,(note-69)/12.)*t)*std::exp(-3.*t);finder.push(float(v));}
+        require(finder.key()==9,"A major is not found at "+num(other,0)+" Hz");}
+    // On the reverb: with AUTO the resonators ring in the key found, not in the root and scale set; before a key is found they ring in those; off, AUTO is not there.
+    const auto progression=chords({{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}},5);   // ten seconds in A major
+    for(int model=0;model<5;++model) {
+        ReverbControls set;set.keyAmount=1;set.keyRing=.8f;set.keyRoot=3;set.keyScale=1;   // D sharp minor is set
+        auto found=set;found.keyAuto=true;ReverbControls a;a.keyAmount=1;a.keyRing=.8f;a.keyRoot=9;a.keyScale=0;   // A major, set by hand
+        const auto w=render(model,progression,progression,fixed(found)),hand=render(model,progression,progression,fixed(a)),other=render(model,progression,progression,fixed(set));
+        // After the key is found (within four seconds here) the reverb is the one of A major set by hand, and not the one of D sharp minor.
+        double same=0,different=0,reference=0;for(size_t n=size_t(rate*7);n<w.left.size();++n){same=std::max(same,double(std::abs(w.left[n]-hand.left[n])));different=std::max(different,double(std::abs(w.left[n]-other.left[n])));reference=std::max(reference,double(std::abs(hand.left[n])));}
+        require(same<reference*.02 && different>reference*.1,std::string(modelNames[model])+": with AUTO the reverb is not that of the key found (from A major set by hand "+num(same/reference*100,2)+"% of its peak, from the key set "+num(different/reference*100,1)+"%)");
+        // In the first half second no key is found yet: the reverb is the one of the root and scale set, sample for sample.
+        bool early=true;for(size_t n=0;n<size_t(rate*.4);++n)early=early && w.left[n]==other.left[n];require(early,std::string(modelNames[model])+": before a key is found AUTO does not use the root and scale set");
+        // With no key amount AUTO changes nothing.
+        ReverbControls idle;idle.keyAuto=true;const auto burst=noise(3,.05,81);const auto x=render(model,burst,burst,fixed({})),y=render(model,burst,burst,fixed(idle));
+        require(x.left==y.left && x.right==y.right,std::string(modelNames[model])+": AUTO changed the reverb with no key amount");
+    }
+    std::cout<<"PASS reverb key found from the playing: all 24 major and minor progressions named; nothing found in silence, in half a second or in equal energy; the key kept through silence and a change of key followed; on the reverb the key found is the one that rings\n";
+}
 // DECAY (docs/POST_REVERB_DECAY.md): the time the reverb takes to fall 60 dB, whatever SIZE is.
 // Measured below 300 Hz, where DAMPING does not shorten the tail, from the backward-integrated decay after a
 // 50 ms burst of noise, fitted from -5 to -25 dB.
@@ -547,6 +600,7 @@ int main(int argc,char** argv) {
         if(only.empty() || only=="--key")key();
         if(only.empty() || only=="--drawn")drawn();
         if(only.empty() || only=="--key-midi")keyFromMidi();
+        if(only.empty() || only=="--key-auto")keyAuto();
         return 0;
     } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}
 }
