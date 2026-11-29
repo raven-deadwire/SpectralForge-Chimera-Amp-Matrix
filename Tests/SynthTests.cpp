@@ -445,6 +445,32 @@ void effects() {
      const Values one{{"synthFxEqOn",1},{"synthFxEqLow",6}};
      const auto oneSteady=play(one,45),oneChanged=play(one,45,0,48000,120,[&](Host& h,int k){if(k==at)h.set("synthFxOrder",other);});
      const auto none=play({},45),noneChanged=play({{"synthFxOrder",other}},45);
+     // A held stereo signal at 48 kHz with block-boundary changes, including
+     // repeated requests faster than the 5 ms fade. Start at default order
+     // and swap Chorus and Delay (neither, then only Delay, contributes wet).
+     for (const float delayMix : {0.f, .35f}) for (const int blockSize : {64, 256}) {
+         SynthEffects unchanged, reordered;
+         unchanged.prepare(rate);reordered.prepare(rate);
+         SynthEffects::Settings base;
+         base.chorusOn=true;base.chorusMix=0.f;base.delayOn=true;base.delayMix=delayMix;
+         base.delaySync=0;base.delayMs=10.f;
+         const int swappedOrder=synthFxOrderIndex({2,1,0,3,4});
+         bool exact=true, follows=true;
+         for (int k=0;k<48;++k) {
+             auto next=base;
+             if(k>=20) next.order=k<40 && k%2!=0 ? 0 : swappedOrder;
+             unchanged.begin(base);reordered.begin(next);
+             for (int i=0;i<blockSize;++i) {
+                 const int n=k*blockSize+i;
+                 const double l=.16*std::sin(2*pi*110*n/rate), r=.11*std::cos(2*pi*173*n/rate);
+                 double aL=l,aR=r,bL=l,bR=r;
+                 unchanged.process(aL,aR,base,120);reordered.process(bL,bR,next,120);
+                 exact=exact && aL==bL && aR==bR;
+                 follows=follows && reordered.order()==next.order;
+             }
+         }
+         require(exact && follows,"A zero-MIX effect makes rack reordering change the stereo output or delay adoption");
+     }
      std::cout<<"MEASURE order changed inside a held 110 Hz note, two effects on: largest step between samples "<<during<<" (the note's own "<<before<<"), level falls to "<<juce::String(100*dip,1)<<" % and returns; one effect on: difference "<<largest(oneSteady.l,oneChanged.l)<<"; none on: "<<largest(none.l,noneChanged.l)<<"\n";
      require(during<=before*1.05 && dip<.25 && rms(changed.l,36000,48000)>.9*rms(steady.l,36000,48000),"A change of effect order clicks, or does not dip and return");
      require(largest(oneSteady.l,oneChanged.l)==0 && largest(none.l,noneChanged.l)==0,"A change of order that cannot be heard changes the sound");}
@@ -1207,7 +1233,27 @@ void processorInsertsAndPage() {
       require(synthFxOrder(order())==std::array<int,synthEffectCount>{1,0,4,2,3} && x("synthFxEqOn")<x("synthFxDelayOn") && x("synthFxChorusOn")<x("synthFxEqOn"),"EARLIER twice does not move the EQ two places");
       {std::vector<juce::Rectangle<int>> taken;for(const char* id:{"synthFxChorusOn","synthFxChorusEarlier","synthFxChorusLater","synthFxDelayOn","synthFxDelayEarlier","synthFxDelayLater","synthFxDelaySync","synthFxDelayPingPong"}){
           auto* c=page.control(id);const auto area=page.getLocalArea(c->getParentComponent(),c->getBounds());for(const auto& t:taken)require(!t.intersects(area),std::string("An effect's arrows overlap another control: ")+id);taken.push_back(area);}}
-      // A preset holds the order; Init returns to the first.
+      // Check the unchanged parameter identity through preset, A/B and
+      // project state with a non-default permutation, independent of automation.
+      const int firstOrder=order();
+      const int secondOrder=synthFxOrderIndex({4,3,2,1,0});
+      require(!p->parameters().getParameter("synthFxOrder")->isAutomatable(),"Rack order must not advertise automation");
+      auto preset=spectralforge::synthPresets::capture(*p,"Rack Order","Lead");
+      const auto savedOrder=std::find_if(preset.values.begin(),preset.values.end(),[](const auto& entry){return entry.first=="synthFxOrder";});
+      require(savedOrder!=preset.values.end() && savedOrder->second==float(firstOrder),"SYNTH preset omitted non-automatable rack order");
+      {auto savedRack=std::make_unique<ChimeraProcessor>();
+       auto* parameter=savedRack->parameters().getParameter("synthFxOrder");
+       parameter->setValueNotifyingHost(parameter->convertTo0to1(float(firstOrder)));
+       savedRack->copyComparison();savedRack->selectComparison(1);
+       parameter->setValueNotifyingHost(parameter->convertTo0to1(float(secondOrder)));
+       juce::MemoryBlock project;savedRack->getStateInformation(project);
+       auto restoredRack=std::make_unique<ChimeraProcessor>();
+       restoredRack->setStateInformation(project.getData(),int(project.getSize()));
+       const auto readOrder=[&]{return juce::roundToInt(restoredRack->parameters().getRawParameterValue("synthFxOrder")->load());};
+       require(readOrder()==secondOrder,"Project reload lost the current SYNTH rack order");
+       restoredRack->selectComparison(0);require(readOrder()==firstOrder,"Project reload lost SYNTH rack order A");
+       restoredRack->selectComparison(1);require(readOrder()==secondOrder,"Project reload lost SYNTH rack order B");}
+      // Init returns to the first.
       page.applyPatch(0);page.resized();require(order()==0 && x("synthFxChorusOn")<x("synthFxPhaserOn"),"Init does not return the rack to its first order");}
      view->triggerClick();pumpNow();
      require(!page.effectsShown() && shown("synthAmpAttack") && shown("synthSubOn") && shown("synthModAdd") && shown("synthLfo1Rate") && !shown("synthSeqGraph") && !shown("synthFxChorusOn") && !shown("synthFxEqHigh"),"FX off does not bring the envelopes, LFOs and matrix back");
