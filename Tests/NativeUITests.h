@@ -366,6 +366,16 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                  {processor.setRateAndBufferSizeDetails(48000,64);processor.prepareToPlay(48000,64);juce::AudioBuffer<float> block(2,64);block.clear();juce::MidiBuffer notes;notes.addEvent(juce::MidiMessage::noteOn(1,57,.8f),0);notes.addEvent(juce::MidiMessage::noteOn(1,64,.8f),1);processor.processBlock(block,notes);}
                  settle(200);require(processor.reverbKeyNotesPlayed()==((1<<9)|(1<<4)) && !root->isEnabled() && !scaleBox->isEnabled() && root->getTooltip().contains("A") && root->getTooltip().contains("E"),"ROOT and SCALE are not greyed, or do not tell the notes, once the key comes from MIDI");
                  button->triggerClick();settle(200);require(!raw() && root->isEnabled() && scaleBox->isEnabled(),"Reverb ALL key FROM MIDI does not switch off again");}
+                // The key found from the playing (docs/POST_REVERB_KEY_AUTO.md): AUTO writes its parameter; while no key is found the line under
+                // the row says it is listening and ROOT and SCALE stay in use; with AUTO off the line is empty.
+                {const auto id=spectralforge::reverbKeyAutoID(0);auto* button=find<juce::TextButton>(panel,id);auto* line=find<juce::Label>(panel,"reverbKeyFound");auto* root=find<juce::ComboBox>(panel,spectralforge::reverbKeyID(0,1));
+                 require(button!=nullptr && button->isShowing() && line!=nullptr && line->isShowing() && root!=nullptr,"Reverb ALL is missing the key's AUTO switch or its line");
+                 const auto raw=[&]{return processor.parameters().getRawParameterValue(id)->load()>.5f;};
+                 if(raw()){button->triggerClick();settle(200);}require(!raw() && line->getText().isEmpty(),"Reverb ALL key AUTO line is not empty while AUTO is off");
+                 button->triggerClick();settle(200);require(raw(),"Reverb ALL key AUTO callback is disconnected");
+                 if(processor.reverbKeyFound(0)<0)require(line->getText().containsIgnoreCase("listening") && root->isEnabled(),"Reverb ALL key AUTO does not say it is listening, or greys ROOT before a key is found");
+                 else require(line->getText().contains(spectralforge::reverbKeyFoundName(processor.reverbKeyFound(0))) && !root->isEnabled(),"Reverb ALL key AUTO does not show the key found");
+                 button->triggerClick();settle(200);require(!raw() && line->getText().isEmpty() && root->isEnabled(),"Reverb ALL key AUTO does not switch off again");}
                 tab(RackEffectDetailPanel::shapeTab);
                 // A drawn shape (docs/POST_REVERB_DRAW.md): DRAW switches it on; a point in the display sets the step under it to the level at its height; TYPE is greyed meanwhile.
                 {auto* display=dynamic_cast<ReverbShapeDisplay*>(panel.findChildWithID(spectralforge::postSlotID(0,"reverbShapeDisplay")));require(display!=nullptr,"Reverb ALL is missing the shape display");

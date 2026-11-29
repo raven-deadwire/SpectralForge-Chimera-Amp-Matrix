@@ -158,6 +158,8 @@ public:
             {auto control=std::make_unique<NativeControlView>();control->bind(processor.parameters(),spectralforge::reverbKeyID(slot,4),"RING","KEY",0,{},0,1,0,3);control->slider.setNumDecimalPlacesToDisplay(2);control->slider.setDoubleClickReturnValue(true,0.5);addAndMakeVisible(*control);controls.push_back(std::move(control));}
             // The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): the notes played give the key in place of ROOT and SCALE.
             {auto control=std::make_unique<NativeControlView>();control->bind(processor.parameters(),spectralforge::reverbKeyMidiID(slot),"FROM MIDI","KEY",2,{"OFF","ON"},0,1,1,3);addAndMakeVisible(*control);controls.push_back(std::move(control));}
+            // The key found from the playing (docs/POST_REVERB_KEY_AUTO.md): the key heard stands in for ROOT and SCALE once one is found.
+            {auto control=std::make_unique<NativeControlView>();control->bind(processor.parameters(),spectralforge::reverbKeyAutoID(slot),"AUTO","KEY",2,{"OFF","ON"},0,1,1,3);addAndMakeVisible(*control);controls.push_back(std::move(control));}
         }
         if(family==2) {
             // Which row or tab each control belongs to, by its parameter.
@@ -169,7 +171,9 @@ public:
             for(int i=0;i<spectralforge::postReverbCharacterPerSlot;++i)tabViews[characterTab].push_back(view(spectralforge::reverbCharacterID(slot,i)));
             for(int i=0;i<spectralforge::postReverbShimmerPerSlot;++i)tabViews[characterTab].push_back(view(spectralforge::reverbShimmerID(slot,i)));
             for(int i=0;i<spectralforge::postReverbKeyPerSlot;++i)tabViews[keyTab].push_back(view(spectralforge::reverbKeyID(slot,i)));
-            tabViews[keyTab].push_back(view(spectralforge::reverbKeyMidiID(slot)));rootView=view(spectralforge::reverbKeyID(slot,1));scaleView=view(spectralforge::reverbKeyID(slot,2));
+            tabViews[keyTab].push_back(view(spectralforge::reverbKeyMidiID(slot)));tabViews[keyTab].push_back(view(spectralforge::reverbKeyAutoID(slot)));
+            addChildComponent(keyFound);keyFound.setComponentID(id("reverbKeyFound"));keyFound.setJustificationType(juce::Justification::centredLeft);keyFound.setColour(juce::Label::textColourId,reference.findColour(juce::Label::textColourId));keyFound.setFont(reference.getFont());
+            rootView=view(spectralforge::reverbKeyID(slot,1));scaleView=view(spectralforge::reverbKeyID(slot,2));
             static constexpr std::array<const char*,reverbTabCount> names{"SHAPE","CHARACTER","KEY"};
             for(int t=0;t<reverbTabCount;++t){auto& button=tabButtons[(size_t)t];addAndMakeVisible(button);button.setComponentID(id("reverbTab"+juce::String(t)));button.setName(names[(size_t)t]);button.setButtonText(names[(size_t)t]);
                 button.setClickingTogglesState(false);button.setTooltip(juce::String("REVERB / ")+names[(size_t)t]);button.onClick=[this,t]{showTab(t);};}
@@ -188,7 +192,7 @@ public:
     void showTab(int which) {
         tab=juce::jlimit(0,reverbTabCount-1,which);if(family==2)lastTab()[(size_t)juce::jlimit(0,spectralforge::postSlotCount-1,slot)]=tab;
         for(int t=0;t<reverbTabCount;++t){tabButtons[(size_t)t].setToggleState(t==tab,juce::dontSendNotification);for(auto* view:tabViews[(size_t)t])view->setVisible(t==tab);}
-        if(shapeDisplay)shapeDisplay->setVisible(tab==shapeTab);
+        if(shapeDisplay)shapeDisplay->setVisible(tab==shapeTab);keyFound.setVisible(family==2 && tab==keyTab);
     }
     // Whether a tab's controls are doing something to the sound, for the mark beside its name.
     bool tabActive(int which) const {
@@ -206,11 +210,11 @@ public:
         row(mainViews[0],92);row(mainViews[1],256);
         for(int t=0;t<reverbTabCount;++t)tabButtons[(size_t)t].setBounds(16+t*150,420,142,26);
         if(shapeDisplay)shapeDisplay->setBounds(16,456,getWidth()-32,150);
-        row(tabViews[shapeTab],614);row(tabViews[characterTab],456);row(tabViews[keyTab],456);
+        row(tabViews[shapeTab],614);row(tabViews[characterTab],456);row(tabViews[keyTab],456);keyFound.setBounds(20,616,getWidth()-40,20);
     }
 private:
     ChimeraProcessor& processor;int family{},slot{};
-    juce::String id(const juce::String& x) const {return spectralforge::postSlotID(slot,x);}juce::Label title,reference;juce::ComboBox model;juce::TextButton enabled;
+    juce::String id(const juce::String& x) const {return spectralforge::postSlotID(slot,x);}juce::Label title,reference,keyFound;juce::ComboBox model;juce::TextButton enabled;
     std::unique_ptr<spectralforge::ExtendedEffectModelSync> modelSync;
     std::unique_ptr<juce::ParameterAttachment> enabledAttachment;std::vector<std::unique_ptr<NativeControlView>> controls;std::unique_ptr<ReverbShapeDisplay> shapeDisplay;
     std::array<std::vector<NativeControlView*>,2> mainViews;std::array<std::vector<NativeControlView*>,reverbTabCount> tabViews;std::array<juce::TextButton,reverbTabCount> tabButtons;
@@ -223,10 +227,16 @@ private:
         if(family==2 && typeView && lengthView && secondsView){const bool seconds=processor.parameters().getRawParameterValue(spectralforge::reverbShapeMoreID(slot,0))->load()>.5f;lengthView->choice.setEnabled(!seconds);secondsView->slider.setEnabled(seconds);
             typeView->choice.setEnabled(processor.parameters().getRawParameterValue(spectralforge::reverbDrawID(slot,0))->load()<.5f);
             // ROOT and SCALE are not read once the key comes from MIDI and a note has been played: they are greyed then, and tell which notes were.
+            // ROOT and SCALE are not read once the key comes from MIDI and a note has been played, or once AUTO has found a key: they are
+            // greyed then, and tell which notes or which key. The notes played come before the key found, as in the reverb.
             if(rootView && scaleView){const int notes=processor.reverbKeyNotesPlayed();const bool fromMidi=processor.parameters().getRawParameterValue(spectralforge::reverbKeyMidiID(slot))->load()>.5f && notes!=0;
-                rootView->choice.setEnabled(!fromMidi);scaleView->choice.setEnabled(!fromMidi);
+                const bool autoOn=processor.parameters().getRawParameterValue(spectralforge::reverbKeyAutoID(slot))->load()>.5f;const int found=autoOn?processor.reverbKeyFound(slot):-1;const bool fromFound=!fromMidi && found>=0;
+                rootView->choice.setEnabled(!fromMidi && !fromFound);scaleView->choice.setEnabled(!fromMidi && !fromFound);
                 juce::String played;if(fromMidi)for(int note=0;note<12;++note)if((notes>>note)&1)played+=(played.isEmpty()?"":" ")+spectralforge::reverbKeyRootChoices()[note];
-                const auto tip=fromMidi?"KEY / from MIDI: "+played:juce::String("KEY / ROOT");if(rootView->choice.getTooltip()!=tip){rootView->choice.setTooltip(tip);scaleView->choice.setTooltip(fromMidi?tip:juce::String("KEY / SCALE"));}}
+                const auto tip=fromMidi?"KEY / from MIDI: "+played:fromFound?"KEY / found: "+spectralforge::reverbKeyFoundName(found):juce::String("KEY / ROOT");
+                if(rootView->choice.getTooltip()!=tip){rootView->choice.setTooltip(tip);scaleView->choice.setTooltip(fromMidi||fromFound?tip:juce::String("KEY / SCALE"));}
+                const auto line=!autoOn?juce::String():found<0?juce::String("AUTO: listening for the key"):"AUTO: "+spectralforge::reverbKeyFoundName(found)+(fromMidi?" (the notes from MIDI are in use)":"");
+                if(keyFound.getText()!=line)keyFound.setText(line,juce::dontSendNotification);}
             for(int t=0;t<reverbTabCount;++t){const auto text=tabButtons[(size_t)t].getName()+(tabActive(t)?juce::String::fromUTF8(" \xe2\x97\x8f"):juce::String());if(tabButtons[(size_t)t].getButtonText()!=text)tabButtons[(size_t)t].setButtonText(text);}}
         if(family==1 && !controls.empty()){controls.front()->slider.setEnabled(processor.parameters().getRawParameterValue(id("delaysync"))->load()<.5f);controls.front()->slider.updateText();}}
     void refreshModel(){const int selected=juce::jmax(0,model.getSelectedId()-1);reference.setText(juce::String::fromUTF8(spectralforge::modelInfo(family,selected).character),juce::dontSendNotification);reference.setTooltip(reference.getText());for(auto& control:controls)control->slider.getProperties().set("knobStyle",spectralforge::art::rackStyle(family,selected).knobStyle);repaint();}
