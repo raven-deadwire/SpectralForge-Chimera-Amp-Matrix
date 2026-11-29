@@ -36,7 +36,7 @@ scales of seven and of five it is what it was.
 ## Compatibility
 
 - **Parameters.** 4 parameters appended after every earlier one, at version
-  hint 51, slot 1 first. No released parameter moves.
+  hint 52, slot 1 first. No released parameter moves.
 - **Sound.** With the switch off the notes are not read, and the key for a
   root and scale is computed as before.
 - **Projects.** A project saved before this change opens with the switch off.
@@ -58,7 +58,7 @@ that ring.
   sample; the level stays within 7 dB for one note, three and twelve; the
   notes changing under loud noise stays finite and bounded in every model.
 - **`ChimeraSignalOrderTests`** (one new case): the bank of 4 switches at
-  version 51; MIDI notes sent to the processor are kept as described and
+  version 52; MIDI notes sent to the processor are kept as described and
   reach the reverb; off, before a note, and in a switched-off slot nothing
   changes, bit for bit; saving, loading and an older project.
 - **`ChimeraUITests`**: FROM MIDI writes its parameter; ROOT and SCALE are

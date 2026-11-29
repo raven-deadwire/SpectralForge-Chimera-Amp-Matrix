@@ -7,7 +7,9 @@
 #include "PluginProcessor.h"
 #include "SynthLayer.h"
 #include "SynthPage.h"
+#include <set>
 #include "SynthSampleIO.h"
+#include "SynthPresets.h"
 #include "SynthWavetableIO.h"
 #include "SignalPath.h"
 #include <algorithm>
@@ -39,7 +41,7 @@ void require(bool ok,const std::string& message){if(!ok)throw std::runtime_error
 double db(double v){return 20*std::log10(std::max(v,1.e-30));}
 struct Host final : juce::AudioProcessor {
     juce::AudioProcessorValueTreeState state;
-    static juce::AudioProcessorValueTreeState::ParameterLayout layout(){juce::AudioProcessorValueTreeState::ParameterLayout l;appendSynthParameters(l);appendSynthWavetableParameters(l,synthOscCount);appendSynthFiltersParameters(l);appendSynthSequencerParameters(l);appendSynthEffectsParameters(l);appendSynthTableImportParameters(l,synthOscCount);return l;}
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout(){juce::AudioProcessorValueTreeState::ParameterLayout l;appendSynthParameters(l);appendSynthWavetableParameters(l,synthOscCount);appendSynthFiltersParameters(l);appendSynthSequencerParameters(l);appendSynthEffectsParameters(l);appendSynthTableImportParameters(l,synthOscCount);appendSynthFxOrderParameter(l);return l;}
     Host():state(*this,nullptr,"SYNTH",layout()){}
     void set(const char* id,float v){auto* p=state.getParameter(id);require(p!=nullptr,std::string("no parameter ")+id);p->setValueNotifyingHost(p->convertTo0to1(v));}
     const juce::String getName() const override {return "synth";}
@@ -411,6 +413,41 @@ void effects() {
      double peak=0;bool finite=true;for(const float v:x.l){finite&=std::isfinite(v);peak=std::max(peak,double(std::abs(v)));}
      std::cout<<"MEASURE every effect on, eight voices, +6 dB: peak "<<peak<<", allocations "<<allocations<<"\n";
      require(finite && peak<=2.0 && allocations==0,"The effect rack is unbounded or allocates");}
+    // The rack's order (docs/SYNTH_EFFECT_ORDER.md).
+    {std::set<std::array<int,synthEffectCount>> seen;
+     for(int index=0;index<synthFxOrderCount;++index){const auto order=synthFxOrder(index);auto sorted=order;std::sort(sorted.begin(),sorted.end());
+        require(sorted==std::array<int,synthEffectCount>{0,1,2,3,4} && seen.insert(order).second && synthFxOrderIndex(order)==index,"The effect orders are not 120 different whole orders");}
+     require(synthFxOrder(0)==std::array<int,synthEffectCount>{0,1,2,3,4} && synthFxOrderNames()[0]=="Chorus > Phaser > Delay > Reverb > EQ" && synthFxOrderNames().size()==synthFxOrderCount && synthFxOrder(999)==synthFxOrder(119) && synthFxOrder(-3)==synthFxOrder(0),"The first effect order is not the rack as it was, or an index out of range is not held");
+     const auto index=[](std::array<int,synthEffectCount> order){return float(synthFxOrderIndex(order));};
+     const auto rmsOf=[](const std::vector<float>& a,const std::vector<float>& b){double e=0;for(size_t n=0;n<a.size();++n)e+=double(a[n]-b[n])*(a[n]-b[n]);return std::sqrt(e/a.size());};
+     // A delay and the EQ are both the same for every sample, so either order gives the same sound; a phaser and a ping-pong delay are not.
+     const Values delayEq{{"synthFxDelayOn",1},{"synthFxDelaySync",0},{"synthFxDelayTime",100},{"synthFxDelayFeedback",40},{"synthFxEqOn",1},{"synthFxEqLow",9},{"synthFxEqHigh",-6}};
+     auto swapped=delayEq;swapped.push_back({"synthFxOrder",index({0,1,4,3,2})});
+     // (Compared once both have faded in and the repeats of that first 20 ms have died away: while an effect fades in, it is not the same for every sample.)
+     const auto tail=[](const std::vector<float>& x){return std::vector<float>(x.begin()+120000,x.end());};
+     const auto a=play(delayEq,57,0,144000),b=play(swapped,57,0,144000);const double same=std::max(largest(tail(a.l),tail(b.l)),largest(tail(a.r),tail(b.r)));
+     const Values phaserDelay{{"synthFxPhaserOn",1},{"synthFxPhaserRate",2},{"synthFxPhaserMix",100},{"synthFxDelayOn",1},{"synthFxDelaySync",0},{"synthFxDelayTime",100},{"synthFxDelayFeedback",40},{"synthFxDelayPingPong",1},{"synthFxDelayMix",50}};
+     auto delayFirst=phaserDelay;delayFirst.push_back({"synthFxOrder",index({0,2,1,3,4})});
+     const auto c=play(phaserDelay,57,10),d=play(delayFirst,57,10);const double differs=std::max(rmsOf(c.l,d.l),rmsOf(c.r,d.r));
+     // Chorus (the right channel a quarter cycle behind) before or after the ping-pong delay (which sums the channels on its way in).
+     const Values chorusDelay{{"synthFxChorusOn",1},{"synthFxChorusRate",2},{"synthFxChorusDepth",100},{"synthFxChorusMix",100},{"synthFxDelayOn",1},{"synthFxDelaySync",0},{"synthFxDelayTime",100},{"synthFxDelayPingPong",1},{"synthFxDelayMix",100}};
+     auto last=chorusDelay;last.push_back({"synthFxOrder",index({1,2,3,4,0})});
+     const auto e=play(chorusDelay,57),f=play(last,57);
+     std::cout<<"MEASURE effect order: a held note through delay and EQ, either way round, differs by "<<same<<" after 2.5 s; phaser before or after a ping-pong delay differ by "<<db(differs)<<" dBFS RMS; chorus before or after it by "<<db(std::max(rmsOf(e.l,f.l),rmsOf(e.r,f.r)))<<" dBFS RMS\n";
+     require(same<1e-6 && differs>1e-3 && std::max(rmsOf(e.l,f.l),rmsOf(e.r,f.r))>1e-3,"The order parameter does not change the order of the effects, or changes more than the order");
+     // A change of order inside a held note, two effects sounding: a dip, not a click. One effect sounding: nothing to hear, so no dip.
+     const auto stepOf=[](const std::vector<float>& x,int from,int to){double m=0;for(int n=from+1;n<to;++n)m=std::max(m,double(std::abs(x[size_t(n)]-x[size_t(n-1)])));return m;};
+     const auto low=[](const std::vector<float>& x,int from,int to){double m=1e9;for(int n=from;n+48<=to;n+=48){double p=0;for(int i=n;i<n+48;++i)p=std::max(p,double(std::abs(x[size_t(i)])));m=std::min(m,p);}return m;};
+     const Values two{{"synthFxPhaserOn",1},{"synthFxPhaserMix",50},{"synthFxEqOn",1},{"synthFxEqLow",6}};
+     const int at=24000/block;const float other=index({0,4,2,3,1});
+     const auto steady=play(two,45),changed=play(two,45,0,48000,120,[&](Host& h,int k){if(k==at)h.set("synthFxOrder",other);});
+     const double before=stepOf(steady.l,12000,24000),during=stepOf(changed.l,24000,25000),dip=low(changed.l,24000,25000)/low(steady.l,24000,25000);
+     const Values one{{"synthFxEqOn",1},{"synthFxEqLow",6}};
+     const auto oneSteady=play(one,45),oneChanged=play(one,45,0,48000,120,[&](Host& h,int k){if(k==at)h.set("synthFxOrder",other);});
+     const auto none=play({},45),noneChanged=play({{"synthFxOrder",other}},45);
+     std::cout<<"MEASURE order changed inside a held 110 Hz note, two effects on: largest step between samples "<<during<<" (the note's own "<<before<<"), level falls to "<<juce::String(100*dip,1)<<" % and returns; one effect on: difference "<<largest(oneSteady.l,oneChanged.l)<<"; none on: "<<largest(none.l,noneChanged.l)<<"\n";
+     require(during<=before*1.05 && dip<.25 && rms(changed.l,36000,48000)>.9*rms(steady.l,36000,48000),"A change of effect order clicks, or does not dip and return");
+     require(largest(oneSteady.l,oneChanged.l)==0 && largest(none.l,noneChanged.l)==0,"A change of order that cannot be heard changes the sound");}
 }
 void envelopes() {
     // Amp A 100 ms, D 200 ms, S 50 %, R 300 ms; note off at 1 s; 2 ms frames of a 2 kHz sine.
@@ -425,7 +462,7 @@ void envelopes() {
     const double release=(gone-off)*2.0;
     std::cout<<"MEASURE amp envelope: attack to 98 % "<<attack<<" ms (98), level at 250 ms "<<db(at250)<<" dB (analytic "<<db(expected250)<<"), sustain "<<db(sustain)<<" dB (-6.02), release to -60 dB "<<release<<" ms (300)\n";
     require(std::abs(attack-98)<5 && std::abs(db(at250)-db(expected250))<.3 && std::abs(db(sustain)+6.02)<.1 && std::abs(release-300)<15,"Amp envelope timing wrong");
-    std::cout<<"PASS ADSR attack, decay, sustain and release against the graph's formula\n";
+        std::cout<<"PASS ADSR attack, decay, sustain and release against the graph's formula\n";
 }
 
 void lfoAndMatrix() {
@@ -502,6 +539,50 @@ void contractAndPatches() {
     for(int patch=1;patch<int(patches.size());++patch){Host x;for(const auto& [id,v]:patches[size_t(patch)].values)x.set(id.toRawUTF8(),v);x.set("synthOn",1);x.set("synthSource",2);
         const double level=rms(render(x,24000,silence(),hold({57})).l,2400,12000);line+=std::string(" ")+patches[size_t(patch)].name+" "+juce::String(db(level),1).toStdString()+" dBFS;";require(level>1e-3,"A factory patch is silent");}
     std::cout<<"MEASURE factory patches, A3:"<<line<<"\n";
+    // Every factory preset (docs/SYNTH_FACTORY_PRESETS.md): its ids exist, its values are ones the controls can hold,
+    // its name and type are clean and unique, and at the default LEVEL a four-note chord stays below full scale.
+    {std::set<std::string> names;int withNewer=0;
+     const auto newer=[](const juce::String& id){return id.endsWith("Table")||id.startsWith("synthFilter2")||id.startsWith("synthDist")||id.startsWith("synthSeq")||id.startsWith("synthModB")||id.startsWith("synthFx");};
+     for(size_t k=0;k<patches.size();++k){const auto& patch=patches[k];const std::string name=patch.name;
+        require(names.insert(juce::String(patch.name).toLowerCase().toStdString()).second && synthPresets::cleanName(patch.name)==juce::String(patch.name) && synthPresets::categories().contains(patch.category),"A factory preset's name is not unique or clean, or its type is unknown: "+name);
+        Host x;std::set<std::string> ids;bool uses=false,macro=false,seq=false;
+        for(const auto& [id,v]:patch.values){auto* q=x.state.getParameter(id);require(q!=nullptr,"Factory preset "+name+" names an unknown parameter: "+id.toStdString());
+            require(ids.insert(id.toStdString()).second && !synthPatchKeeps(id),"Factory preset "+name+" sets a parameter twice, or one a preset may not hold: "+id.toStdString());
+            const float held=q->convertFrom0to1(q->convertTo0to1(v));require(std::abs(held-v)<=1e-3f*std::max(1.f,std::abs(v)),"Factory preset "+name+" holds a value its control cannot: "+id.toStdString()+" "+std::to_string(v));
+            x.set(id.toRawUTF8(),v);uses=uses||newer(id);
+            if(id.startsWith("synthModB")&&id.endsWith("Source")){macro=macro||(v>=float(modMacro1)&&v<=float(modMacro4));seq=seq||juce::roundToInt(v)==modSeq;}}
+        if(k<synthEnginePatches().size())continue;
+        ++withNewer;require(uses && macro,"A newer factory preset uses none of the newer functions, or no macro: "+name);
+        x.set("synthOn",1);x.set("synthSource",2);
+        // A3 held for 2 s, then a C2-G2-C3-E3 / C3-G3-C4-E4 chord for 2 s.
+        const auto note=render(x,96000,silence(),hold({57}));
+        Host y;for(const auto& [id,v]:patch.values)y.set(id.toRawUTF8(),v);y.set("synthOn",1);y.set("synthSource",2);
+        const bool low=juce::String(patch.category)=="Bass";const auto chord=render(y,96000,silence(),low?hold({36,43,48,52}):hold({48,55,60,64}));
+        double peak=0,dc=0;bool finite=true;for(size_t n=0;n<chord.l.size();++n){finite=finite&&std::isfinite(chord.l[n])&&std::isfinite(chord.r[n]);peak=std::max({peak,double(std::abs(chord.l[n])),double(std::abs(chord.r[n]))});dc+=chord.l[n];}
+        double notePeak=0;for(float v:note.l)notePeak=std::max(notePeak,double(std::abs(v)));
+        const double early=rms(note.l,2400,24000),late=rms(note.l,72000,96000);
+        // Macro 1 at 100 %: the sound changes.
+        Host z;for(const auto& [id,v]:patch.values)z.set(id.toRawUTF8(),v);z.set("synthOn",1);z.set("synthSource",2);z.set("synthMacro1",100);
+        const auto moved=render(z,48000,silence(),hold({57})).l;double change=0;for(int n=0;n<48000;++n)change+=double(moved[size_t(n)]-note.l[size_t(n)])*(moved[size_t(n)]-note.l[size_t(n)]);change=std::sqrt(change/48000);
+        std::cout<<"MEASURE preset "<<name<<" ("<<patch.category<<"): A3 peak "<<juce::String(db(notePeak),1)<<" dBFS, RMS 0.05-0.5 s "<<juce::String(db(early),1)<<", 1.5-2 s "<<juce::String(db(late),1)
+                 <<"; chord peak "<<juce::String(db(peak),1)<<" dBFS, DC "<<juce::String(db(std::abs(dc)/chord.l.size()),1)<<"; macro 1 changes it by "<<juce::String(db(change),1)<<" dBFS RMS"<<(seq?"; uses the sequencer":"")<<"\n";
+        if(std::getenv("SYNTH_PRESET_SURVEY"))continue;
+        require(finite && std::max(early,late)>std::pow(10.0,-40.0/20) && notePeak>std::pow(10.0,-18.0/20),"A factory preset is too quiet on one note: "+name);   // a pad is slow to rise, a pluck is gone by 1.5 s
+        // A bass is played a note at a time: one note stays 3 dB below full scale. The others: a four-note chord stays below full scale.
+        require(low?notePeak<std::pow(10.0,-3.0/20):peak<1.0,"A factory preset is too loud at the default LEVEL (one note for a bass, a four-note chord otherwise): "+name);
+        require(change>std::pow(10.0,-50.0/20),"Macro 1 does nothing audible in factory preset "+name);
+        require(std::abs(dc)/chord.l.size()<std::pow(10.0,-30.0/20),"A factory preset puts out DC: "+name);}
+     std::cout<<"MEASURE factory presets: "<<patches.size()<<" ("<<withNewer<<" use the newer functions)\n";}
+    // The host is told how long the synth rings on (docs/SYNTH_POLISH.md).
+    {auto p=std::make_unique<ChimeraProcessor>();const auto put=[&](const char* id,float v){auto* q=p->parameters().getParameter(id);require(q!=nullptr,std::string("no parameter ")+id);q->setValueNotifyingHost(q->convertTo0to1(v));};
+     put("synthFxDelayOn",1);put("synthFxReverbOn",1);const double off=p->getTailLengthSeconds();
+     put("synthFxDelayOn",0);put("synthFxReverbOn",0);put("synthOn",1);put("synthAmpRelease",300);const double on=p->getTailLengthSeconds()-off;
+     put("synthFxDelayOn",1);put("synthFxDelaySync",0);put("synthFxDelayTime",500);put("synthFxDelayFeedback",50);const double delay=p->getTailLengthSeconds()-off-on;
+     put("synthFxDelaySync",4);const double synced=p->getTailLengthSeconds()-off-on;
+     put("synthFxDelaySync",0);put("synthFxDelayTime",2000);put("synthFxDelayFeedback",95);const double longest=p->getTailLengthSeconds()-off-on;
+     put("synthFxDelayOn",0);put("synthFxReverbOn",1);put("synthFxReverbDecay",3);const double reverb=p->getTailLengthSeconds()-off-on;
+     std::cout<<"MEASURE reported tail: synth on adds "<<on<<" s (release 0.3 s); delay 500 ms at 50 % adds "<<delay<<" s (10 repeats to -60 dB: 4.98); 1/8 at 120 BPM "<<synced<<" s (2.49); 2 s at 95 % "<<longest<<" s (held at 60); reverb 3 s adds "<<reverb<<" s\n";
+     require(std::abs(on-.3)<1e-3 && std::abs(delay-4.983)<.01 && std::abs(synced-2.491)<.01 && std::abs(longest-60)<1e-6 && std::abs(reverb-3)<1e-3,"The synth's reported tail is wrong, or reported while the synth is off");}
     std::cout<<"PASS off contract, full load bounded and allocation-free, factory patches sound\n";
 }
 
@@ -903,7 +984,40 @@ void presetFiles() {
     const auto start=juce::Time::getMillisecondCounterHiRes();const auto many=sp::list(dir);const double ms=juce::Time::getMillisecondCounterHiRes()-start;
     std::cout<<"MEASURE preset folder with "<<many.size()-factoryCount<<" presets: read in "<<juce::String(ms,1)<<" ms\n";
     require(many.size()>=factoryCount+300,"Not every preset was listed");
-    std::cout<<"PASS preset names, file round trip, refusals, list order, replace and delete\n";
+    // Presets that carry imported wavetables (docs/SYNTH_PRESET_TABLES.md).
+    {const auto tdir=dir.getChildFile("tables");require(tdir.createDirectory().wasOk(),"No folder for the table presets");
+     const auto cycles=[](int frames){std::vector<float> x(size_t(frames)*synthTableSize);for(int k=0;k<frames;++k)for(int n=0;n<synthTableSize;++n)x[size_t(k)*synthTableSize+size_t(n)]=float(.5*std::sin(2*pi*(k+1)*n/synthTableSize)+.001*k);return x;};
+     auto q=captured;q.name="With Table";q.tables.push_back({1,4,100,1024,"Ladder",cycles(4)});juce::File file;
+     require(sp::write(tdir,q,&file).wasOk(),"A preset with a wavetable was not written");
+     spectralforge::SynthPreset back,light;
+     require(sp::read(file,back).wasOk() && back.tableCount==1 && back.tables.size()==1 && back.values.size()==captured.values.size(),"A preset with a wavetable was not read");
+     const auto& t=back.tables[0];double worst=0;for(size_t n=0;n<t.cycles.size();++n)worst=std::max(worst,double(std::abs(t.cycles[n]-q.tables[0].cycles[n])));
+     require(t.osc==1 && t.frames==4 && t.sourceFrames==100 && t.sourceFrameSize==1024 && t.name=="Ladder" && t.cycles.size()==q.tables[0].cycles.size() && worst==0,"The preset's wavetable did not come back exactly");
+     require(sp::read(file,light,false).wasOk() && light.tableCount==1 && light.tables.empty() && light.values.size()==back.values.size(),"A listing read keeps the wavetable, or does not count it");
+     std::cout<<"MEASURE preset with one 4-frame wavetable: "<<file.getSize()<<" bytes, largest difference after write and read "<<worst<<"\n";
+     // Refused: the tables are damaged in some way. Nothing is half-read.
+     const auto text=file.loadFileAsString();const auto bad=tdir.getChildFile("bad.chimerasynth");
+     const auto refused=[&](const juce::String& changed,bool listing=false){require(changed!=text,"A damaged-table case changes nothing");bad.replaceWithText(changed);spectralforge::SynthPreset none;none.name="untouched";const auto r=sp::read(bad,none,!listing);return r.failed() && r.getErrorMessage().containsIgnoreCase("wavetable") && none.name=="untouched";};
+     const auto key=text.fromFirstOccurrenceOf("\"cycles\": \"",false,false).upToFirstOccurrenceOf("\"",false,false);require(key.length()>1000,"The test did not find the encoded wavetable");
+     require(refused(text.replace("\"osc\": 1","\"osc\": 5")) && refused(text.replace("\"osc\": 1","\"osc\": \"B\"")) && refused(text.replace("\"frames\": 4","\"frames\": 0")) && refused(text.replace("\"frames\": 4","\"frames\": 65"))
+             && refused(text.replace("\"frames\": 4","\"frames\": 3")) && refused(text.replace("\"frames\": 4","\"frames\": 3"),true) && refused(text.replace(key,key.substring(4))) && refused(text.replace(key,juce::String::repeatedString("!",key.length())))
+             && refused(text.replace("\"tables\": [","\"tables\": 7, \"was\": [")),"A preset with a damaged wavetable was not refused");
+     {auto nan=q;nan.name="Not A Number";nan.tables[0].cycles[9]=std::numeric_limits<float>::quiet_NaN();juce::File f;require(sp::write(tdir,nan,&f).wasOk(),"The NaN test preset was not written");spectralforge::SynthPreset none;
+      require(sp::read(f,none).failed() && none.tables.empty(),"A wavetable holding a value that is not a number was read");f.deleteFile();}
+     {auto twice=q;twice.name="Twice";twice.tables.push_back(twice.tables[0]);juce::File f;require(sp::write(tdir,twice,&f).wasOk(),"The duplicate test preset was not written");spectralforge::SynthPreset none;
+      require(sp::read(f,none).failed(),"Two wavetables for one oscillator were read");f.deleteFile();}
+     {auto wrong=q;wrong.name="Wrong Size";wrong.tables[0].cycles.pop_back();require(sp::write(tdir,wrong).failed() && !tdir.getChildFile("Wrong Size.chimerasynth").exists(),"A wavetable of the wrong size was written");}
+     bad.deleteFile();
+     // A folder of presets that each hold a full table: the listing does not decode them.
+     for(int i=0;i<40;++i){auto big=captured;big.name="Big "+juce::String(i);big.tables.push_back({0,64,64,2048,"Full",cycles(64)});require(sp::write(tdir,big).wasOk(),"A preset with a 64-frame wavetable was not written");}
+     const auto size=tdir.getChildFile("Big 0.chimerasynth").getSize();
+     const auto began=juce::Time::getMillisecondCounterHiRes();const auto listed=sp::list(tdir);const double listMs=juce::Time::getMillisecondCounterHiRes()-began;
+     int holding=0;for(const auto& x:listed){holding+=x.tableCount;require(x.tables.empty(),"A listing kept a wavetable");}
+     const auto began2=juce::Time::getMillisecondCounterHiRes();spectralforge::SynthPreset whole;require(sp::read(tdir.getChildFile("Big 0.chimerasynth"),whole).wasOk() && whole.tables.size()==1,"A preset with a 64-frame wavetable was not read");
+     const double readMs=juce::Time::getMillisecondCounterHiRes()-began2;
+     std::cout<<"MEASURE preset with one 64-frame wavetable: "<<size/1024<<" KiB; a folder of 41 presets with wavetables listed in "<<juce::String(listMs,1)<<" ms; one read whole in "<<juce::String(readMs,1)<<" ms (one run, this machine)\n";
+     require(holding==41 && size<sp::maxFileBytes/3,"The listing does not count the wavetables, or three full tables do not fit a preset file");}
+    std::cout<<"PASS preset names, file round trip, refusals, list order, replace and delete, wavetables in presets\n";
 }
 void processorInsertsAndPage() {
     // Each insert point: silent input + MIDI A3 -> the synth reaches the output.
@@ -1080,6 +1194,21 @@ void processorInsertsAndPage() {
      auto* time=page.control("synthFxDelayTime")->getParentComponent();
      put("synthFxDelaySync",0);page.updateModes();require(time->isEnabled(),"TIME is not usable in Free");
      put("synthFxDelaySync",4);page.updateModes();require(!time->isEnabled(),"TIME is not dimmed while the delay follows the tempo");
+     // The rack's order: each panel has an earlier and a later arrow; the panels stand in the rack's order.
+     {const auto x=[&](const char* id){auto* c=page.control(id);return page.getLocalArea(c->getParentComponent(),c->getBounds()).getX();};
+      const auto order=[&]{return juce::roundToInt(value("synthFxOrder"));};
+      require(order()==0 && x("synthFxChorusOn")<x("synthFxPhaserOn") && x("synthFxPhaserOn")<x("synthFxDelayOn") && x("synthFxReverbOn")<x("synthFxEqOn"),"The rack does not start in its first order");
+      require(!page.control("synthFxChorusEarlier")->isEnabled() && page.control("synthFxChorusLater")->isEnabled() && !page.control("synthFxEqLater")->isEnabled() && page.control("synthFxEqEarlier")->isEnabled(),"The first or last effect's arrows are wrong");
+      writes.gestures=0;writes.changes.clear();static_cast<juce::Button*>(page.control("synthFxChorusLater"))->triggerClick();pumpNow();
+      require(synthFxOrder(order())==std::array<int,synthEffectCount>{1,0,2,3,4} && x("synthFxPhaserOn")<x("synthFxChorusOn") && x("synthFxChorusOn")<x("synthFxDelayOn") && writes.gestures==2 && writes.changes.size()==1,
+              "LATER does not move the chorus one place, as one host gesture");
+      require(!page.control("synthFxPhaserEarlier")->isEnabled() && page.control("synthFxChorusEarlier")->isEnabled(),"The arrows do not follow the new order");
+      static_cast<juce::Button*>(page.control("synthFxEqEarlier"))->triggerClick();pumpNow();static_cast<juce::Button*>(page.control("synthFxEqEarlier"))->triggerClick();pumpNow();
+      require(synthFxOrder(order())==std::array<int,synthEffectCount>{1,0,4,2,3} && x("synthFxEqOn")<x("synthFxDelayOn") && x("synthFxChorusOn")<x("synthFxEqOn"),"EARLIER twice does not move the EQ two places");
+      {std::vector<juce::Rectangle<int>> taken;for(const char* id:{"synthFxChorusOn","synthFxChorusEarlier","synthFxChorusLater","synthFxDelayOn","synthFxDelayEarlier","synthFxDelayLater","synthFxDelaySync","synthFxDelayPingPong"}){
+          auto* c=page.control(id);const auto area=page.getLocalArea(c->getParentComponent(),c->getBounds());for(const auto& t:taken)require(!t.intersects(area),std::string("An effect's arrows overlap another control: ")+id);taken.push_back(area);}}
+      // A preset holds the order; Init returns to the first.
+      page.applyPatch(0);page.resized();require(order()==0 && x("synthFxChorusOn")<x("synthFxPhaserOn"),"Init does not return the rack to its first order");}
      view->triggerClick();pumpNow();
      require(!page.effectsShown() && shown("synthAmpAttack") && shown("synthSubOn") && shown("synthModAdd") && shown("synthLfo1Rate") && !shown("synthSeqGraph") && !shown("synthFxChorusOn") && !shown("synthFxEqHigh"),"FX off does not bring the envelopes, LFOs and matrix back");
      int count=0;const int total=p->getParameters().size()-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
@@ -1157,8 +1286,9 @@ void processorInsertsAndPage() {
      bank->setSelectedId(3,juce::sendNotificationSync);require(page.presetsListed()==2 && page.presetNameAt(0)=="Glass Pad" && page.presetNameAt(1)=="My Bass" && list->getSelectedRow()==0,"USER does not list the two saved presets");
      bank->setSelectedId(2,juce::sendNotificationSync);require(page.presetsListed()==factoryCount && list->getSelectedRow()<0,"FACTORY lists a user preset or marks one");
      bank->setSelectedId(1,juce::sendNotificationSync);kind->setSelectedId(4,juce::sendNotificationSync);
-     require(page.presetsListed()==2 && page.presetNameAt(0)=="Seidr Dynamic" && page.presetNameAt(1)=="Glass Pad","The type filter does not list the pads");
-     kind->setSelectedId(1,juce::sendNotificationSync);search->setText("BAS",true);pumpNow();require(page.presetsListed()==1 && page.presetNameAt(0)=="My Bass","Search does not find the preset by part of its name");
+     {int factoryPads=0;for(const auto& patch:synthPatches())factoryPads+=juce::String(patch.category)=="Pad";
+      require(page.presetsListed()==factoryPads+1 && page.presetNameAt(0)=="Seidr Dynamic" && page.presetNameAt(factoryPads)=="Glass Pad","The type filter does not list the pads");}
+     kind->setSelectedId(1,juce::sendNotificationSync);search->setText("MY B",true);pumpNow();require(page.presetsListed()==1 && page.presetNameAt(0)=="My Bass","Search does not find the preset by part of its name");
      search->setText("zzz",true);pumpNow();require(page.presetsListed()==0,"Search lists presets that do not match");
      writes.changes.clear();click("synthPresetNext");require(writes.changes.empty() && page.currentPresetName()=="Glass Pad","Next loaded something from an empty list");
      search->setText("",true);pumpNow();require(page.presetsListed()==factoryCount+2 && writes.changes.empty(),"Clearing the search does not list everything, or filtering loaded a preset");
@@ -1173,6 +1303,72 @@ void processorInsertsAndPage() {
       spectralforge::synthUI::SynthPage second(*q);second.setSize(1140,438);second.setPresetDirectory(dir);
       require(second.currentPresetName()=="Glass Pad" && !second.currentPresetEdited() && static_cast<juce::Button*>(second.control("synthPreset"))->getButtonText()=="Glass Pad","A reloaded project does not show its preset");
       auto* cutoff=q->parameters().getParameter("synthCutoff");cutoff->setValueNotifyingHost(.2f);require(second.currentPresetEdited(),"A change after a reload is not marked");}
+     // A preset carries the imported wavetable an oscillator plays (docs/SYNTH_PRESET_TABLES.md).
+     {const auto wav=juce::File::createTempFile(".wav");
+      {juce::AudioBuffer<float> b(1,6*2048);for(int k=0;k<6;++k)for(int n=0;n<2048;++n)b.setSample(0,k*2048+n,float(.5*std::sin(2*pi*(k+1)*n/2048)));
+       juce::WavAudioFormat format;auto stream=wav.createOutputStream();std::unique_ptr<juce::AudioFormatWriter> w(format.createWriterFor(stream.get(),48000,1,24,{},0));stream.release();w->writeFromAudioSampleBuffer(b,0,b.getNumSamples());}
+      require(page.importTable(1,wav).wasOk(),"The table for the preset test was not imported");wav.deleteFile();
+      const auto original=p->synthEngine().sharedTable(1);auto* status=static_cast<juce::Label*>(page.control("synthPresetStatus"));
+      nameEditor->setText("Table Lead",true);pumpNow();click("synthPresetSave");
+      require(status->getText().contains("with 1 wavetable") && page.currentPresetName()=="Table Lead","Saving with an imported table does not say so: "+status->getText().toStdString());
+      {spectralforge::SynthPreset saved;require(sp::read(dir.getChildFile("Table Lead.chimerasynth"),saved).wasOk() && saved.tables.size()==1 && saved.tables[0].osc==1 && saved.tables[0].frames==6,"The saved preset does not hold the table");}
+      // Another project: no table in the oscillator. Loading the preset brings it back, exactly.
+      p->clearSynthTable(1);page.applyPatch(0);page.refreshPresets();require(p->synthEngine().sharedTable(1)==nullptr && raw("synthOscBImported")<.5f,"The table was not cleared for the test");
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Table Lead")row=i;require(row>=0,"The preset with a table is not listed");list->selectRow(row);}
+      const auto loaded=p->synthEngine().sharedTable(1);
+      require(loaded!=nullptr && loaded->frames==6 && loaded->name==original->name && loaded->data.size()==original->data.size() && raw("synthOscBImported")>.5f && page.currentPresetName()=="Table Lead" && !page.currentPresetEdited(),"Loading the preset did not bring its table back");
+      {double worst=0;for(size_t n=0;n<loaded->data.size();++n)worst=std::max(worst,double(std::abs(loaded->data[n]-original->data[n])));
+       std::cout<<"MEASURE table loaded from a preset against the imported one: largest difference "<<worst<<"\n";require(worst==0,"A table loaded from a preset differs from the imported one");}
+      require(static_cast<juce::ComboBox*>(page.control("synthOscBTable"))->getSelectedId()==spectralforge::synthUI::TableMenu::importedId,"The table menu does not show the preset's table");
+      // A preset without a table leaves the oscillator's table in place, switched off; one saved with the switch off holds no table.
+      page.applyPatch(1);require(p->synthEngine().sharedTable(1)==loaded && raw("synthOscBImported")<.5f,"A preset without a table removed the oscillator's table");
+      nameEditor->setText("No Table",true);pumpNow();click("synthPresetSave");
+      {spectralforge::SynthPreset saved;require(sp::read(dir.getChildFile("No Table.chimerasynth"),saved).wasOk() && saved.tables.empty() && saved.tableCount==0 && !status->getText().contains("wavetable"),"A preset saved with the switch off holds the table");}
+      // The file is damaged or gone after the listing: nothing changes, and the line says why.
+      put("synthCutoff",4321);writes.changes.clear();
+      {const auto file=dir.getChildFile("Table Lead.chimerasynth");const auto text=file.loadFileAsString();file.replaceWithText(text.replace("\"frames\": 6","\"frames\": 5"));
+       int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Table Lead")row=i;list->selectRow(row);
+       require(writes.changes.empty() && std::abs(raw("synthCutoff")-4321)<.5f && p->synthEngine().sharedTable(1)==loaded && status->getText().containsIgnoreCase("wavetable") && page.currentPresetName()=="No Table","A preset with a damaged table changed something: "+status->getText().toStdString());
+       file.replaceWithText(text);}
+      for(const char* name:{"Table Lead","No Table"})dir.getChildFile(juce::String(name)+".chimerasynth").deleteFile();
+      p->clearSynthTable(1);page.applyPatch(0);page.refreshPresets();nameEditor->setText("Glass Pad",true);pumpNow();
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Glass Pad")row=i;list->selectRow(row);}}
+     // UNDO LOAD (docs/SYNTH_POLISH.md): one step back to the settings, the tables and the preset name from before the load.
+     {auto* undoButton=static_cast<juce::Button*>(page.control("synthPresetUndo"));auto* status=static_cast<juce::Label*>(page.control("synthPresetStatus"));
+      const auto wavOf=[&](int frames){const auto wav=juce::File::createTempFile(".wav");juce::AudioBuffer<float> b(1,frames*2048);for(int k=0;k<frames;++k)for(int n=0;n<2048;++n)b.setSample(0,k*2048+n,float(.5*std::sin(2*pi*(k+1)*n/2048)));
+          juce::WavAudioFormat format;auto stream=wav.createOutputStream();std::unique_ptr<juce::AudioFormatWriter> w(format.createWriterFor(stream.get(),48000,1,24,{},0));stream.release();w->writeFromAudioSampleBuffer(b,0,b.getNumSamples());return wav;};
+      // A preset that holds a three-frame table for oscillator B.
+      {const auto wav=wavOf(3);require(page.importTable(1,wav).wasOk(),"The table for the undo test was not imported");wav.deleteFile();}
+      nameEditor->setText("Undo Three",true);pumpNow();click("synthPresetSave");
+      // Now the project: a five-frame table in B, the cutoff at 1111 Hz, preset "Glass Pad" loaded and edited.
+      {const auto wav=wavOf(5);require(page.importTable(1,wav).wasOk(),"The second table for the undo test was not imported");wav.deleteFile();}
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Glass Pad")row=i;list->selectRow(row);}
+      {const auto wav=wavOf(5);require(page.importTable(1,wav).wasOk(),"The table was not imported again");wav.deleteFile();}
+      put("synthCutoff",1111);put("synthFxDelayOn",1);const auto mine=p->synthEngine().sharedTable(1);
+      require(mine!=nullptr && mine->frames==5 && page.currentPresetName()=="Glass Pad" && page.currentPresetEdited(),"The state before the load is not as the test needs it");
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Undo Three")row=i;require(row>=0,"The undo test preset is not listed");list->selectRow(row);}
+      require(p->synthEngine().sharedTable(1)->frames==3 && page.currentPresetName()=="Undo Three" && std::abs(raw("synthCutoff")-1111)>1 && undoButton->isEnabled() && page.canUndoPresetLoad(),"Loading the preset did not replace the table, or UNDO LOAD is not offered");
+      writes.gestures=0;writes.changes.clear();click("synthPresetUndo");
+      require(p->synthEngine().sharedTable(1)==mine && std::abs(raw("synthCutoff")-1111)<.5f && raw("synthFxDelayOn")>.5f && raw("synthOscBImported")>.5f && page.currentPresetName()=="Glass Pad" && page.currentPresetEdited(),
+              "UNDO LOAD did not bring back the table, the settings and the preset name");
+      require(!undoButton->isEnabled() && !page.canUndoPresetLoad() && writes.gestures==2*int(writes.changes.size()) && !writes.changes.empty() && status->getText().contains("before the load"),"UNDO LOAD is not one gesture per parameter, or stays armed");
+      writes.changes.clear();page.undoPresetLoad();require(writes.changes.empty(),"A second UNDO LOAD changed something");
+      // An oscillator that had no table gets none back.
+      p->clearSynthTable(1);{int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Undo Three")row=i;list->selectRow(row);}
+      require(p->synthEngine().sharedTable(1)!=nullptr,"The preset's table was not loaded");click("synthPresetUndo");
+      require(p->synthEngine().sharedTable(1)==nullptr && raw("synthOscBImported")<.5f,"UNDO LOAD left a table in an oscillator that had none");
+      // The preset name follows an A/B switch: each slot keeps the one loaded in it.
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="My Bass")row=i;list->selectRow(row);}
+      require(page.currentPresetName()=="My Bass","The preset for slot A was not loaded");
+      p->selectComparison(1);(void)page.currentPresetEdited();const auto inB=page.currentPresetName();
+      page.applyPatch(2);require(page.currentPresetName()=="Seidr Dynamic","The preset for slot B was not loaded");
+      p->selectComparison(0);(void)page.currentPresetEdited();const auto backInA=page.currentPresetName();const bool editedA=page.currentPresetEdited();
+      p->selectComparison(1);(void)page.currentPresetEdited();const auto backInB=page.currentPresetName();
+      std::cout<<"MEASURE preset name across A/B: A \"My Bass\"; first time in B \""<<inB<<"\"; B loads \"Seidr Dynamic\"; back in A \""<<backInA<<"\" (edited: "<<(editedA?"yes":"no")<<"); back in B \""<<backInB<<"\"\n";
+      require(backInA=="My Bass" && !editedA && backInB=="Seidr Dynamic","The preset name does not follow an A/B switch");
+      p->selectComparison(0);(void)page.currentPresetEdited();
+      dir.getChildFile("Undo Three.chimerasynth").deleteFile();page.applyPatch(0);page.refreshPresets();
+      {int row=-1;for(int i=0;i<page.presetsListed();++i)if(page.presetNameAt(i)=="Glass Pad")row=i;list->selectRow(row);}}
      // A hand-written file: values beyond a control's range are held at its limit; parameters it does not name take their defaults.
      dir.getChildFile("Wild.chimerasynth").replaceWithText("{\"format\":\"chimera-synth-preset\",\"version\":1,\"category\":\"FX\",\"parameters\":{\"synthCutoff\":1e8,\"synthResonance\":-50,\"synthFilterType\":99,\"synthOn\":0,\"synthNotThere\":1}}");
      dir.getChildFile("Broken.chimerasynth").replaceWithText("{");

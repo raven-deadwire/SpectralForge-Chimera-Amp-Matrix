@@ -400,10 +400,14 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                  require(panel.getLocalBounds().contains(display->getBounds()) && display->plot().getWidth()>150.f && display->plot().getHeight()>80.f,"The reverb shape display is outside the panel or too small");
                  for(auto* view:controls)require(!view->isShowing() || !view->getBounds().intersects(display->getBounds()),"The reverb shape display covers a control");}
                 for(size_t a=0;a<controls.size();++a)for(size_t b=a+1;b<controls.size();++b)require(!controls[a]->isShowing() || !controls[b]->isShowing() || !controls[a]->getBounds().intersects(controls[b]->getBounds()),"Reverb ALL controls overlap");
-                // Every row is on screen: no control reaches past the panel, and the window shows the whole panel without scrolling.
+                // Every row is there: no control reaches past the panel, and the window shows the whole panel, without scrolling
+                // where the display has room for it and in its scrolling frame where it has not.
                 // A window manager may size the window a moment after it opens, so the check waits up to two seconds for it.
                 const auto wholeWindow=[&]{
-                    if(window->getContentComponent()!=&panel || !window->getLocalBounds().contains(window->getLocalArea(&panel,panel.getLocalBounds())))return false;
+                    if(auto* frame=dynamic_cast<spectralforge::ui::AccessibleViewport*>(window->getContentComponent())) {
+                        const auto* display=juce::Desktop::getInstance().getDisplays().getDisplayForRect(window->getScreenBounds());
+                        if(frame->getViewedComponent()!=&panel || display==nullptr || display->userArea.getHeight()>=panel.getHeight()+56 || frame->getMaximumVisibleHeight()<150)return false;   // framed only where the display is too low, and with room to work in
+                    } else if(window->getContentComponent()!=&panel || !window->getLocalBounds().contains(window->getLocalArea(&panel,panel.getLocalBounds())))return false;
                     for(auto* view:controls)if(!panel.getLocalBounds().contains(view->getBounds()))return false;
                     return true;};
                 for(const auto deadline=juce::Time::getMillisecondCounterHiRes()+2000;!wholeWindow() && juce::Time::getMillisecondCounterHiRes()<deadline;)settle(50);

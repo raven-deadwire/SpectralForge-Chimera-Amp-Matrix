@@ -27,7 +27,7 @@ adds 68 parameters.
 ## Compatibility
 
 - **Parameters.** 68 parameters appended after every earlier one, at version
-  hint 50, slot 1 first. No released parameter moves.
+  hint 51, slot 1 first. No released parameter moves.
 - **Sound.** With the switch off the steps are not read.
 - **Projects.** A project saved before this change opens with the switch off
   and every step at full.
@@ -55,7 +55,7 @@ adds 68 parameters.
   -18.1 dB; DEPTH scales it; with the switch off the render is unchanged,
   sample for sample; drawn at full on every step leaves the reverb as it is.
 - **`ChimeraSignalOrderTests`** (one new case): the bank of 68 parameters at
-  version 50; eight steps on and eight off are the Chop through the
+  version 51; eight steps on and eight off are the Chop through the
   processor, sample for sample; the steps do nothing with the switch off or
   in a switched-off slot; saving, loading and an older project.
 - **`ChimeraUITests`**: DRAW is inside the display, switches the drawn shape

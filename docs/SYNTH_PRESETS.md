@@ -27,8 +27,9 @@ Wavetable import is not in this change.
 
 ## Built-in and own presets
 
-- The four built-in patches are the factory presets: Init (Other), Dvergr
-  Analog (Bass), Seidr Dynamic (Pad), Mimir Impact (Pluck).
+- The four built-in patches are the first factory presets: Init (Other),
+  Dvergr Analog (Bass), Seidr Dynamic (Pad), Mimir Impact (Pluck). Seventeen
+  more follow them (docs/SYNTH_FACTORY_PRESETS.md).
 - A preset the user saves is one file, `<name>.chimerasynth`, in
   `SpectralForge/Chimera/Synth Presets` under the user's application data
   folder. The folder is created the first time a preset is saved (or OPEN
@@ -36,7 +37,8 @@ Wavetable import is not in this change.
 - Copying a file into or out of that folder is how presets are shared.
 - The file is JSON: a format name, a format version (1), a type and the
   parameters by id with their real values (Hz, %, dB, list positions).
-- A file is refused when it is over 256 KB, is not this format, is from a
+- A file is refused when it is over 4 MB (256 KB before presets carried
+  wavetables, docs/SYNTH_PRESET_TABLES.md), is not this format, is from a
   newer format version, or holds a value that is not a finite number. Refused
   files are counted under the list, not shown.
 - When a file is read, ids that presets do not carry and ids this version
@@ -97,10 +99,7 @@ Wavetable import is not in this change.
 - No undo for loading a preset over unsaved settings, and no warning.
 - Presets do not carry samples (see above).
 - The list shows about nine rows at the default size; it scrolls.
-- No more factory presets were made: there are still four, and none uses the
-  sequencer, a macro or an effect.
 - The preset name following an A/B switch was not tested.
-- DE / KO manual text is not written.
 
 ## Measurements
 

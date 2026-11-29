@@ -131,8 +131,8 @@ inline void appendPostReverbKeyParameters(juce::AudioProcessorValueTreeState::Pa
     }
 }
 // A drawn shape (docs/POST_REVERB_DRAW.md): a switch and sixteen levels for every slot's reverb, appended at
-// version hint 50. With the switch off, the default, the reverb renders as it did.
-inline constexpr int postReverbDrawParameterVersion = 50, postReverbDrawPerSlot = 1 + reverbShapeStepCount;
+// version hint 51 (the SYNTH effect order took 50). With the switch off, the default, the reverb renders as it did.
+inline constexpr int postReverbDrawParameterVersion = 51, postReverbDrawPerSlot = 1 + reverbShapeStepCount;
 inline constexpr int postReverbDrawParameterCount = postReverbDrawPerSlot * postSlotCount;
 // control 0 is the switch; 1 to 16 are the steps.
 inline juce::String reverbDrawID(int slot, int control) { return postSlotID(slot, control == 0 ? juce::String("reverbshapedrawn") : "reverbshapestep" + juce::String(control)); }
@@ -145,9 +145,9 @@ inline void appendPostReverbDrawParameters(juce::AudioProcessorValueTreeState::P
             layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{reverbDrawID(slot, step), v}, reverbDrawName(slot, step), juce::NormalisableRange<float>{0.f, 1.f}, 1.f));
     }
 }
-// The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): one switch for every slot's reverb, appended at version hint 51.
+// The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): one switch for every slot's reverb, appended at version hint 52.
 // Off, the default, the key is its root and scale as before.
-inline constexpr int postReverbKeyMidiParameterVersion = 51, postReverbKeyMidiParameterCount = postSlotCount;
+inline constexpr int postReverbKeyMidiParameterVersion = 52, postReverbKeyMidiParameterCount = postSlotCount;
 inline juce::String reverbKeyMidiID(int slot) { return postSlotID(slot, "reverbkeymidi"); }
 inline void appendPostReverbKeyMidiParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
     for (int slot = 0; slot < postSlotCount; ++slot)
@@ -155,7 +155,9 @@ inline void appendPostReverbKeyMidiParameters(juce::AudioProcessorValueTreeState
 }
 // Every reverb bank appended after the shape's. The parameter-count checks of the tests count from the end
 // through this, so a later reverb bank is added here and nowhere else.
-inline constexpr int postReverbAfterShapeParameterCount = postReverbDecayParameterCount + postReverbShapeMoreParameterCount + postReverbCharacterParameterCount + postReverbShimmerParameterCount + postReverbKeyParameterCount + postReverbDrawParameterCount + postReverbKeyMidiParameterCount;
+inline constexpr int postReverbAfterShapeParameterCount = postReverbDecayParameterCount + postReverbShapeMoreParameterCount + postReverbCharacterParameterCount + postReverbShimmerParameterCount + postReverbKeyParameterCount
+    + 1   // the SYNTH effect order (version hint 50, SynthEffects.h), between the key and the drawn shape
+    + postReverbDrawParameterCount + postReverbKeyMidiParameterCount;
 // The reverb banks appended to every slot after the slots' own banks.
 inline constexpr bool isPostReverbAddedVersion(int version) noexcept { return version == postReverbControlsParameterVersion || version == postReverbShapeParameterVersion || version == postReverbDecayParameterVersion || version == postReverbShapeMoreParameterVersion || version == postReverbCharacterParameterVersion || version == postReverbShimmerParameterVersion || version == postReverbKeyParameterVersion || version == postReverbDrawParameterVersion || version == postReverbKeyMidiParameterVersion; }
 

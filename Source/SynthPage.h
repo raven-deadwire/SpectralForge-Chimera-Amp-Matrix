@@ -573,7 +573,9 @@ public:
         presetFolder.onClick=[this]{if(presetDirectory.isDirectory()||presetDirectory.createDirectory())presetDirectory.revealToUser();else presetStatus.setText("The preset folder could not be created.",juce::dontSendNotification);};
         for(auto* l:{&presetStatus,&presetCount}){l->setFont(juce::FontOptions(10.f));l->setColour(juce::Label::textColourId,mutedColour);l->setJustificationType(juce::Justification::topLeft);l->setMinimumHorizontalScale(1.f);}
         presetStatus.setComponentID("synthPresetStatus");presetCount.setComponentID("synthPresetCount");
-        presetView_={&presetList,&presetBank,&presetType,&presetSearch,&presetNameEditor,&presetSaveType,&presetSave,&presetDelete,&presetFolder,&presetStatus,&presetCount};
+        presetUndo.setButtonText("UNDO LOAD");presetUndo.setComponentID("synthPresetUndo");presetUndo.setTooltip("Return to the settings (and imported wavetables) from just before the last preset was loaded");
+        presetUndo.onClick=[this]{undoPresetLoad();};presetUndo.setEnabled(false);
+        presetView_={&presetList,&presetBank,&presetType,&presetSearch,&presetNameEditor,&presetSaveType,&presetSave,&presetDelete,&presetFolder,&presetUndo,&presetStatus,&presetCount};
         for(auto* c:presetView_)addChildComponent(*c);
         for(const auto* id:{"synthVoices","synthOctave"}){auto s=std::make_unique<Knob>(state,id,juce::String(id)=="synthVoices"?"VOICES":"OCTAVE");header.push_back(s.get());add(std::move(s));}
         // Oscillators A, B and C
@@ -699,7 +701,12 @@ public:
             {"synthFxEqOn","EQ",{{"synthFxEqLow","LOW 200 Hz"},{"synthFxEqHigh","HIGH 4 kHz"}}}}};
          for(int e=0;e<synthEffectCount;++e){auto& panel=fxPanels[size_t(e)];
             panel.on=add(std::make_unique<Toggle>(state,specs[size_t(e)].on,specs[size_t(e)].name));
-            for(const auto& [id,text]:specs[size_t(e)].knobs)panel.knobs.push_back(static_cast<Knob*>(add(std::make_unique<Knob>(state,id,text))));}
+            for(const auto& [id,text]:specs[size_t(e)].knobs)panel.knobs.push_back(static_cast<Knob*>(add(std::make_unique<Knob>(state,id,text))));
+            // Its place in the rack (docs/SYNTH_EFFECT_ORDER.md): one step earlier or later.
+            for(int side=0;side<2;++side){auto b=std::make_unique<juce::ArrowButton>(juce::String(specs[size_t(e)].name)+(side==0?" earlier":" later"),side==0?.5f:0.f,mutedColour);
+                b->setComponentID(juce::String(specs[size_t(e)].on).dropLastCharacters(2)+(side==0?"Earlier":"Later"));b->setTitle(b->getName());
+                b->setTooltip(side==0?"Move this effect one place earlier in the rack":"Move this effect one place later in the rack");
+                b->onClick=[this,e,side]{moveEffect(e,side==0?-1:1);};panel.move[size_t(side)]=static_cast<juce::ArrowButton*>(add(std::move(b)));}}
          fxDelaySync=add(std::make_unique<Choice>(state,"synthFxDelaySync",synthFxDelaySyncNames(),"Delay time: Free uses TIME; the others follow the host tempo (120 BPM without one). D is dotted, T a triplet. At most 2 s."));
          fxDelayPingPong=add(std::make_unique<Toggle>(state,"synthFxDelayPingPong","PING-PONG"));
          static_cast<juce::TextButton*>(fxDelayPingPong)->setTooltip("On: the repeats alternate between left and right. Off: each side repeats on its own.");}
@@ -722,12 +729,40 @@ public:
     // preset does not name return to their defaults.
     void applyPreset(int index) {
         if(index<0||index>=int(presets.size()))return;
-        const auto preset=presets[size_t(index)];
+        auto preset=presets[size_t(index)];
+        // A preset with wavetables: its file is read again (the listing did not keep them) and the tables are built before anything changes.
+        std::array<std::unique_ptr<SynthUserTable>,synthOscCount> tables;
+        if(preset.user&&preset.tableCount>0){
+            const auto result=synthPresets::read(preset.file,preset);
+            if(result.failed()){presetStatus.setText(result.getErrorMessage(),juce::dontSendNotification);return;}
+            for(auto& t:preset.tables){
+                auto built=SynthUserTable::build(std::move(t.cycles),t.frames,t.name);
+                if(built==nullptr){presetStatus.setText("The preset holds a damaged wavetable.",juce::dontSendNotification);return;}
+                built->sourceFrames=t.sourceFrames;built->sourceFrameSize=t.sourceFrameSize;tables[size_t(t.osc)]=std::move(built);}
+        }
+        // What UNDO LOAD returns to: every carried parameter as it is now, the oscillators' tables, and the preset that was loaded.
+        undo.values=presetNormalsNow();for(int o=0;o<synthOscCount;++o)undo.tables[size_t(o)]=processor.synthEngine().sharedTable(o);
+        undo.name=currentPreset;undo.user=currentUser;undo.valid=true;presetUndo.setEnabled(true);
+        // The tables go in first: an oscillator whose switch the preset turns on finds its table there. An oscillator the preset has no table for keeps its own.
+        for(int o=0;o<synthOscCount;++o)if(tables[size_t(o)]!=nullptr)processor.setSynthTable(o,std::move(tables[size_t(o)]));
         for(const auto& [parameter,normal]:presetNormals(preset)){
             if(std::abs(normal-parameter->getValue())<1e-6f)continue;
             parameter->beginChangeGesture();parameter->setValueNotifyingHost(normal);parameter->endChangeGesture();
         }
         setCurrentPreset(preset.name,preset.user);
+        updateModes();repaint();
+    }
+    // Returns to the settings and tables from just before the last preset load (one step; a second press does nothing).
+    bool canUndoPresetLoad() const noexcept {return undo.valid;}
+    void undoPresetLoad() {
+        if(!undo.valid)return;
+        for(int o=0;o<synthOscCount;++o)processor.restoreSynthTable(o,std::move(undo.tables[size_t(o)]));
+        for(const auto& [parameter,normal]:undo.values){
+            if(std::abs(normal-parameter->getValue())<1e-6f)continue;
+            parameter->beginChangeGesture();parameter->setValueNotifyingHost(normal);parameter->endChangeGesture();
+        }
+        const auto name=undo.name;const bool user=undo.user;undo={};presetUndo.setEnabled(false);
+        setCurrentPreset(name,user);disarmPresetButtons();presetStatus.setText("Returned to the settings before the load.",juce::dontSendNotification);
         updateModes();repaint();
     }
     // The preset browser in the lower row (a view of the page, not a parameter).
@@ -754,11 +789,12 @@ public:
         if(name.isEmpty()){disarmPresetButtons();presetStatus.setText(presetNameEditor.getText().trim().isEmpty()?"Type a name for the preset.":"That name cannot be used as a file name.",juce::dontSendNotification);return;}
         bool exists=false;for(const auto& p:presets)exists=exists||(p.user&&p.name.equalsIgnoreCase(name));
         if(exists&&!confirmSave){disarmPresetButtons();confirmSave=true;presetSave.setButtonText("REPLACE?");presetStatus.setText("\""+name+"\" exists. Press REPLACE? to overwrite it.",juce::dontSendNotification);return;}
-        const auto result=synthPresets::write(presetDirectory,synthPresets::capture(processor,name,presetSaveType.getText()));
+        auto captured=synthPresets::capture(processor,name,presetSaveType.getText());synthPresets::captureTables(state,processor.synthEngine(),captured);
+        const auto result=synthPresets::write(presetDirectory,captured);
         disarmPresetButtons();
         if(result.failed()){presetStatus.setText(result.getErrorMessage(),juce::dontSendNotification);return;}
         refreshPresets();setCurrentPreset(name,true);
-        presetStatus.setText("Saved \""+name+"\".",juce::dontSendNotification);
+        presetStatus.setText("Saved \""+name+"\""+(captured.tables.empty()?juce::String("."):" with "+juce::String(int(captured.tables.size()))+(captured.tables.size()==1?" wavetable.":" wavetables.")),juce::dontSendNotification);
     }
     // Deletes the loaded user preset's file, on the second press. The sound stays as it is.
     void deletePreset() {
@@ -857,8 +893,11 @@ public:
              lfoRate[size_t(l)]->setBounds(half.removeFromRight(48));lfoGraphs[size_t(l)].setBounds(half.reduced(0,3));}}
         layoutMatrix();
         {const auto areas=effectPanels();
-         for(int e=0;e<synthEffectCount;++e){auto r=areas[size_t(e)].reduced(8,6);auto& panel=fxPanels[size_t(e)];
+         const auto order=synthFxOrder(effectOrder());shownFxOrder=effectOrder();
+         for(int place=0;place<synthEffectCount;++place){const int e=order[size_t(place)];auto r=areas[size_t(place)].reduced(8,6);auto& panel=fxPanels[size_t(e)];
             auto head=r.removeFromTop(20);panel.on->setBounds(head.removeFromLeft(74));r.removeFromTop(6);
+            panel.move[1]->setBounds(head.removeFromRight(16).reduced(2,4));head.removeFromRight(2);panel.move[0]->setBounds(head.removeFromRight(16).reduced(2,4));
+            panel.move[0]->setEnabled(place>0);panel.move[1]->setEnabled(place<synthEffectCount-1);panel.move[0]->setAlpha(place>0?1.f:.3f);panel.move[1]->setAlpha(place<synthEffectCount-1?1.f:.3f);
             if(e==synthFxDelay){auto row=r.removeFromTop(20);fxDelayPingPong->setBounds(row.removeFromRight(78));row.removeFromRight(4);fxDelaySync->setBounds(row);r.removeFromTop(6);}
             const int count=int(panel.knobs.size()),perRow=count==4?2:count,rows=(count+perRow-1)/perRow,rowHeight=juce::jmin(76,r.getHeight()/rows);
             r=r.withSizeKeepingCentre(r.getWidth(),rowHeight*rows);
@@ -868,7 +907,7 @@ public:
          presetBank.setBounds(left.removeFromTop(20));left.removeFromTop(4);presetType.setBounds(left.removeFromTop(20));left.removeFromTop(4);presetSearch.setBounds(left.removeFromTop(20));left.removeFromTop(4);presetCount.setBounds(left);
          presetNameEditor.setBounds(right.removeFromTop(20));right.removeFromTop(4);presetSaveType.setBounds(right.removeFromTop(20));right.removeFromTop(4);
          {auto row=right.removeFromTop(20);presetSave.setBounds(row.removeFromLeft(row.getWidth()/2-2));row.removeFromLeft(4);presetDelete.setBounds(row);}
-         right.removeFromTop(4);presetFolder.setBounds(right.removeFromTop(18));right.removeFromTop(4);presetStatus.setBounds(right);}
+         right.removeFromTop(4);{auto row=right.removeFromTop(18);presetFolder.setBounds(row.removeFromLeft(row.getWidth()/2-2));row.removeFromLeft(4);presetUndo.setBounds(row);}right.removeFromTop(4);presetStatus.setBounds(right);}
         {auto r=p[8].first.reduced(8,6);r.removeFromTop(16);auto sub=r.removeFromTop(r.getHeight()/2);
          auto head=sub.removeFromTop(18);subOn->setBounds(head.removeFromLeft(50));sub.removeFromTop(3);
          auto menus=sub.removeFromLeft(sub.getWidth()*3/5);subOctave->setBounds(menus.removeFromTop(20));menus.removeFromTop(3);subShape->setBounds(menus.removeFromTop(20));
@@ -949,6 +988,15 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
     StepGraph& stepGraph() noexcept {return seqGraph;}
     // The effect rack, or the envelopes, LFOs, matrix and sub / noise, in the lower row (a view of the page, not a parameter).
     void showEffects(bool show) {setLowerView(show?1:0);}
+    // The rack's order as a synthFxOrder index, and one effect moved a place earlier (-1) or later (+1): a host gesture.
+    int effectOrder() const {return juce::jlimit(0,synthFxOrderCount-1,juce::roundToInt(state.getRawParameterValue("synthFxOrder")->load()));}
+    void moveEffect(int effect,int delta) {
+        auto order=synthFxOrder(effectOrder());int place=-1;for(int k=0;k<synthEffectCount;++k)if(order[size_t(k)]==effect)place=k;
+        const int to=place+delta;if(place<0||to<0||to>=synthEffectCount)return;
+        std::swap(order[size_t(place)],order[size_t(to)]);
+        GraphParameter parameter(state,"synthFxOrder");parameter.begin();parameter.set(float(synthFxOrderIndex(order)));parameter.end();
+        resized();repaint();
+    }
     bool effectsShown() const noexcept {return lowerView==1;}
     void mouseDown(const juce::MouseEvent& e) override {
         if(!e.mods.isPopupMenu() || e.eventComponent==nullptr || e.eventComponent==this)return;
@@ -1019,7 +1067,7 @@ private:
         lowerView=juce::jlimit(0,2,view);
         fxButton.setToggleState(lowerView==1,juce::dontSendNotification);presetButton.setToggleState(lowerView==2,juce::dontSendNotification);
         for(auto* c:voiceView)c->setVisible(lowerView==0);
-        for(auto& panel:fxPanels){panel.on->setVisible(lowerView==1);for(auto* k:panel.knobs)k->setVisible(lowerView==1);}
+        for(auto& panel:fxPanels){panel.on->setVisible(lowerView==1);for(auto* k:panel.knobs)k->setVisible(lowerView==1);for(auto* b:panel.move)b->setVisible(lowerView==1);}
         fxDelaySync->setVisible(lowerView==1);fxDelayPingPong->setVisible(lowerView==1);
         for(auto* c:presetView_)c->setVisible(lowerView==2);
         if(lowerView==0){showModTab(modTab);layoutMatrix();}
@@ -1037,6 +1085,14 @@ private:
         }
         return out;
     }
+    // Every carried parameter with the normalised value it holds now.
+    std::vector<std::pair<juce::RangedAudioParameter*,float>> presetNormalsNow() const {
+        std::vector<std::pair<juce::RangedAudioParameter*,float>> out;
+        for(auto* raw:processor.getParameters())if(auto* parameter=dynamic_cast<juce::RangedAudioParameter*>(raw);parameter!=nullptr&&synthPresets::carries(parameter->getParameterID()))out.push_back({parameter,parameter->getValue()});
+        return out;
+    }
+    struct PresetUndo {bool valid{};std::vector<std::pair<juce::RangedAudioParameter*,float>> values;std::array<std::shared_ptr<const SynthUserTable>,synthOscCount> tables;juce::String name;bool user{};};
+    PresetUndo undo;
     int currentPresetIndex() const {
         if(currentPreset.isNotEmpty())for(int i=0;i<int(presets.size());++i)if(presets[size_t(i)].user==currentUser && presets[size_t(i)].name==currentPreset)return i;
         return -1;
@@ -1054,7 +1110,7 @@ private:
             currentPreset=name;currentUser=user;presetTargets.clear();
             const int index=currentPresetIndex();
             if(index>=0)presetTargets=presetNormals(presets[size_t(index)]);
-            else if(name.isNotEmpty()&&user&&!listed){SynthPreset preset;if(synthPresets::read(presetDirectory.getChildFile(name+synthPresets::extension),preset).wasOk())presetTargets=presetNormals(preset);}
+            else if(name.isNotEmpty()&&user&&!listed){SynthPreset preset;if(synthPresets::read(presetDirectory.getChildFile(name+synthPresets::extension),preset,false).wasOk())presetTargets=presetNormals(preset);}
             if(index>=0&&presets[size_t(index)].user&&!presetNameEditor.hasKeyboardFocus(true)){
                 presetNameEditor.setText(name,false);presetSaveType.setSelectedId(1+juce::jmax(0,synthPresets::categories().indexOf(presets[size_t(index)].category)),juce::dontSendNotification);}
             selectCurrentRow();presetShownText={};
@@ -1095,7 +1151,7 @@ private:
         if(selected){g.setColour(accentColour.withAlpha(.3f));g.fillRect(0,0,width,height);}
         g.setFont(juce::FontOptions(12.f));g.setColour(inkColour);g.drawText(p.name,6,0,width-170,height,juce::Justification::centredLeft);
         g.setFont(juce::FontOptions(10.f));g.setColour(mutedColour);g.drawText(p.category.toUpperCase(),width-160,0,70,height,juce::Justification::centredLeft);
-        g.setColour(p.user?traceColour:mutedColour);g.drawText(p.user?"USER":"FACTORY",width-84,0,78,height,juce::Justification::centredLeft);
+        g.setColour(p.user?traceColour:mutedColour);g.drawText(p.user?(p.tableCount>0?"USER + WT":"USER"):"FACTORY",width-84,0,78,height,juce::Justification::centredLeft);
     }
     juce::String getNameForRow(int row) override {
         if(row<0||row>=int(shownPresets.size()))return {};
@@ -1118,6 +1174,7 @@ private:
     }
     void timerCallback() override {
         if(!isShowing())return;
+        if(effectOrder()!=shownFxOrder){resized();repaint();}   // a preset, the host or A/B changed the rack's order
         if(const int t=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));t!=shownType){shownType=t;repaint(0,0,getWidth(),28);}
         updateModes();
         refreshModulation();
@@ -1167,7 +1224,7 @@ private:
     juce::Component* on{};juce::Component* type{};juce::Component* output{};juce::Slider* character{};juce::Component* source{};juce::Component* insert{};
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> characterAttachment;
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::ArrowButton presetPrev{"Previous preset",.5f,inkColour},presetNext{"Next preset",0.f,inkColour};juce::TextButton presetButton,presetSave,presetDelete,presetFolder;juce::ListBox presetList;juce::ComboBox presetBank,presetType,presetSaveType;
+    juce::ArrowButton presetPrev{"Previous preset",.5f,inkColour},presetNext{"Next preset",0.f,inkColour};juce::TextButton presetButton,presetSave,presetDelete,presetFolder,presetUndo;juce::ListBox presetList;juce::ComboBox presetBank,presetType,presetSaveType;
     juce::TextEditor presetSearch,presetNameEditor;juce::Label presetStatus,presetCount;std::vector<juce::Component*> presetView_;
     std::vector<SynthPreset> presets;std::vector<int> shownPresets;juce::File presetDirectory{synthPresets::defaultDirectory()};int unreadablePresets{};bool listed{};
     std::vector<std::pair<juce::RangedAudioParameter*,float>> presetTargets;juce::String currentPreset,presetShownText;
@@ -1184,7 +1241,7 @@ private:
     juce::Component matrixHolder;juce::Viewport matrixView;   // after the rows it shows; the page's `owned` controls outlive both
     std::array<juce::TextButton,3> modTabs;int modTab{};StepGraph seqGraph;Knob* seqSteps{};juce::Component* seqRate{};juce::Slider* seqSmooth{};juce::Component* seqRetrigger{};std::array<juce::Slider*,synthMacroCount> macros{};
     Scope scope;std::vector<Knob*> masterKnobs;
-    struct FxPanel {juce::Component* on{};std::vector<Knob*> knobs;};
-    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
+    struct FxPanel {juce::Component* on{};std::vector<Knob*> knobs;std::array<juce::ArrowButton*,2> move{};};
+    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;int shownFxOrder{};juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
 };
 } // namespace spectralforge::synthUI

@@ -809,6 +809,16 @@ juce::Result ChimeraProcessor::loadSynthTable(int osc,const juce::File& file,int
     setRawParameter(spectralforge::synthWavetableID(osc,"Imported"),1);
     return result;
 }
+void ChimeraProcessor::setSynthTable(int osc,std::unique_ptr<spectralforge::SynthUserTable> table)
+{
+    if(osc<0 || osc>=spectralforge::synthOscCount || table==nullptr)return;
+    synth.swapTable(osc,std::move(table));   // the replaced table is destroyed here, on this thread
+}
+void ChimeraProcessor::restoreSynthTable(int osc,std::shared_ptr<const spectralforge::SynthUserTable> table)
+{
+    if(osc<0 || osc>=spectralforge::synthOscCount)return;
+    synth.swapTable(osc,std::move(table));
+}
 void ChimeraProcessor::clearSynthTable(int osc)
 {
     if(osc<0 || osc>=spectralforge::synthOscCount)return;
@@ -993,6 +1003,8 @@ spectralforge::appendPostReverbShapeMoreParameters(p);
 spectralforge::appendPostReverbCharacterParameters(p);
 spectralforge::appendPostReverbShimmerParameters(p);
 spectralforge::appendPostReverbKeyParameters(p);
+// SYNTH effect order, version hint 50 (docs/SYNTH_EFFECT_ORDER.md).
+spectralforge::appendSynthFxOrderParameter(p);
 spectralforge::appendPostReverbDrawParameters(p);
 spectralforge::appendPostReverbKeyMidiParameters(p);
 return p;
