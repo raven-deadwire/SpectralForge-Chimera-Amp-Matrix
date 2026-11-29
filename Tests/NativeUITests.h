@@ -425,7 +425,10 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 require(wholeWindow(),("Reverb ALL does not show every row: panel "+panel.getBounds().toString()+", window "+window->getBounds().toString()+", lowest control ends at "+juce::String(lowest)).toRawUTF8());
             }
             if(scale==0 && family==2)for(int which=RackEffectDetailPanel::reverbTabCount-1;which>=0;--which){if(auto* button=find<juce::TextButton>(panel,"reverbTab"+juce::String(which))){button->triggerClick();settle(120);}
-                snapshot(panel,directory,which==0?"Native-Post-Reverb-Tab-Shape":which==1?"Native-Post-Reverb-Tab-Character":"Native-Post-Reverb-Tab-Key");}
+                // The KEY tab is pictured with AUTO on, so that its line is in the picture.
+                auto* keyAuto=which==RackEffectDetailPanel::keyTab?processor.parameters().getParameter(spectralforge::reverbKeyAutoID(0)):nullptr;if(keyAuto){keyAuto->setValueNotifyingHost(1.f);settle(250);}
+                snapshot(panel,directory,which==0?"Native-Post-Reverb-Tab-Shape":which==1?"Native-Post-Reverb-Tab-Character":"Native-Post-Reverb-Tab-Key");
+                if(keyAuto){keyAuto->setValueNotifyingHost(0.f);settle(120);}}
             if(scale==0)snapshot(panel,directory,section==3?"Native-Post-Modulation-ALL":section==4?"Native-Post-Delay-ALL":"Native-Post-Reverb-ALL");close(window);
         }
     }
