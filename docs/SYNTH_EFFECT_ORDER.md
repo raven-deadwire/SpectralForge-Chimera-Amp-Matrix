@@ -1,8 +1,7 @@
 # SYNTH: the order of the effect rack
 
-Status: implemented on the `claude/synth-fx-order` branch. Measured by
-`ChimeraSynthTests` on Linux. Not heard, not tried in a DAW, and not on
-Windows or macOS.
+The original measurements below were taken with `ChimeraSynthTests` on Linux.
+They are not DAW listening tests.
 
 ## Why
 
@@ -19,8 +18,8 @@ order be changed.
   dimmed.
 - The order is one host parameter, `synthFxOrder`, with 120 values: every
   order of the five effects, named like "Phaser > Chorus > Delay > Reverb >
-  EQ". Any value is a whole order, so automation cannot leave an effect out
-  or in twice.
+  EQ". Any value is a whole order. It is a structural control, not a host
+  automation target.
 - A preset holds the order. Init and every factory preset use the first
   order.
 - The order is saved with the project and is part of each A/B slot.
@@ -30,8 +29,10 @@ order be changed.
 - With two or more effects sounding, the synth's output dips to silence and
   back over about 10 ms (5 ms down, the switch, 5 ms up), so the change does
   not click. The guitar is not touched.
-- With one effect or none sounding the order cannot be heard, and it is
-  taken at once without a dip.
+- With fewer than two effects contributing or ramping toward wet output,
+  the order is taken at once without a new dip. Zero-MIX effects still
+  update their histories, but are not counted once their wet ramps finish.
+  Enabled EQ is counted conservatively.
 - An effect keeps what it holds (a delay's repeats, a reverb's tail) through
   a change of order.
 
@@ -39,7 +40,7 @@ order be changed.
 
 - One parameter appended at version hint 50, after the POST reverb key
   bank (the last one): `synthFxOrder`, default "Chorus > Phaser > Delay > Reverb > EQ".
-  Automatable.
+  Not automatable. The ID, choices, default, and position in the parameter list are unchanged.
 - At the default the rack is as it was: the tests that compare it sample for
   sample still pass.
 - No earlier parameter changed. A project from before this change opens in
@@ -53,10 +54,6 @@ order be changed.
 - No dragging of the panels; the arrows move one place at a time.
 - Still one of each effect.
 - No effect is a target in the modulation matrix.
-- The order as host automation is a list of 120 names, which is awkward to
-  draw by hand in a host.
-- A dip of about 10 ms on every change of order with two or more effects on:
-  the order is not meant to be automated in time with the music.
 - DE / KO manual text is not written.
 
 ## Measurements
