@@ -811,6 +811,11 @@ void ChimeraProcessor::setSynthTable(int osc,std::unique_ptr<spectralforge::Synt
     if(osc<0 || osc>=spectralforge::synthOscCount || table==nullptr)return;
     synth.swapTable(osc,std::move(table));   // the replaced table is destroyed here, on this thread
 }
+void ChimeraProcessor::restoreSynthTable(int osc,std::shared_ptr<const spectralforge::SynthUserTable> table)
+{
+    if(osc<0 || osc>=spectralforge::synthOscCount)return;
+    synth.swapTable(osc,std::move(table));
+}
 void ChimeraProcessor::clearSynthTable(int osc)
 {
     if(osc<0 || osc>=spectralforge::synthOscCount)return;

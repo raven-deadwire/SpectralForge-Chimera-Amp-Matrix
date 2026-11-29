@@ -103,7 +103,7 @@ public:
         double tail=1.1;
         if(fxParameters[4] && fxParameters[4]->load()>.5f) tail+=(fxParameters[48]->load()>.5f ? 1.5 : fxParameters[5]->load()*.001)*std::log(.001)/std::log(juce::jlimit(.0001f,.85f,fxParameters[6]->load()));
         if(fxParameters[8] && fxParameters[8]->load()>.5f) tail+=12.0;
-        return tail+toneEQ.tailSeconds()+finalEQ.tailSeconds()+room.tailSeconds();
+        return tail+toneEQ.tailSeconds()+finalEQ.tailSeconds()+room.tailSeconds()+synth.tailSeconds();
     }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -127,6 +127,8 @@ public:
     void clearSynthTable(int osc);
     // Installs a table built elsewhere (a preset's) in an oscillator; the switch is left as it is.
     void setSynthTable(int osc,std::unique_ptr<spectralforge::SynthUserTable> table);
+    // Puts back a table an oscillator held before (or none); the switch is left as it is.
+    void restoreSynthTable(int osc,std::shared_ptr<const spectralforge::SynthUserTable> table);
     // Message thread. Renders `input` through a copy of a lane's cabinet as it
     // is now set up (modeled or captured IRs, mic A/B blend, gain, delay and
     // polarity, low/high cuts, cabinet on/off) without touching the running

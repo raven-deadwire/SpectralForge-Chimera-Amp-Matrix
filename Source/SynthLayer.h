@@ -757,7 +757,7 @@ public:
     }
     // Renders the block once, ahead of the first insert point.
     void render(int samples, double tempo) noexcept {
-        renderedSamples = 0;
+        renderedSamples = 0;lastTempo.store(tempo, std::memory_order_relaxed);
         const auto s = read();
         if (samples > int(rendered[0].size())) return;
         bool anyGain = busGain > 0.f;for (const float g : gain) anyGain |= g > 0.f;
@@ -850,7 +850,24 @@ public:
         for (int i = 0; i < count; ++i) destination[i] = scope[size_t((w - count + i + int(scope.size())) % int(scope.size()))].load(std::memory_order_relaxed);
     }
     static constexpr int scopeLength = 2048;
+    // What the host is told the synth rings on for after its input stops
+    // (docs/SYNTH_POLISH.md): the amp release, the delay's repeats down to
+    // -60 dB (at most 60 s) and the reverb's decay time. 0 while the synth is off.
+    double tailSeconds() const noexcept {
+        if (p.on == nullptr || p.on->load() < .5f) return 0.0;
+        const auto release = p.env[0].release != nullptr ? p.env[0].release->load() : 300.f;
+        double tail = juce::jlimit(5.0, 10000.0, std::isfinite(release) ? double(release) : 300.0) * .001;
+        const auto effects = fx.read();
+        if (effects.delayOn) {
+            const double feedback = std::clamp(double(effects.delayFeedback), 0.0, .95);
+            const double repeats = feedback > .001 ? std::log(.001) / std::log(feedback) : 1.0;
+            tail += std::min(60.0, SynthEffects::delaySeconds(effects, lastTempo.load(std::memory_order_relaxed)) * std::max(1.0, repeats));
+        }
+        if (effects.reverbOn) tail += double(effects.reverbDecay);
+        return tail;
+    }
 private:
+    std::atomic<double> lastTempo{120.0};
     struct Envelope {
         enum Stage { idle, attack, decay, sustain, release };
         Stage stage{idle};double value{};
