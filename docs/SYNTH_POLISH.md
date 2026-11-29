@@ -61,7 +61,6 @@ Three things the earlier steps listed under "Not done".
 - Dropping a wavetable file on an oscillator still loads it as a sample.
 - The reported tail does not follow the reverb or delay of the POST rack any
   differently than before.
-- DE / KO manual text is not written.
 
 ## Measurements
 
