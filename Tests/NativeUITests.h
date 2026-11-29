@@ -362,7 +362,8 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                  const auto raw=[&]{return processor.parameters().getRawParameterValue(id)->load()>.5f;};const bool was=raw();
                  if(!was){button->triggerClick();settle(200);}require(raw(),"Reverb ALL key FROM MIDI callback is disconnected");
                  if(processor.reverbKeyNotesPlayed()==0)require(root->isEnabled() && scaleBox->isEnabled(),"ROOT and SCALE are greyed before any note was played");
-                 {juce::AudioBuffer<float> block(2,64);block.clear();juce::MidiBuffer notes;notes.addEvent(juce::MidiMessage::noteOn(1,57,.8f),0);notes.addEvent(juce::MidiMessage::noteOn(1,64,.8f),1);processor.processBlock(block,notes);}
+                 // The notes reach the plugin in an audio block: this suite's processor has not been asked to play yet, so it is prepared for the one block.
+                 {processor.setRateAndBufferSizeDetails(48000,64);processor.prepareToPlay(48000,64);juce::AudioBuffer<float> block(2,64);block.clear();juce::MidiBuffer notes;notes.addEvent(juce::MidiMessage::noteOn(1,57,.8f),0);notes.addEvent(juce::MidiMessage::noteOn(1,64,.8f),1);processor.processBlock(block,notes);}
                  settle(200);require(processor.reverbKeyNotesPlayed()==((1<<9)|(1<<4)) && !root->isEnabled() && !scaleBox->isEnabled() && root->getTooltip().contains("A") && root->getTooltip().contains("E"),"ROOT and SCALE are not greyed, or do not tell the notes, once the key comes from MIDI");
                  button->triggerClick();settle(200);require(!raw() && root->isEnabled() && scaleBox->isEnabled(),"Reverb ALL key FROM MIDI does not switch off again");}
                 tab(RackEffectDetailPanel::shapeTab);
