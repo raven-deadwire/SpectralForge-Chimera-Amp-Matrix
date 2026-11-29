@@ -153,13 +153,23 @@ inline void appendPostReverbKeyMidiParameters(juce::AudioProcessorValueTreeState
     for (int slot = 0; slot < postSlotCount; ++slot)
         layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{reverbKeyMidiID(slot), postReverbKeyMidiParameterVersion}, postSlotName(slot, "Reverb key from MIDI"), false));
 }
+// The key found from the playing (docs/POST_REVERB_KEY_AUTO.md): one switch for every slot's reverb, appended at
+// version hint 53. Off, the default, nothing is listened for and the key is as before.
+inline constexpr int postReverbKeyAutoParameterVersion = 53, postReverbKeyAutoParameterCount = postSlotCount;
+inline juce::String reverbKeyAutoID(int slot) { return postSlotID(slot, "reverbkeyauto"); }
+inline void appendPostReverbKeyAutoParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
+    for (int slot = 0; slot < postSlotCount; ++slot)
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{reverbKeyAutoID(slot), postReverbKeyAutoParameterVersion}, postSlotName(slot, "Reverb key auto"), false));
+}
+// What a found key is called: "A major", "C# minor"; "" below 0.
+inline juce::String reverbKeyFoundName(int key) { return key < 0 ? juce::String() : reverbKeyRootChoices()[key % 12] + (key >= 12 ? " minor" : " major"); }
 // Every reverb bank appended after the shape's. The parameter-count checks of the tests count from the end
 // through this, so a later reverb bank is added here and nowhere else.
 inline constexpr int postReverbAfterShapeParameterCount = postReverbDecayParameterCount + postReverbShapeMoreParameterCount + postReverbCharacterParameterCount + postReverbShimmerParameterCount + postReverbKeyParameterCount
     + 1   // the SYNTH effect order (version hint 50, SynthEffects.h), between the key and the drawn shape
-    + postReverbDrawParameterCount + postReverbKeyMidiParameterCount;
+    + postReverbDrawParameterCount + postReverbKeyMidiParameterCount + postReverbKeyAutoParameterCount;
 // The reverb banks appended to every slot after the slots' own banks.
-inline constexpr bool isPostReverbAddedVersion(int version) noexcept { return version == postReverbControlsParameterVersion || version == postReverbShapeParameterVersion || version == postReverbDecayParameterVersion || version == postReverbShapeMoreParameterVersion || version == postReverbCharacterParameterVersion || version == postReverbShimmerParameterVersion || version == postReverbKeyParameterVersion || version == postReverbDrawParameterVersion || version == postReverbKeyMidiParameterVersion; }
+inline constexpr bool isPostReverbAddedVersion(int version) noexcept { return version == postReverbControlsParameterVersion || version == postReverbShapeParameterVersion || version == postReverbDecayParameterVersion || version == postReverbShapeMoreParameterVersion || version == postReverbCharacterParameterVersion || version == postReverbShimmerParameterVersion || version == postReverbKeyParameterVersion || version == postReverbDrawParameterVersion || version == postReverbKeyMidiParameterVersion || version == postReverbKeyAutoParameterVersion; }
 
 struct PostReverbControlParameters {
     std::array<std::atomic<float>*, postReverbControlsPerSlot> values{};
@@ -171,6 +181,7 @@ struct PostReverbControlParameters {
     std::array<std::atomic<float>*, postReverbKeyPerSlot> key{};
     std::array<std::atomic<float>*, postReverbDrawPerSlot> draw{};
     std::atomic<float>* keyMidi{};
+    std::atomic<float>* keyAuto{};
     void bind(juce::AudioProcessorValueTreeState& state, int slot) {
         for (int i = 0; i < postReverbControlsPerSlot; ++i) values[size_t(i)] = state.getRawParameterValue(reverbControlID(slot, i));
         for (int i = 0; i < postReverbShapePerSlot; ++i) shape[size_t(i)] = state.getRawParameterValue(reverbShapeID(slot, i));
@@ -181,6 +192,7 @@ struct PostReverbControlParameters {
         for (int i = 0; i < postReverbKeyPerSlot; ++i) key[size_t(i)] = state.getRawParameterValue(reverbKeyID(slot, i));
         for (int i = 0; i < postReverbDrawPerSlot; ++i) draw[size_t(i)] = state.getRawParameterValue(reverbDrawID(slot, i));
         keyMidi = state.getRawParameterValue(reverbKeyMidiID(slot));
+        keyAuto = state.getRawParameterValue(reverbKeyAutoID(slot));
     }
     // tempo and ppq are the session's, set by the caller.
     ReverbControls read() const noexcept {
@@ -192,7 +204,7 @@ struct PostReverbControlParameters {
         k.converter = juce::roundToInt(character[0]->load());k.dirt = character[1]->load();k.drift = character[2]->load();
         k.shimmer = shimmer[0]->load();k.shimmerInterval = juce::roundToInt(shimmer[1]->load());
         k.keyAmount = key[0]->load();k.keyRoot = juce::roundToInt(key[1]->load());k.keyScale = juce::roundToInt(key[2]->load());k.keyTuneCents = key[3]->load();k.keyRing = key[4]->load();
-        k.keyFromMidi = keyMidi->load() > .5f;
+        k.keyFromMidi = keyMidi->load() > .5f;k.keyAuto = keyAuto->load() > .5f;
         k.shapeDrawn = draw[0]->load() > .5f;if (k.shapeDrawn) for (int i = 0; i < reverbShapeStepCount; ++i) k.shapeSteps[size_t(i)] = draw[size_t(i) + 1]->load();
         return k;
     }

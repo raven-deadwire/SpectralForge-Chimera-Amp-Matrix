@@ -871,7 +871,7 @@ void reverbShapeMore() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShapeMoreParameterVersion) {
         const int slot=count/postReverbShapeMorePerSlot,control=count%postReverbShapeMorePerSlot;
-        require(with->getParameterIndex()==total-postReverbShapeMoreParameterCount-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount+count && with->paramID==reverbShapeMoreID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeMoreNames[size_t(control)]),"One more reverb shape parameter is not in its bank after the decay, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbShapeMoreParameterCount-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbShapeMoreID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeMoreNames[size_t(control)]),"One more reverb shape parameter is not in its bank after the decay, slot 1 first, under its name");++count;}
     require(count==postReverbShapeMoreParameterCount && count==16,"More of the reverb shape is not four parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbShapeMoreID(slot,0))==0 && std::abs(get(*p,reverbShapeMoreID(slot,1))-1)<1e-4f && get(*p,reverbShapeMoreID(slot,2))==0 && get(*p,reverbShapeMoreID(slot,3))==0,"The reverb shape does not start in bars, one second, as drawn and without morph");
     // Through the processor: a Chop two seconds long, in seconds, opens and closes the reverb as the one-bar Chop at 120 BPM does.
@@ -901,11 +901,39 @@ void reverbShapeMore() {
     for(int slot=0;slot<postSlotCount;++slot)require(get(*loaded,reverbShapeMoreID(slot,0))==0 && std::abs(get(*loaded,reverbShapeMoreID(slot,1))-1)<1e-4f && get(*loaded,reverbShapeMoreID(slot,2))==0 && get(*loaded,reverbShapeMoreID(slot,3))==0,"A project saved before these controls did not load them at their defaults");
     std::cout<<"PASS more of the reverb shape: 16 parameters at version 46, after the decay; seconds, CURVE and MORPH act through the processor and not with the shape Off; each slot its own; saved, loaded, and defaults in an older project\n";
 }
-// The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): four switches at version 52, last; the notes played reach the reverb; saved and loaded.
+// The key found from the playing (docs/POST_REVERB_KEY_AUTO.md): four switches at version 53, last; through the processor; saved and loaded.
+void reverbKeyAuto() {
+    auto p=make();const int total=p->getParameters().size();int count=0;
+    for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyAutoParameterVersion) {
+        require(with->getParameterIndex()==total-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyAutoID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb key auto"),"A key-auto switch is not in the last bank, slot 1 first, under its name");++count;}
+    require(count==postReverbKeyAutoParameterCount && count==4,"The key auto is not one switch for each of four slots");
+    for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbKeyAutoID(slot))==0 && p->reverbKeyFound(slot)<0,"The key auto does not start off, with no key found");
+    require(reverbKeyFoundName(9)=="A major" && reverbKeyFoundName(12)=="C minor" && reverbKeyFoundName(-1).isEmpty(),"A found key is not named");
+    // Through the processor on a clean rig: ten seconds of chords in A major. With AUTO the reverb's slot reports A major; without it, and in a slot whose reverb is off, no key is reported.
+    const auto chords=[]{std::vector<float> x;const std::array<std::array<int,3>,4> progression{{{57,61,64},{62,66,69},{64,68,71},{57,61,64}}};const size_t each=size_t(rate*.5);
+        for(int r=0;r<5;++r)for(const auto& chord:progression){const size_t start=x.size();x.resize(start+each,0.f);for(const int note:chord){const double hz=440.*std::pow(2.,(note-69)/12.);for(size_t n=0;n<each;++n){const double t=double(n)/rate;x[start+n]+=float(.03*std::sin(2*pi*hz*t)*std::exp(-3.*t));}}}return x;}();
+    const auto run=[&](const std::function<void(ChimeraProcessor&)>& edit,int& found){auto q=cleanRig();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);set(*q,"reverbkey",1);set(*q,"reverbkeyring",.8f);set(*q,"reverbkeyroot",3);set(*q,"reverbkeyscale",1);if(edit)edit(*q);
+        const auto out=renderInput(*q,chords);found=q->reverbKeyFound(0);return out;};
+    int none=0,found=0,elsewhere=0;const auto set_=run({},none),auto_=run([](ChimeraProcessor& q){set(q,"reverbkeyauto",1);},found),other=run([](ChimeraProcessor& q){set(q,"slot2_reverbkeyauto",1);set(q,"slot3_reverbkeyauto",1);},elsewhere);
+    require(none<0 && found==9,"AUTO does not find A major through the processor (found "+std::to_string(found)+"; without AUTO "+std::to_string(none)+")");
+    require(auto_!=set_,"The key found does not reach the reverb");require(other==set_ && elsewhere<0,"A switched-off slot's key auto changed the sound or found a key");
+    bool finite=true;for(const float v:auto_)finite=finite && std::isfinite(v);require(finite,"AUTO made the output not finite");
+    auto source=make();for(int slot=0;slot<postSlotCount;++slot)set(*source,reverbKeyAutoID(slot),float((slot+1)%2));
+    juce::MemoryBlock saved;source->getStateInformation(saved);auto loaded=make();loaded->setStateInformation(saved.getData(),int(saved.getSize()));
+    for(int slot=0;slot<postSlotCount;++slot)require(get(*loaded,reverbKeyAutoID(slot))==get(*source,reverbKeyAutoID(slot)),"A key-auto switch did not come back from a saved project");
+    juce::ValueTree tree;{auto xml=source->getXmlFromBinary(saved.getData(),int(saved.getSize()));tree=juce::ValueTree::fromXml(*xml);}
+    int removed=0;for(int i=tree.getNumChildren()-1;i>=0;--i){const auto id=tree.getChild(i).getProperty("id").toString();if(id.endsWith("reverbkeyauto")){tree.removeChild(i,nullptr);++removed;}}
+    require(removed==postReverbKeyAutoParameterCount,"The saved project does not hold every key-auto switch");
+    juce::MemoryBlock old;{auto xml=tree.createXml();juce::AudioProcessor::copyXmlToBinary(*xml,old);}
+    loaded->setStateInformation(old.getData(),int(old.getSize()));
+    for(int slot=0;slot<postSlotCount;++slot)require(get(*loaded,reverbKeyAutoID(slot))==0,"A project saved before the key auto did not load it off");
+    std::cout<<"PASS reverb key auto: 4 switches at version 53, last; A major is found from chords through the processor and reaches the reverb; off, and in a switched-off slot, nothing is found or changed; saved, loaded, and off in an older project\n";
+}
+// The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): four switches at version 52, after the drawn shape; the notes played reach the reverb; saved and loaded.
 void reverbKeyMidi() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyMidiParameterVersion) {
-        require(with->getParameterIndex()==total-postReverbKeyMidiParameterCount+count && with->paramID==reverbKeyMidiID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb key from MIDI"),"A key-from-MIDI switch is not in the last bank, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyMidiID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb key from MIDI"),"A key-from-MIDI switch is not in its bank after the drawn shape, slot 1 first, under its name");++count;}
     require(count==postReverbKeyMidiParameterCount && count==4,"The key from MIDI is not one switch for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbKeyMidiID(slot))==0,"The key from MIDI does not start off");
     // The processor keeps the pitch classes last played: a note with none held starts the set, notes added while one is held join it, and it stays when all are let go.
@@ -934,14 +962,14 @@ void reverbKeyMidi() {
     juce::MemoryBlock old;{auto xml=tree.createXml();juce::AudioProcessor::copyXmlToBinary(*xml,old);}
     loaded->setStateInformation(old.getData(),int(old.getSize()));
     for(int slot=0;slot<postSlotCount;++slot)require(get(*loaded,reverbKeyMidiID(slot))==0,"A project saved before the key from MIDI did not load it off");
-    std::cout<<"PASS reverb key from MIDI: 4 switches at version 52, last; the processor keeps the notes played and they give the key in place of the root and scale; off, or before a note, they change nothing; each slot its own; saved, loaded, and off in an older project\n";
+    std::cout<<"PASS reverb key from MIDI: 4 switches at version 52, after the drawn shape; the processor keeps the notes played and they give the key in place of the root and scale; off, or before a note, they change nothing; each slot its own; saved, loaded, and off in an older project\n";
 }
 // A drawn shape (docs/POST_REVERB_DRAW.md): 68 parameters at version 51, after the SYNTH effect order; through the processor; saved and loaded.
 void reverbDraw() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbDrawParameterVersion) {
         const int slot=count/postReverbDrawPerSlot,control=count%postReverbDrawPerSlot;
-        require(with->getParameterIndex()==total-postReverbDrawParameterCount-postReverbKeyMidiParameterCount+count && with->paramID==reverbDrawID(slot,control) && parameter->isAutomatable() && with->getName(64)==reverbDrawName(slot,control),"A drawn-shape parameter is not in its bank after the SYNTH effect order, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbDrawID(slot,control) && parameter->isAutomatable() && with->getName(64)==reverbDrawName(slot,control),"A drawn-shape parameter is not in its bank after the SYNTH effect order, slot 1 first, under its name");++count;}
     require(count==postReverbDrawParameterCount && count==68 && postReverbDrawPerSlot==17,"The drawn shape is not a switch and sixteen steps for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot){require(get(*p,reverbDrawID(slot,0))==0,"A drawn shape does not start off");for(int step=1;step<=reverbShapeStepCount;++step)require(get(*p,reverbDrawID(slot,step))==1,"A step does not start at full");}
     // Through the processor at 120 BPM, one bar: the first eight steps full and the last eight empty are the Chop, sample for sample.
@@ -973,7 +1001,7 @@ void reverbKey() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyParameterVersion) {
         const int slot=count/postReverbKeyPerSlot,control=count%postReverbKeyPerSlot;
-        require(with->getParameterIndex()==total-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount+count && with->paramID==reverbKeyID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbKeyNames[size_t(control)]),"A reverb key parameter is not in its bank after the shimmer, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbKeyNames[size_t(control)]),"A reverb key parameter is not in its bank after the shimmer, slot 1 first, under its name");++count;}
     require(count==postReverbKeyParameterCount && count==20,"The reverb key is not five parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbKeyID(slot,0))==0 && get(*p,reverbKeyID(slot,1))==0 && get(*p,reverbKeyID(slot,2))==0 && get(*p,reverbKeyID(slot,3))==0 && std::abs(get(*p,reverbKeyID(slot,4))-.5f)<1e-6f,"The reverb key does not start at none, C major, in tune, at half ring");
     const auto render=[](const std::function<void(ChimeraProcessor&)>& edit){auto q=make();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);if(edit)edit(*q);
@@ -1001,7 +1029,7 @@ void reverbShimmer() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShimmerParameterVersion) {
         const int slot=count/postReverbShimmerPerSlot,control=count%postReverbShimmerPerSlot;
-        require(with->getParameterIndex()==total-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount+count && with->paramID==reverbShimmerID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShimmerNames[size_t(control)]),"A reverb shimmer parameter is not in its bank after the character, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbShimmerID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShimmerNames[size_t(control)]),"A reverb shimmer parameter is not in its bank after the character, slot 1 first, under its name");++count;}
     require(count==postReverbShimmerParameterCount && count==8,"The reverb shimmer is not two parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbShimmerID(slot,0))==0 && get(*p,reverbShimmerID(slot,1))==0,"The reverb shimmer does not start at none, an octave up");
     const auto render=[](const std::function<void(ChimeraProcessor&)>& edit){auto q=make();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);if(edit)edit(*q);
@@ -1028,7 +1056,7 @@ void reverbCharacter() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbCharacterParameterVersion) {
         const int slot=count/postReverbCharacterPerSlot,control=count%postReverbCharacterPerSlot;
-        require(with->getParameterIndex()==total-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount+count && with->paramID==reverbCharacterID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbCharacterNames[size_t(control)]),"A reverb character parameter is not in its bank after the added shape controls, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbCharacterID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbCharacterNames[size_t(control)]),"A reverb character parameter is not in its bank after the added shape controls, slot 1 first, under its name");++count;}
     require(count==postReverbCharacterParameterCount && count==12,"The reverb character is not three parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)for(int control=0;control<postReverbCharacterPerSlot;++control)require(get(*p,reverbCharacterID(slot,control))==0,"The reverb character does not start off");
     const auto render=[](const std::function<void(ChimeraProcessor&)>& edit){auto q=make();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);if(edit)edit(*q);
@@ -1085,7 +1113,7 @@ int main() {
     try {model();toneRegion();postRegion();clickSafe();recallAndUndo();staleInput();pathAndCommands();dragging();postPageDrag();keyDelay();
         secondSlotsBank();secondSlotsOldState();secondSlotsIndependent();secondSlotsBypass();secondSlotsLatency();secondSlotsOrder();secondSlotsState();secondSlotsPage();
         extraSlotsBank();extraSlotsAudio();extraSlotsOldState();extraSlotsAdd();extraSlotsPage();
-        reverbControlsBank();reverbControlsAudio();reverbControlsState();reverbShape();reverbDecay();reverbShapeMore();reverbCharacter();reverbShimmer();reverbKey();reverbDraw();reverbKeyMidi();}
+        reverbControlsBank();reverbControlsAudio();reverbControlsState();reverbShape();reverbDecay();reverbShapeMore();reverbCharacter();reverbShimmer();reverbKey();reverbDraw();reverbKeyMidi();reverbKeyAuto();}
     catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<"\n";return 1;}
     return 0;
 }
