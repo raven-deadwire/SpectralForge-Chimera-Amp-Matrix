@@ -50,7 +50,8 @@ inline juce::StringArray synthFxOrderNames() {
 }
 // Appended at version hint 50, after the POST reverb key bank (the last bank so far).
 inline void appendSynthFxOrderParameter(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
-    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"synthFxOrder", synthFxOrderParameterVersion}, "Synth effect order", synthFxOrderNames(), 0));
+    layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID{"synthFxOrder", synthFxOrderParameterVersion}, "Synth effect order", synthFxOrderNames(), 0,
+        juce::AudioParameterChoiceAttributes().withAutomatable(false)));
 }
 
 inline void appendSynthEffectsParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
@@ -188,17 +189,29 @@ public:
         }
     }
     // Takes the order at once (the rack is not running, or the order cannot be heard).
-    void adopt(int order) noexcept { activeOrder = std::clamp(order, 0, synthFxOrderCount - 1);sequence = synthFxOrder(activeOrder);orderGain = 1.0; }
+    void adopt(int order) noexcept { setOrder(order);orderGain = 1.0; }
     int order() const noexcept { return activeOrder; }
     // One stereo sample through the rack, in its order. A new order is taken
     // in a 5 ms dip of the synth's output (down, switch, up), so it does not
     // click; with fewer than two effects sounding it is taken at once.
     void process(double& l, double& r, const Settings& s, double bpm) noexcept {
         if (s.order != activeOrder) {
-            const bool on[synthEffectCount]{s.chorusOn, s.phaserOn, s.delayOn, s.reverbOn, s.eqOn};
-            int sounding = 0;for (int e = 0; e < synthEffectCount; ++e) sounding += on[e] || wet[size_t(e)] > 0;
-            if (sounding < 2 && orderGain >= 1.0) adopt(s.order);
-            else { orderGain -= orderRamp;if (orderGain <= 0.0) { activeOrder = s.order;sequence = synthFxOrder(activeOrder);orderGain = 0.0; } }
+            // A zero-MIX effect can still be priming its internal history, but
+            // contributes no wet signal after its mix ramp has reached zero.
+            const bool targetingWet[synthEffectCount]{s.chorusOn && s.chorusMix > 0.f,
+                s.phaserOn && s.phaserMix > 0.f, s.delayOn && s.delayMix > 0.f,
+                s.reverbOn && s.reverbMix > 0.f, s.eqOn};
+            int sounding = 0;
+            for (int e = 0; e < synthEffectCount; ++e) sounding += targetingWet[e] || wet[size_t(e)] > 0.0;
+            if (sounding < 2) {
+                setOrder(s.order);
+                // If an earlier wet reorder already ducked the rack, recover
+                // without jumping to unity or starting another dip.
+                orderGain = std::min(1.0, orderGain + orderRamp);
+            } else {
+                orderGain = std::max(0.0, orderGain - orderRamp);
+                if (orderGain == 0.0) setOrder(s.order);
+            }
         } else if (orderGain < 1.0) orderGain = std::min(1.0, orderGain + orderRamp);
         for (const int e : sequence) switch (e) {
             case synthFxChorus: if (step(synthFxChorus, s.chorusOn, s.chorusMix)) chorusSample(l, r, s);break;
@@ -215,6 +228,10 @@ public:
         return std::min(synthFxDelayMaxSeconds, beats > 0 ? beats * 60.0 / std::max(20.0, bpm) : double(s.delayMs) * .001);
     }
 private:
+    void setOrder(int order) noexcept {
+        activeOrder = std::clamp(order, 0, synthFxOrderCount - 1);
+        sequence = synthFxOrder(activeOrder);
+    }
     static constexpr int reverbLines = 8, phaserStages = 6;
     static constexpr double reverbLevel = .8;   // measured: held sines A1-C7 average about 3 dB under the dry note at 100 % mix
     // Moves the effect's wet share towards its target over 20 ms (full scale).
