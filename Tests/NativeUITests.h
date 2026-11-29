@@ -292,7 +292,7 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                         && shown(spectralforge::reverbKeyID(0,0))==(which==RackEffectDetailPanel::keyTab) && shown(spectralforge::reverbKeyID(0,4))==(which==RackEffectDetailPanel::keyTab),"A reverb tab shows another tab's controls or hides its own");
                     auto* display=panel.findChildWithID(spectralforge::postSlotID(0,"reverbShapeDisplay"));require(display!=nullptr && display->isShowing()==(which==RackEffectDetailPanel::shapeTab),"The shape display is not on the SHAPE tab only");
                     int showing=0;for(auto* a:controls){if(!a->isShowing())continue;++showing;for(auto* b:controls)if(b!=a && b->isShowing())require(!a->getBounds().intersects(b->getBounds()),"Controls of a reverb tab overlap");if(display->isShowing())require(!a->getBounds().intersects(display->getBounds()),"The shape display covers a control");}
-                    require(showing==9+(which==RackEffectDetailPanel::shapeTab?7:which==RackEffectDetailPanel::keyTab?6:5),"A reverb tab does not show nine controls and its own");}
+                    require(showing==9+(which==RackEffectDetailPanel::shapeTab?7:which==RackEffectDetailPanel::keyTab?7:5),"A reverb tab does not show nine controls and its own");}
                  // A tab whose controls act on the sound is marked, whichever tab is shown.
                  auto* keyButton=find<juce::TextButton>(panel,"reverbTab"+juce::String(int(RackEffectDetailPanel::keyTab)));tab(RackEffectDetailPanel::shapeTab);
                  set(processor,spectralforge::reverbKeyID(0,0),0.f);settle(200);require(keyButton->getButtonText()=="KEY" && !rack->tabActive(RackEffectDetailPanel::keyTab),"The KEY tab is marked with no key");
