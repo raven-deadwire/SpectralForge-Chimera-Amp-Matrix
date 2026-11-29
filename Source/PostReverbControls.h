@@ -132,7 +132,7 @@ inline void appendPostReverbKeyParameters(juce::AudioProcessorValueTreeState::Pa
 }
 // Every reverb bank appended after the shape's. The parameter-count checks of the tests count from the end
 // through this, so a later reverb bank is added here and nowhere else.
-inline constexpr int postReverbAfterShapeParameterCount = postReverbDecayParameterCount + postReverbShapeMoreParameterCount + postReverbCharacterParameterCount + postReverbShimmerParameterCount + postReverbKeyParameterCount;
+inline constexpr int postReverbAfterShapeParameterCount = postReverbDecayParameterCount + postReverbShapeMoreParameterCount + postReverbCharacterParameterCount + postReverbShimmerParameterCount + postReverbKeyParameterCount + 1;   // + the SYNTH effect order (version hint 50, SynthEffects.h), the last parameter
 // The reverb banks appended to every slot after the slots' own banks.
 inline constexpr bool isPostReverbAddedVersion(int version) noexcept { return version == postReverbControlsParameterVersion || version == postReverbShapeParameterVersion || version == postReverbDecayParameterVersion || version == postReverbShapeMoreParameterVersion || version == postReverbCharacterParameterVersion || version == postReverbShimmerParameterVersion || version == postReverbKeyParameterVersion; }
 

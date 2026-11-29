@@ -699,7 +699,12 @@ public:
             {"synthFxEqOn","EQ",{{"synthFxEqLow","LOW 200 Hz"},{"synthFxEqHigh","HIGH 4 kHz"}}}}};
          for(int e=0;e<synthEffectCount;++e){auto& panel=fxPanels[size_t(e)];
             panel.on=add(std::make_unique<Toggle>(state,specs[size_t(e)].on,specs[size_t(e)].name));
-            for(const auto& [id,text]:specs[size_t(e)].knobs)panel.knobs.push_back(static_cast<Knob*>(add(std::make_unique<Knob>(state,id,text))));}
+            for(const auto& [id,text]:specs[size_t(e)].knobs)panel.knobs.push_back(static_cast<Knob*>(add(std::make_unique<Knob>(state,id,text))));
+            // Its place in the rack (docs/SYNTH_EFFECT_ORDER.md): one step earlier or later.
+            for(int side=0;side<2;++side){auto b=std::make_unique<juce::ArrowButton>(juce::String(specs[size_t(e)].name)+(side==0?" earlier":" later"),side==0?.5f:0.f,mutedColour);
+                b->setComponentID(juce::String(specs[size_t(e)].on).dropLastCharacters(2)+(side==0?"Earlier":"Later"));b->setTitle(b->getName());
+                b->setTooltip(side==0?"Move this effect one place earlier in the rack":"Move this effect one place later in the rack");
+                b->onClick=[this,e,side]{moveEffect(e,side==0?-1:1);};panel.move[size_t(side)]=static_cast<juce::ArrowButton*>(add(std::move(b)));}}
          fxDelaySync=add(std::make_unique<Choice>(state,"synthFxDelaySync",synthFxDelaySyncNames(),"Delay time: Free uses TIME; the others follow the host tempo (120 BPM without one). D is dotted, T a triplet. At most 2 s."));
          fxDelayPingPong=add(std::make_unique<Toggle>(state,"synthFxDelayPingPong","PING-PONG"));
          static_cast<juce::TextButton*>(fxDelayPingPong)->setTooltip("On: the repeats alternate between left and right. Off: each side repeats on its own.");}
@@ -870,8 +875,11 @@ public:
              lfoRate[size_t(l)]->setBounds(half.removeFromRight(48));lfoGraphs[size_t(l)].setBounds(half.reduced(0,3));}}
         layoutMatrix();
         {const auto areas=effectPanels();
-         for(int e=0;e<synthEffectCount;++e){auto r=areas[size_t(e)].reduced(8,6);auto& panel=fxPanels[size_t(e)];
+         const auto order=synthFxOrder(effectOrder());shownFxOrder=effectOrder();
+         for(int place=0;place<synthEffectCount;++place){const int e=order[size_t(place)];auto r=areas[size_t(place)].reduced(8,6);auto& panel=fxPanels[size_t(e)];
             auto head=r.removeFromTop(20);panel.on->setBounds(head.removeFromLeft(74));r.removeFromTop(6);
+            panel.move[1]->setBounds(head.removeFromRight(16).reduced(2,4));head.removeFromRight(2);panel.move[0]->setBounds(head.removeFromRight(16).reduced(2,4));
+            panel.move[0]->setEnabled(place>0);panel.move[1]->setEnabled(place<synthEffectCount-1);panel.move[0]->setAlpha(place>0?1.f:.3f);panel.move[1]->setAlpha(place<synthEffectCount-1?1.f:.3f);
             if(e==synthFxDelay){auto row=r.removeFromTop(20);fxDelayPingPong->setBounds(row.removeFromRight(78));row.removeFromRight(4);fxDelaySync->setBounds(row);r.removeFromTop(6);}
             const int count=int(panel.knobs.size()),perRow=count==4?2:count,rows=(count+perRow-1)/perRow,rowHeight=juce::jmin(76,r.getHeight()/rows);
             r=r.withSizeKeepingCentre(r.getWidth(),rowHeight*rows);
@@ -962,6 +970,15 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
     StepGraph& stepGraph() noexcept {return seqGraph;}
     // The effect rack, or the envelopes, LFOs, matrix and sub / noise, in the lower row (a view of the page, not a parameter).
     void showEffects(bool show) {setLowerView(show?1:0);}
+    // The rack's order as a synthFxOrder index, and one effect moved a place earlier (-1) or later (+1): a host gesture.
+    int effectOrder() const {return juce::jlimit(0,synthFxOrderCount-1,juce::roundToInt(state.getRawParameterValue("synthFxOrder")->load()));}
+    void moveEffect(int effect,int delta) {
+        auto order=synthFxOrder(effectOrder());int place=-1;for(int k=0;k<synthEffectCount;++k)if(order[size_t(k)]==effect)place=k;
+        const int to=place+delta;if(place<0||to<0||to>=synthEffectCount)return;
+        std::swap(order[size_t(place)],order[size_t(to)]);
+        GraphParameter parameter(state,"synthFxOrder");parameter.begin();parameter.set(float(synthFxOrderIndex(order)));parameter.end();
+        resized();repaint();
+    }
     bool effectsShown() const noexcept {return lowerView==1;}
     void mouseDown(const juce::MouseEvent& e) override {
         if(!e.mods.isPopupMenu() || e.eventComponent==nullptr || e.eventComponent==this)return;
@@ -1032,7 +1049,7 @@ private:
         lowerView=juce::jlimit(0,2,view);
         fxButton.setToggleState(lowerView==1,juce::dontSendNotification);presetButton.setToggleState(lowerView==2,juce::dontSendNotification);
         for(auto* c:voiceView)c->setVisible(lowerView==0);
-        for(auto& panel:fxPanels){panel.on->setVisible(lowerView==1);for(auto* k:panel.knobs)k->setVisible(lowerView==1);}
+        for(auto& panel:fxPanels){panel.on->setVisible(lowerView==1);for(auto* k:panel.knobs)k->setVisible(lowerView==1);for(auto* b:panel.move)b->setVisible(lowerView==1);}
         fxDelaySync->setVisible(lowerView==1);fxDelayPingPong->setVisible(lowerView==1);
         for(auto* c:presetView_)c->setVisible(lowerView==2);
         if(lowerView==0){showModTab(modTab);layoutMatrix();}
@@ -1131,6 +1148,7 @@ private:
     }
     void timerCallback() override {
         if(!isShowing())return;
+        if(effectOrder()!=shownFxOrder){resized();repaint();}   // a preset, the host or A/B changed the rack's order
         if(const int t=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));t!=shownType){shownType=t;repaint(0,0,getWidth(),28);}
         updateModes();
         refreshModulation();
@@ -1197,7 +1215,7 @@ private:
     juce::Component matrixHolder;juce::Viewport matrixView;   // after the rows it shows; the page's `owned` controls outlive both
     std::array<juce::TextButton,3> modTabs;int modTab{};StepGraph seqGraph;Knob* seqSteps{};juce::Component* seqRate{};juce::Slider* seqSmooth{};juce::Component* seqRetrigger{};std::array<juce::Slider*,synthMacroCount> macros{};
     Scope scope;std::vector<Knob*> masterKnobs;
-    struct FxPanel {juce::Component* on{};std::vector<Knob*> knobs;};
-    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
+    struct FxPanel {juce::Component* on{};std::vector<Knob*> knobs;std::array<juce::ArrowButton*,2> move{};};
+    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;int shownFxOrder{};juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
 };
 } // namespace spectralforge::synthUI

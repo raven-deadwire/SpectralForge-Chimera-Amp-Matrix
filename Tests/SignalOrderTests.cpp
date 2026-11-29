@@ -871,7 +871,7 @@ void reverbShapeMore() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShapeMoreParameterVersion) {
         const int slot=count/postReverbShapeMorePerSlot,control=count%postReverbShapeMorePerSlot;
-        require(with->getParameterIndex()==total-postReverbShapeMoreParameterCount-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount+count && with->paramID==reverbShapeMoreID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeMoreNames[size_t(control)]),"One more reverb shape parameter is not in its bank after the decay, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbShapeMoreParameterCount-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount+count && with->paramID==reverbShapeMoreID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeMoreNames[size_t(control)]),"One more reverb shape parameter is not in its bank after the decay, slot 1 first, under its name");++count;}
     require(count==postReverbShapeMoreParameterCount && count==16,"More of the reverb shape is not four parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbShapeMoreID(slot,0))==0 && std::abs(get(*p,reverbShapeMoreID(slot,1))-1)<1e-4f && get(*p,reverbShapeMoreID(slot,2))==0 && get(*p,reverbShapeMoreID(slot,3))==0,"The reverb shape does not start in bars, one second, as drawn and without morph");
     // Through the processor: a Chop two seconds long, in seconds, opens and closes the reverb as the one-bar Chop at 120 BPM does.
@@ -906,7 +906,7 @@ void reverbKey() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyParameterVersion) {
         const int slot=count/postReverbKeyPerSlot,control=count%postReverbKeyPerSlot;
-        require(with->getParameterIndex()==total-postReverbKeyParameterCount+count && with->paramID==reverbKeyID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbKeyNames[size_t(control)]),"A reverb key parameter is not in the last bank, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbKeyParameterCount-synthFxOrderParameterCount+count && with->paramID==reverbKeyID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbKeyNames[size_t(control)]),"A reverb key parameter is not in the last bank, slot 1 first, under its name");++count;}
     require(count==postReverbKeyParameterCount && count==20,"The reverb key is not five parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbKeyID(slot,0))==0 && get(*p,reverbKeyID(slot,1))==0 && get(*p,reverbKeyID(slot,2))==0 && get(*p,reverbKeyID(slot,3))==0 && std::abs(get(*p,reverbKeyID(slot,4))-.5f)<1e-6f,"The reverb key does not start at none, C major, in tune, at half ring");
     const auto render=[](const std::function<void(ChimeraProcessor&)>& edit){auto q=make();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);if(edit)edit(*q);
@@ -934,7 +934,7 @@ void reverbShimmer() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShimmerParameterVersion) {
         const int slot=count/postReverbShimmerPerSlot,control=count%postReverbShimmerPerSlot;
-        require(with->getParameterIndex()==total-postReverbShimmerParameterCount-postReverbKeyParameterCount+count && with->paramID==reverbShimmerID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShimmerNames[size_t(control)]),"A reverb shimmer parameter is not in its bank after the character, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount+count && with->paramID==reverbShimmerID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShimmerNames[size_t(control)]),"A reverb shimmer parameter is not in its bank after the character, slot 1 first, under its name");++count;}
     require(count==postReverbShimmerParameterCount && count==8,"The reverb shimmer is not two parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)require(get(*p,reverbShimmerID(slot,0))==0 && get(*p,reverbShimmerID(slot,1))==0,"The reverb shimmer does not start at none, an octave up");
     const auto render=[](const std::function<void(ChimeraProcessor&)>& edit){auto q=make();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);if(edit)edit(*q);
@@ -961,7 +961,7 @@ void reverbCharacter() {
     auto p=make();const int total=p->getParameters().size();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbCharacterParameterVersion) {
         const int slot=count/postReverbCharacterPerSlot,control=count%postReverbCharacterPerSlot;
-        require(with->getParameterIndex()==total-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount+count && with->paramID==reverbCharacterID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbCharacterNames[size_t(control)]),"A reverb character parameter is not in its bank after the added shape controls, slot 1 first, under its name");++count;}
+        require(with->getParameterIndex()==total-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount+count && with->paramID==reverbCharacterID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbCharacterNames[size_t(control)]),"A reverb character parameter is not in its bank after the added shape controls, slot 1 first, under its name");++count;}
     require(count==postReverbCharacterParameterCount && count==12,"The reverb character is not three parameters for each of four slots");
     for(int slot=0;slot<postSlotCount;++slot)for(int control=0;control<postReverbCharacterPerSlot;++control)require(get(*p,reverbCharacterID(slot,control))==0,"The reverb character does not start off");
     const auto render=[](const std::function<void(ChimeraProcessor&)>& edit){auto q=make();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);if(edit)edit(*q);

@@ -772,7 +772,7 @@ public:
         const double bpm = std::isfinite(tempo) && tempo > 20 ? tempo : 120.0;
         // The effect rack (docs/SYNTH_EFFECTS.md) runs only while an effect is on or fading out.
         const auto effects = fx.read();const bool rack = fx.running(effects);
-        if (rack) fx.begin(effects);
+        if (rack) fx.begin(effects);else fx.adopt(effects.order);
         const double level = juce::Decibels::decibelsToGain(double(s.levelDb));
         for (int n = 0; n < samples; ++n) {
             advanceLfos(s, bpm);

@@ -995,6 +995,8 @@ spectralforge::appendPostReverbShapeMoreParameters(p);
 spectralforge::appendPostReverbCharacterParameters(p);
 spectralforge::appendPostReverbShimmerParameters(p);
 spectralforge::appendPostReverbKeyParameters(p);
+// SYNTH effect order, version hint 50 (docs/SYNTH_EFFECT_ORDER.md).
+spectralforge::appendSynthFxOrderParameter(p);
 return p;
 }
 
