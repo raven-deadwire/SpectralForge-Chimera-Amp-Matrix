@@ -61,7 +61,22 @@ tooltip names it.
 
 ## Verification (Linux)
 
-See the end of this file: filled in from the test runs.
+- **`ChimeraReverbControlsDSPTests --key-auto`** (new): the finder names all
+  24 major and minor progressions of synthetic notes; it finds nothing in
+  silence, in half a second of playing or in equal energy on every note; it
+  keeps its key through silence and follows a change of key; on the reverb,
+  the key found is the one that rings.
+- **`ChimeraSignalOrderTests`** (one new case): the bank of 4 parameters at
+  version 53; no key is found at the start; A major is found through the
+  processor from notes played into it, and only with AUTO on; the output
+  stays finite; saving, loading and an older project.
+- **`ChimeraUITests`**: AUTO is in the KEY tab and writes its parameter; the
+  line is empty with AUTO off and says it is listening with AUTO on and no
+  key found, with ROOT still in use; the tab shows its seven controls
+  without overlap.
+
+The line showing a found key, and ROOT and SCALE greyed by it, were not
+reached in the UI test: its processor is not played long enough to find one.
 
 ## Not in this change
 
