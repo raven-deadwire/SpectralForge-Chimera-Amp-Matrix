@@ -54,7 +54,6 @@ order be changed.
 - No dragging of the panels; the arrows move one place at a time.
 - Still one of each effect.
 - No effect is a target in the modulation matrix.
-- DE / KO manual text is not written.
 
 ## Measurements
 

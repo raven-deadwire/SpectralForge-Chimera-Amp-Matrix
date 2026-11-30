@@ -61,7 +61,6 @@ They follow the first four in the list, in this order.
 - No preset uses oscillator C, FM, a sample or Sample mode.
 - The types Lead, Keys and FX have two or three presets each; there is no
   larger library.
-- The manual does not list the factory presets.
 
 ## Measurements
 
