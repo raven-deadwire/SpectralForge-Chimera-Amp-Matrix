@@ -639,16 +639,16 @@
     "I2.LIVE_REMOVE_DAW"
   ],
   "release_scope": {
-    "version": "1.5.0-beta.1",
-    "product_version": "1.5.0",
+    "version": "1.6.0-beta.1",
+    "product_version": "1.6.0",
     "profile": "beta_1_3",
     "channel": "beta.1",
-    "decision_at": "2026-11-20T10:36:00+09:00",
-    "authorization": "Owner instructions on 2026-11-19/20 (Asia/Seoul). On 2026-11-19 the owner chose a fast path (\"빠른 경로로 1.4.2-beta.1 준비해줘\") and confirmed keeping the beta expiry 2027-05-31 23:59 KST (\"만료일 유지하고 CI 통과하면 #339 머지해서 공개 진행해줘\"). Before that preparation could be merged, #334, #335, #336 and #342 were merged to main; the release can only be published from main, so the fast-path scope no longer existed. Told this and offered three options, the owner chose option 1 on 2026-11-20 (\"1번\"): include those features and publish as 1.5.0-beta.1. The expiry confirmation was given for the release then named 1.4.2-beta.1 and is carried to 1.5.0-beta.1 unchanged. Preparation is authorized; in this source record publication is not: fresh exact-source qualification, owner acceptance and an explicit publication decision for 1.5.0-beta.1 remain required. The 1.4.1-beta.1 and earlier authorizations do not carry over.",
+    "decision_at": "2026-12-01T02:10:00+09:00",
+    "authorization": "Owner instructions on 2026-11-30 / 2026-12-01 (Asia/Seoul). Asked to deploy the SYNTH work to the homepage as well (\"홈페이지에도 배포해\"), the owner was told that the public 1.5.0-beta.1 build does not contain it and chose, of three options, to publish a new beta release (\"새 베타 릴리스로 공개\"). The owner then chose the version 1.6.0-beta.1, chose a beta expiry other than 2027-05-31 and took the date proposed to them, 2027-08-31 23:59 KST (\"날짜는 니가 추천한 날짜로\"), chose to include the factory preset loudness change (#384) with what is on main, and chose the same publication conditions as 1.5.0-beta.1 (\"1.5.0과 동일\"): publication with the validation gaps disclosed and accepted by the owner, no signing, notarization or AAX, the receipt merged without waiting for its own build, and the homepage updated for version, download links and expiry only. Preparation is authorized; in this source record publication is not: fresh exact-source qualification and the owner-acceptance receipt for the exact 1.6.0-beta.1 source remain required. The 1.5.0-beta.1 and earlier authorizations do not carry over.",
     "preparation_authorized": true,
     "publication_authorized": false,
     "release_approved": false,
-    "status": "BETA_1_5_0_PREPARATION_AUTHORIZED_PUBLICATION_NOT_AUTHORIZED",
+    "status": "BETA_1_6_0_PREPARATION_AUTHORIZED_PUBLICATION_NOT_AUTHORIZED",
     "deferred_checks": [
       "I2.PITCH_LIVE",
       "I2.PITCH_DI"

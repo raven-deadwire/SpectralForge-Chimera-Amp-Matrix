@@ -25,6 +25,30 @@ release assets and historical evidence remain immutable. This branch adds a
 countdown and documentation corrections for review; it is not a newly published
 release and has no new release approval.
 
+## Approved next version: 1.6.0-beta.1 (2026-12-01 KST)
+Asked for the expiry of the next beta and offered "keep 2027-05-31" or
+another date, the owner chose another date and took the one proposed,
+**2027-08-31 23:59 KST** ("날짜는 니가 추천한 날짜로"). `VERSION` (1.6.0) and
+`Validation/beta-lifecycle-policy.json` now name 1.6.0-beta.1;
+`RELEASE_CHANNEL` stays beta.1. The tester secret is unchanged, so issued
+tester codes keep lifting the expiry.
+
+| Policy field | Approved 1.6.0-beta.1 value |
+| --- | --- |
+| Product / package version | `1.6.0` / `1.6.0-beta.1` |
+| UTC expiry (inclusive) | `2027-08-31T14:59:00Z` |
+| Korea expiry | `2027-08-31 23:59:00 KST (UTC+09:00)` |
+| Unix expiry | `1819724340` |
+| Approval | `expiry_approved: true` |
+| Advance warning | `1209600` seconds (14 days) |
+
+The date is approved for this version only, and is not a release approval.
+The lifecycle P0 checks (running-instance expiry, relaunch, update from
+1.5.0-beta.1 with projects/IRs) and every existing release gate still apply
+to the exact 1.6.0-beta.1 source and packages
+([candidate](RELEASE_1_6_0_CANDIDATE.md)). 1.5.0-beta.1 and earlier keep
+their own date, 2027-05-31 23:59 KST.
+
 ## Approved next version: 1.5.0-beta.1 (2026-11-20 KST)
 
 On 2026-11-19 the owner instructed preparation of the next release as
