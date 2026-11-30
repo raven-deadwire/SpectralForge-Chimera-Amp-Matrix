@@ -91,20 +91,20 @@ struct ReverbKeyNotes {
 struct ReverbKeyFinder {
     static constexpr int notes=48,lowest=33;
     static constexpr double major[12]{6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88},minor[12]{6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17};
-    struct Note {float b0{},a1{},a2{};};Note bank[notes]{};float state[notes][4]{};
+    struct Note {float b0{},a1{},a2{};};Note bank[notes]{};float state[notes][2]{},before[2]{};   // every resonator hears the same input: its last two samples are kept once
     double chroma[12]{},block[12]{},sum{};int every{1},count{},hop{},hopLength{1},leading{-1},led{},found{-1};double fall{.9},heard{};
     void prepare(double rate) noexcept {
         every=rate>16000.?int(rate/11025.+.5):1;const double low=rate/every;hopLength=int(low*.25);fall=std::exp(-.25/4.);   // four matches a second; the energies fall by e in four seconds
         for(int i=0;i<notes;++i){const double hz=440.*std::pow(2.,(lowest+i-69)/12.),width=hz/30.,r=std::exp(-3.14159265358979323846*width/low),w=2.*3.14159265358979323846*hz/low;bank[i]={float(.5*(1.-r*r)),float(-2.*r*std::cos(w)),float(r*r)};}
         reset();
     }
-    void reset() noexcept {for(auto& s:state)for(float& v:s)v=0.f;for(double& c:chroma)c=0.;for(double& c:block)c=0.;sum=0.;count=0;hop=0;leading=-1;led=0;found=-1;heard=0.;}
+    void reset() noexcept {for(auto& s:state)for(float& v:s)v=0.f;before[0]=before[1]=0.f;for(double& c:chroma)c=0.;for(double& c:block)c=0.;sum=0.;count=0;hop=0;leading=-1;led=0;found=-1;heard=0.;}
     // The key found: the root (0 = C) plus 12 for a minor key; below 0 while none has been.
     int key() const noexcept {return found;}
     // The best key for a set of pitch-class energies, by correlation with the rotated profiles; `margin` is how far it leads the next.
     static int match(const double* energy,double& margin) noexcept {
         double mean=0;for(int i=0;i<12;++i)mean+=energy[i];mean/=12.;double spread=0;for(int i=0;i<12;++i)spread+=(energy[i]-mean)*(energy[i]-mean);
-        if(spread<=0.){margin=0.;return -1;}
+        if(spread<=1e-12){margin=0.;return -1;}   // as good as equal on every note: no key, and nothing to divide by
         int best=-1;double top=-2.,next=-2.;
         for(int key=0;key<24;++key){const double* profile=key<12?major:minor;const int root=key%12;double pm=0;for(int i=0;i<12;++i)pm+=profile[i];pm/=12.;
             double dot=0,ps=0;for(int i=0;i<12;++i){const double p=profile[(i-root+12)%12]-pm;dot+=p*(energy[i]-mean);ps+=p*p;}
@@ -113,7 +113,8 @@ struct ReverbKeyFinder {
     }
     void push(float x) noexcept {
         sum+=x;if(++count<every)return;const float in=float(sum/every);sum=0.;count=0;
-        for(int i=0;i<notes;++i){float* s=state[i];const float y=bank[i].b0*(in-s[1])-bank[i].a1*s[2]-bank[i].a2*s[3];s[1]=s[0];s[0]=in;s[3]=s[2];s[2]=y;block[(lowest+i)%12]+=double(y)*y;}
+        const float across=in-before[1];before[1]=before[0];before[0]=in;
+        for(int i=0;i<notes;++i){float* s=state[i];const float y=bank[i].b0*across-bank[i].a1*s[0]-bank[i].a2*s[1];s[1]=s[0];s[0]=y;block[(lowest+i)%12]+=double(y)*y;}
         if(++hop<hopLength)return;hop=0;
         double loud=0;for(int i=0;i<12;++i)loud+=block[i];loud/=hopLength;
         if(loud>1e-9){for(int i=0;i<12;++i)chroma[i]=chroma[i]*fall+block[i];heard+=.25;}   // quieter than about -90 dB: nothing is learnt from it, and what is known stays
