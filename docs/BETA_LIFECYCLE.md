@@ -25,7 +25,23 @@ release assets and historical evidence remain immutable. This branch adds a
 countdown and documentation corrections for review; it is not a newly published
 release and has no new release approval.
 
-## Approved next version: 1.5.0-beta.1 (2026-11-20 KST)
+## Next version: 1.5.0-beta.2 (2026-11-30 KST)
+
+On 2026-11-30 the owner instructed a 1.5.0-beta.2 release without AAX and
+accepted its validation gaps. The 1.5.0-beta.1 expiry, 2027-05-31 23:59 KST,
+is carried to 1.5.0-beta.2 unchanged. `Validation/beta-lifecycle-policy.json`
+now names 1.5.0-beta.2 with the same expiry and `RELEASE_CHANNEL` is beta.2;
+`VERSION` stays 1.5.0. Publication still needs its own exact-source receipt.
+
+| Policy field | 1.5.0-beta.2 value |
+| --- | --- |
+| Product / package version | `1.5.0` / `1.5.0-beta.2` |
+| UTC expiry (inclusive) | `2027-05-31T14:59:00Z` |
+| Korea expiry | `2027-05-31 23:59:00 KST (UTC+09:00)` |
+| Unix expiry | `1811775540` |
+| Approval | `expiry_approved: true` |
+
+## Approved earlier version: 1.5.0-beta.1 (2026-11-20 KST)
 
 On 2026-11-19 the owner instructed preparation of the next release as
 1.4.2-beta.1 and confirmed keeping the expiry, 2027-05-31 23:59 KST, the date

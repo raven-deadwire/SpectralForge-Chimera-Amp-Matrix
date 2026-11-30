@@ -1,3 +1,49 @@
+# 1.5.0 candidates
+
+## 1.5.0-beta.2
+
+**Status: preparation.** Not published. Publication needs the exact-source
+CI described below and a separate approval receipt for the product SHA.
+
+### Owner instructions (Asia/Seoul)
+
+- **2026-11-30:** "그럼 릴리즈 하고 홈페이지에도 올려 AAX 빌드까지 포함해서".
+  Told that an AAX build loads in retail Pro Tools only after PACE signing on
+  the owner's iLok machine, which this repository and CI cannot do, the owner
+  asked "지금 AAX가 상용 프로툴에선 안 열려?", was told no, and answered
+  "AAX 빼고 1.5.0-beta.2로 릴리스해줘, 감수 승인할게".
+- Before that answer the owner was told the strict gate on main is 21 PASS /
+  107 unexecuted BLOCKED (42 strict hard gates), the same totals as
+  1.5.0-beta.1, and that the new version and source need a fresh acceptance.
+
+### Scope
+
+Everything on main after the published 1.5.0-beta.1 source `95a215e`: the
+SYNTH page (#362 to #367, #376 to #380), the CREATIVE page (#360), four POST
+slots per section (#361), the POST reverb controls (#369, #373, #375), the
+SYNTH manual (#374, #381), Auto Set phases 47 to 50 (tests, documents and
+off-by-default steps), the opt-in Windows AAX installer preparation (#357,
+not used by this release) and the release-gate test totals (#370).
+
+- **Saved projects:** every new parameter is appended. A synced CREATIVE
+  slicer now takes its phase from the host's song position while the host
+  plays; "Zap Sweep" is renamed "Laser Zap". Both are in the release notes.
+- **Expiry:** 2027-05-31 23:59 KST, carried unchanged from 1.5.0-beta.1.
+- **Not included:** AAX. `Tools/aax_native.py` still handles unsigned
+  development packages only, and no signed bundle exists.
+- **Gaps carried:** real guitar/bass DI listening, real DAW and audio-device
+  acceptance, publisher signing and macOS notarization, and the two transpose
+  deferrals. The additions since 1.5.0-beta.1 have had automated tests only.
+
+### Source changes for this candidate
+
+`RELEASE_CHANNEL` → `beta.2`; `Validation/release-policy.json`
+`release_scope` and `Validation/beta-lifecycle-policy.json` → `1.5.0-beta.2`
+(same expiry); the committed-policy test in `Tools/test_beta_lifecycle.py`;
+the release notes. `VERSION` stays `1.5.0`. No product code changes.
+
+---
+
 # 1.5.0-beta.1 candidate
 
 > **Published.** [v1.5.0-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.5.0-beta.1)

@@ -1,4 +1,58 @@
-# SpectralForge Chimera 1.5.0-beta.1 (open beta)
+# SpectralForge Chimera 1.5.0-beta.2 (open beta)
+
+**1.5.0-beta.2** collects what was integrated on main after the public
+1.5.0-beta.1. Every new parameter is appended after the existing ones, so
+released parameter IDs, order, ranges and defaults are unchanged, and a
+project saved with 1.5.0-beta.1 opens with the new controls at their defaults.
+
+**One change can alter a saved project:** a CREATIVE slicer set to SYNC now
+takes its phase from the host's song position while the host plays, so its
+chops can land at different points than before. The display name "Zap Sweep"
+is now "Laser Zap". No other change alters the sound of a saved project.
+
+Highlights:
+
+- **SYNTH page:** wavetable oscillators (nine built-in tables, a POSITION
+  control and six warps), wavetables imported from your own audio files, two
+  filters and a per-voice distortion, a step sequencer, four macros and a
+  sixteen-row modulation matrix you can read and edit, an effect rack (chorus,
+  phaser, delay, reverb, EQ) whose order can be changed, a preset browser with
+  user presets and 21 factory presets, UNDO LOAD for a preset load, and the
+  synth's tail reported to the host;
+- **CREATIVE page:** its own page with two slots, a pattern slicer (12
+  patterns plus Custom), a pitch Laser (dive and rise) and placement at the amp
+  input, before the tone/dynamics block, in the POST rack or after POST;
+- **POST:** four slots per section (slots 3 and 4 start off), and an effect
+  can be added anywhere;
+- **POST reverb:** pre-delay, low cut, tone, width and freeze, a tempo shape,
+  a decay time, character (converter, dirt, drift), shimmer and key controls
+  in the reverb's ALL window. At the defaults the reverb renders as before;
+- the manual's SYNTH page section in English, German and Korean.
+
+**License period:** this beta expires at **2027-05-31T14:59:00Z /
+2027-05-31 23:59:00 KST**, the same date as 1.5.0-beta.1, with a warning from
+14 days before. Instances already open keep running; instances opened after
+expiry keep their state with output muted. A verified beta tester code
+(SETTINGS → *Enter beta tester code...*) lifts the expiry on that computer
+with no end date.
+
+Validation status: the publisher releases this version only after the exact
+source passes the Windows, macOS and Linux product builds, CTest, package
+verification and candidate assembly, and after the owner accepts publication
+with the disclosed gaps (`OWNER_ACCEPTED_BETA_WITH_VALIDATION_GAPS`). The
+strict report it requires is 21 PASS / 107 unexecuted BLOCKED, including 42
+strict hard gates. Real guitar/bass DI listening, real DAW/audio-device
+acceptance and publisher signing / macOS notarization are not validated.
+**AAX is not included:** an AAX build loads in retail Pro Tools only after
+PACE signing, which has not been done. The SYNTH, CREATIVE and POST additions
+since 1.5.0-beta.1 have had automated tests only. This is not a stable or
+strict-validation pass. Full notes: `docs/OPEN_BETA_1_5_RELEASE_NOTES.md`;
+candidate record: `docs/RELEASE_1_5_0_CANDIDATE.md` (both in the release's
+source).
+
+---
+
+# Public 1.5.0-beta.1
 
 **1.5.0-beta.1** collects what was integrated on main after the public
 1.4.1-beta.1. The selectable model counts are the same as 1.4.1-beta.1; every
