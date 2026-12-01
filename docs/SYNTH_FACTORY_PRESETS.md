@@ -64,6 +64,9 @@ They follow the first four in the list, in this order.
 
 ## Measurements
 
+The levels in the table below are from before the presets were set to one
+loudness; docs/SYNTH_PRESET_LEVELS.md has the current ones.
+
 From `ChimeraSynthTests` on Linux (x86-64), 48 kHz, MIDI source, LEVEL at its
 default (-6 dB), 120 BPM. All in dBFS. "A3" is one note held for 2 s; "chord"
 is C3-G3-C4-E4 held for 2 s (C2-G2-C3-E3 for a bass). "Macro 1 change" is the
