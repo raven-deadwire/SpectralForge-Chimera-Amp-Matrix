@@ -22,7 +22,8 @@ Highlights:
 - **POST:** four slots in every section, added and removed from the ROUTING
   view or the POST page. Slots 3 and 4 start off.
 - **POST reverb:** in the ALL window, pre-delay, low cut, tone, width,
-  freeze, a tempo shape, a decay time, character, shimmer and key.
+  freeze, a tempo shape (preset or drawn), a decay time, character, shimmer
+  and key (set, taken from MIDI, or found from the playing).
 
 Known limits:
 

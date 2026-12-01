@@ -14,7 +14,11 @@
 - **Expiry:** offered "keep 2027-05-31" or another date, the owner chose
   another date, and then "날짜는 니가 추천한 날짜로": **2027-08-31 23:59 KST**,
   the date that had been given as the example.
-- **Scope:** main plus the factory preset loudness change (#384). Dragging
+- **Scope:** main plus the factory preset loudness change (#384). While the
+  preparation waited for CI, the owner's account merged #382 (more of the
+  POST reverb) into main on 2026-12-01 01:20 UTC. A release is published
+  only from main, so #382 is in the release; the notes were extended for
+  it before this preparation was merged. Dragging
   the effect rack and capturing the guitar input are left for a later
   release.
 - **Conditions:** the same as 1.5.0-beta.1 ("1.5.0과 동일"): publication with
@@ -35,7 +39,7 @@ tester secret is unchanged.
 ## Source
 
 - **Preparation branch:** `claude/release-1.6.0-beta.1`, from main `cbd955f`
-  (after #381).
+  (after #381), with main `da41922` (#384, #382) merged in.
 - **Product source:** main after this preparation and #384 are merged. The
   SHA is recorded here after the exact-source runs.
 - **Identity:** `VERSION` 1.6.0, `RELEASE_CHANNEL` beta.1,
@@ -46,21 +50,21 @@ tester secret is unchanged.
 
 ## What is in it since 1.5.0-beta.1
 
-Product changes (26 first-parent commits on main, `95a215e`..`cbd955f`):
+Product changes (main `95a215e`..`da41922`):
 
 | Area | PRs | Appended parameters (version hint) |
 | --- | --- | --- |
 | CREATIVE page | #360 | 44 (36) |
 | POST four slots | #361 | 582 (37) |
 | SYNTH | #362–#367, #376–#380, #384 | 9 (38), 13 (39), 48 (40), 22 (41), 3 (42), 1 (50) |
-| POST reverb | #369, #373, #375 | 20 (43), 12 (44), 4 (45), 16 (46), 12 (47), 8 (48), 20 (49) |
+| POST reverb | #369, #373, #375, #382 | 20 (43), 12 (44), 4 (45), 16 (46), 12 (47), 8 (48), 20 (49), 68 (51), 4 (52), 4 (53) |
 | Opt-in AAX installer flavour | #357 | none; not built for this release |
 
 Tests, documents and records only: #354, #355, #356, #368, #370, #371, #372,
 #374, #381.
 
-By the documents' counts the plugin has 7338 parameters (7150 after #361,
-plus 96 SYNTH and 92 reverb); no test states this number.
+By the documents' counts the plugin has 7414 parameters (7150 after #361,
+plus 96 SYNTH and 168 reverb); no test states this number.
 
 The selectable model counts are unchanged (30 amp, 51 PRE, 39 POST,
 9 CREATIVE, 3 SYNTH). Zap Sweep is renamed Laser Zap.
