@@ -284,6 +284,9 @@ void ChimeraProcessor::processBlock(juce::AudioBuffer<float>& hostBuffer,juce::M
         if(target>=0 && target<getParameters().size()) getParameters()[target]->setValueNotifyingHost(message.getControllerValue()/127.f);
     }
     synth.handleMidi(midi);   // 1.10 SYNTH notes, applied at the block start
+    // The reverb's key from MIDI: the notes of this block, taken at its start as the SYNTH's are.
+    for(const auto metadata:midi){const auto message=metadata.getMessage();if(message.isNoteOn())reverbKeyNotes.noteOn(message.getNoteNumber());else if(message.isNoteOff())reverbKeyNotes.noteOff(message.getNoteNumber());else if(message.isAllNotesOff() || message.isAllSoundOff())reverbKeyNotes.allOff();}
+    reverbKeyMask.store(reverbKeyNotes.mask);
     float bpm=extras[tempo]->load();
     float suppliedHostTempo=0;
     if(extras[hostTempo]->load()>.5f) if(auto* playhead=getPlayHead()) if(const auto position=playhead->getPosition()) if(const auto hostBpm=position->getBpm()) {
@@ -475,7 +478,7 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
         if(bus){synth.writeBus(busLeft,busRight,buffer.getNumSamples());delaySynthBus(busLeft,busRight,buffer.getNumSamples());}
     }
     synthTracked.store(synth.read().on?synth.pitchTracker().hz():0.0,std::memory_order_relaxed);
-    auto fx=spectralforge::readFX(fxParameters);fx.reverbControls=reverbControlParameters[0].read();fx.ppq=chunkPpq;fx.envelopeFirst=preOrderParameter->load()>.5f;fx.boostAfterDrive=gainOrderParameter->load()>.5f;for(size_t i=0;i<modelParameters.size();++i)fx.models[i]=modelExtensionParameters[i]?spectralforge::effectSelectedModel(int(i),modelParameters[i]->load(),modelExtensionParameters[i]->load()):(int)modelParameters[i]->load();fx.tempo=tempoMeter.load();if(fx.delaySync)fx.delayMs=60000.f/tempoMeter.load();
+    auto fx=spectralforge::readFX(fxParameters);fx.reverbControls=reverbControlParameters[0].read();fx.ppq=chunkPpq;fx.keyNotes=reverbKeyNotes.mask;fx.envelopeFirst=preOrderParameter->load()>.5f;fx.boostAfterDrive=gainOrderParameter->load()>.5f;for(size_t i=0;i<modelParameters.size();++i)fx.models[i]=modelExtensionParameters[i]?spectralforge::effectSelectedModel(int(i),modelParameters[i]->load(),modelExtensionParameters[i]->load()):(int)modelParameters[i]->load();fx.tempo=tempoMeter.load();if(fx.delaySync)fx.delayMs=60000.f/tempoMeter.load();
     fx.postNative=nativePost.read();
     ExtraFX fxExtra;for(int e=0;e<postExtraSlots;++e)fxExtra[(size_t)e]=readPostSlot(e+1,fx);
     const bool pitching=value(pitchOn)>.5f && int(value(semitones))!=0;
@@ -664,6 +667,7 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
     creativeAt(spectralforge::creativeAfterPost);
     measureStage(3,buffer);
     postReduction.store(postFX.compressorReduction());
+    reverbKeysFound[0].store(postFX.reverbKeyFound());for(int e=0;e<postExtraSlots;++e)reverbKeysFound[(size_t)e+1].store(postFXExtra[(size_t)e].reverbKeyFound());
     reverbShapePositions[0].store(postFX.reverbShapePosition());for(int e=0;e<postExtraSlots;++e)reverbShapePositions[(size_t)e+1].store(postFXExtra[(size_t)e].reverbShapePosition());
     for(int section=0;section<3;++section)nativePostMeters[(size_t)section].store(postFX.nativeMeter(section));
     for(int e=0;e<postExtraSlots;++e)for(int section=0;section<3;++section)nativePostMetersExtra[(size_t)e][(size_t)section].store(postFXExtra[(size_t)e].nativeMeter(section));
@@ -1002,6 +1006,9 @@ spectralforge::appendPostReverbShimmerParameters(p);
 spectralforge::appendPostReverbKeyParameters(p);
 // SYNTH effect order, version hint 50 (docs/SYNTH_EFFECT_ORDER.md).
 spectralforge::appendSynthFxOrderParameter(p);
+spectralforge::appendPostReverbDrawParameters(p);
+spectralforge::appendPostReverbKeyMidiParameters(p);
+spectralforge::appendPostReverbKeyAutoParameters(p);
 return p;
 }
 
@@ -1645,7 +1652,7 @@ spectralforge::FXState ChimeraProcessor::readPostSlot(int slot,const spectralfor
     const auto& postSlot2=postSlotExtra[(size_t)(slot-1)];
     auto fx=spectralforge::readFX(postSlot2.fx);
     for(size_t i=0;i<postSlot2.models.size();++i)fx.models[i]=postSlot2.extensions[i]?spectralforge::effectSelectedModel(int(i),postSlot2.models[i]->load(),postSlot2.extensions[i]->load()):(int)postSlot2.models[i]->load();
-    fx.tempo=slot1.tempo;fx.ppq=slot1.ppq;fx.envelopeFirst=slot1.envelopeFirst;fx.boostAfterDrive=slot1.boostAfterDrive;
+    fx.tempo=slot1.tempo;fx.ppq=slot1.ppq;fx.keyNotes=slot1.keyNotes;fx.envelopeFirst=slot1.envelopeFirst;fx.boostAfterDrive=slot1.boostAfterDrive;
     if(fx.delaySync)fx.delayMs=60000.f/float(juce::jmax(1.0,fx.tempo));
     fx.postNative=nativePostExtra[(size_t)(slot-1)].read();
     fx.reverbControls=reverbControlParameters[(size_t)slot].read();
