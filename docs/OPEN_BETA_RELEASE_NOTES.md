@@ -1,3 +1,48 @@
+# SpectralForge Chimera 1.6.0-beta.1 (open beta)
+
+**1.6.0-beta.1** collects what was integrated on main after the public
+1.5.0-beta.1. The selectable model counts are the same as 1.5.0-beta.1; every
+new parameter is appended, so released parameter IDs, order and defaults are
+unchanged. This beta expires on **2027-08-31 23:59 KST**.
+
+**A tempo-synced Gate Slicer under a playing host now takes its phase from
+the song position**, so its slices can fall on different beats than before.
+No other change alters the sound of a saved project; every addition starts
+off or neutral.
+
+Highlights:
+
+- **SYNTH page:** wavetable oscillators (nine tables, warp, wavetable import
+  from audio files), a second filter and a per-voice distortion, a step
+  sequencer and four macros, an effect rack whose order can be changed, a
+  preset browser with 21 factory presets and user presets that carry imported
+  wavetables, and UNDO LOAD.
+- **CREATIVE page:** its own page, with a pattern slicer, a pitch Laser and
+  a placement before or after the amps.
+- **POST:** four slots in every section, added and removed from the ROUTING
+  view or the POST page. Slots 3 and 4 start off.
+- **POST reverb:** in the ALL window, pre-delay, low cut, tone, width,
+  freeze, a tempo shape (preset or drawn), a decay time, character, shimmer
+  and key (set, taken from MIDI, or found from the playing).
+
+Known limits:
+
+- No real guitar or bass DI listening and no real DAW or audio-device
+  acceptance test.
+- No publisher signing or macOS notarization; AAX is not included.
+- The new SYNTH functions, the CREATIVE page, POST slots 3 and 4 and the new
+  reverb controls were measured by automated tests only. They were not
+  checked by ear.
+- **Nobody has listened to the seventeen new SYNTH factory presets.** Their
+  loudness was set by measurement.
+- The manual has the SYNTH table only; the CREATIVE page, POST slots 3 and 4
+  and the new reverb controls are not in the manual yet.
+
+Full notes (Korean): `docs/OPEN_BETA_1_6_RELEASE_NOTES.md`. An unexecuted
+check is never reported as passed.
+
+---
+
 # SpectralForge Chimera 1.5.0-beta.1 (open beta)
 
 **1.5.0-beta.1** collects what was integrated on main after the public
