@@ -1,7 +1,7 @@
 # 1.6.0-beta.1 candidate
 
-> **Not published.** This record is the state at preparation. It is completed
-> after publication.
+> **Published on 2026-12-01 (KST).** The sections before "After publication"
+> are the state at preparation; that section records the publication.
 
 ## Owner instructions (Asia/Seoul)
 
@@ -40,8 +40,8 @@ tester secret is unchanged.
 
 - **Preparation branch:** `claude/release-1.6.0-beta.1`, from main `cbd955f`
   (after #381), with main `da41922` (#384, #382) merged in.
-- **Product source:** main after this preparation and #384 are merged. The
-  SHA is recorded here after the exact-source runs.
+- **Product source:** `e4443895d8f2bbef3e8a56912a5efe40700a044b` (main after
+  #384 and #385 were merged).
 - **Identity:** `VERSION` 1.6.0, `RELEASE_CHANNEL` beta.1,
   `Validation/beta-lifecycle-policy.json` 1.6.0-beta.1.
 - **Release scope:** `Validation/release-policy.json` `release_scope` records
@@ -105,6 +105,48 @@ The selectable model counts are unchanged (30 amp, 51 PRE, 39 POST,
 
 ## After publication
 
-To be filled in: product source SHA, the seven run IDs, the receipt PR, the
-publisher runs, the release URL and time, the homepage commit and the
-download checks.
+Published on 2026-12-01 at 09:52 UTC (18:52 KST) as a prerelease:
+<https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.6.0-beta.1>.
+The tag `v1.6.0-beta.1` points at the product source
+`e4443895d8f2bbef3e8a56912a5efe40700a044b`.
+
+Required workflows on the product source, all passed on the first attempt:
+
+| Workflow | Run |
+| --- | --- |
+| build | 46585742177 |
+| update-candidate | 46585744802 |
+| cab-panel | 46585747803 |
+| cab-realtime | 46585750583 |
+| amp-head-controls | 46585753125 |
+| signal-path | 46585755812 |
+| graphical-eq | 46585758331 |
+
+- **Strict report** (build run 46585742177, read from the
+  `consolidate-release-gate` job log): 21 PASS / 107 BLOCKED / 0
+  NOT_APPLICABLE; hard gates 21 / 63 PASS. The 107 blocked checks were not
+  run and are not counted as passed.
+- **Receipt:** PR #386, merged as `ab087f8c4696f4dacc3e80d18656a97f929e5af3`
+  without waiting for its own build, as the owner chose. It changes only
+  `Validation/weekly-publication-policy.json`
+  (`OWNER_ACCEPTED_BETA_WITH_VALIDATION_GAPS`).
+- **Publisher** (`publish-beta131.yml`, run from main `ab087f8`): review run
+  46619525067 passed, then publication run 46619736629 passed (release
+  gate and publish jobs).
+- **Release assets:** the five packages (Windows Setup.exe and zip, macOS
+  universal pkg, Linux deb and tar.gz), `MANUAL.html`, `SHA256SUMS.txt`,
+  `update-beta.json` and the evidence and notice files. No OBS packages.
+- **Homepage:** raven-deadwire.github.io commit
+  `b47e0d57ef5b550937460e46f357d62c4e6da998`: version, the five download
+  links, the manual and release-notes links and the licence date
+  2027-08-31 23:59 KST, in the English, Korean and German pages and the
+  front page. The OBS links stay on the 1.4.1-beta.1 packages and the
+  screenshots are unchanged.
+- **Download checks from the publishing session:** the release page answered
+  200 without credentials, and each of the six asset links answered with
+  GitHub's redirect (302) without credentials. The files behind the redirect
+  could not be fetched from that session (its network does not allow the
+  asset host), so the downloads themselves were checked only by the
+  publisher run.
+- **Not done:** no installer was run and nothing was listened to after
+  publication. Signing, notarization and AAX are not part of this release.
