@@ -567,7 +567,7 @@ void contractAndPatches() {
     std::cout<<"MEASURE factory patches, A3:"<<line<<"\n";
     // Every factory preset (docs/SYNTH_FACTORY_PRESETS.md): its ids exist, its values are ones the controls can hold,
     // its name and type are clean and unique, and at the default LEVEL a four-note chord stays below full scale.
-    {std::set<std::string> names;int withNewer=0;
+    {std::set<std::string> names;int withNewer=0;std::vector<double> loudness;
      const auto newer=[](const juce::String& id){return id.endsWith("Table")||id.startsWith("synthFilter2")||id.startsWith("synthDist")||id.startsWith("synthSeq")||id.startsWith("synthModB")||id.startsWith("synthFx");};
      for(size_t k=0;k<patches.size();++k){const auto& patch=patches[k];const std::string name=patch.name;
         require(names.insert(juce::String(patch.name).toLowerCase().toStdString()).second && synthPresets::cleanName(patch.name)==juce::String(patch.name) && synthPresets::categories().contains(patch.category),"A factory preset's name is not unique or clean, or its type is unknown: "+name);
@@ -592,12 +592,27 @@ void contractAndPatches() {
         const auto moved=render(z,48000,silence(),hold({57})).l;double change=0;for(int n=0;n<48000;++n)change+=double(moved[size_t(n)]-note.l[size_t(n)])*(moved[size_t(n)]-note.l[size_t(n)]);change=std::sqrt(change/48000);
         std::cout<<"MEASURE preset "<<name<<" ("<<patch.category<<"): A3 peak "<<juce::String(db(notePeak),1)<<" dBFS, RMS 0.05-0.5 s "<<juce::String(db(early),1)<<", 1.5-2 s "<<juce::String(db(late),1)
                  <<"; chord peak "<<juce::String(db(peak),1)<<" dBFS, DC "<<juce::String(db(std::abs(dc)/chord.l.size()),1)<<"; macro 1 changes it by "<<juce::String(db(change),1)<<" dBFS RMS"<<(seq?"; uses the sequencer":"")<<"\n";
+        // Loudness (docs/SYNTH_PRESET_LEVELS.md): the loudest 400 ms of one note, K-weighted as in ITU-R BS.1770 (momentary loudness, LUFS). A bass at A2, the others at A3.
+        {Host w;for(const auto& [id,v]:patch.values)w.set(id.toRawUTF8(),v);w.set("synthOn",1);w.set("synthSource",2);
+         const auto one=render(w,96000,silence(),hold({low?45:57}));
+         const auto weighted=[](std::vector<float> x){   // the 48 kHz coefficients of BS.1770: a high shelf, then a high-pass
+             static const double c[2][5]{{1.53512485958697,-2.69169618940638,1.19839281085285,-1.69065929318241,.73248077421585},{1.0,-2.0,1.0,-1.99004745483398,.99007225036621}};
+             for(const auto& q:c){double z1=0,z2=0;for(float& v:x){const double y=q[0]*v+z1;z1=q[1]*v-q[3]*y+z2;z2=q[2]*v-q[4]*y;v=float(y);}}return x;};
+         const auto l=weighted(one.l),r=weighted(one.r);const int window=19200,hop=4800;double best=0;
+         for(int from=0;from+window<=int(l.size());from+=hop){double e=0;for(int n=from;n<from+window;++n)e+=double(l[size_t(n)])*l[size_t(n)]+double(r[size_t(n)])*r[size_t(n)];best=std::max(best,e/window);}
+         const double lufs=-.691+10*std::log10(std::max(best,1e-30));
+         loudness.push_back(lufs);std::cout<<"MEASURE loudness "<<name<<" ("<<patch.category<<"): "<<juce::String(lufs,2)<<" LUFS momentary; A3 peak "<<juce::String(db(notePeak),2)<<", chord peak "<<juce::String(db(peak),2)<<" dBFS\n";}
         if(std::getenv("SYNTH_PRESET_SURVEY"))continue;
+        // One loudness for the library: -16.5 LUFS, within half a unit. Three cannot reach it: two short plucks have no headroom left on a chord, and Step Sweep's oscillator is at full level.
+        {const juce::String n(patch.name);const bool quiet=n=="Bell Pluck"||n=="Bit Pluck"||n=="Step Sweep";
+         require(quiet?(loudness.back()<synthFactoryLoudness && loudness.back()>synthFactoryLoudness-5.0):std::abs(loudness.back()-synthFactoryLoudness)<=.5,"A factory preset is not at the library's loudness: "+name);}
         require(finite && std::max(early,late)>std::pow(10.0,-40.0/20) && notePeak>std::pow(10.0,-18.0/20),"A factory preset is too quiet on one note: "+name);   // a pad is slow to rise, a pluck is gone by 1.5 s
         // A bass is played a note at a time: one note stays 3 dB below full scale. The others: a four-note chord stays below full scale.
         require(low?notePeak<std::pow(10.0,-3.0/20):peak<1.0,"A factory preset is too loud at the default LEVEL (one note for a bass, a four-note chord otherwise): "+name);
         require(change>std::pow(10.0,-50.0/20),"Macro 1 does nothing audible in factory preset "+name);
         require(std::abs(dc)/chord.l.size()<std::pow(10.0,-30.0/20),"A factory preset puts out DC: "+name);}
+     {double lo=1e9,hi=-1e9;int matched=0;for(double l:loudness){if(std::abs(l-synthFactoryLoudness)<=.5){++matched;lo=std::min(lo,l);hi=std::max(hi,l);}}
+      std::cout<<"MEASURE factory preset loudness: "<<matched<<" of "<<loudness.size()<<" within 0.5 LU of "<<synthFactoryLoudness<<" LUFS ("<<juce::String(lo,2)<<" to "<<juce::String(hi,2)<<")\n";}
      std::cout<<"MEASURE factory presets: "<<patches.size()<<" ("<<withNewer<<" use the newer functions)\n";}
     // The host is told how long the synth rings on (docs/SYNTH_POLISH.md).
     {auto p=std::make_unique<ChimeraProcessor>();const auto put=[&](const char* id,float v){auto* q=p->parameters().getParameter(id);require(q!=nullptr,std::string("no parameter ")+id);q->setValueNotifyingHost(q->convertTo0to1(v));};

@@ -181,19 +181,21 @@ class SpaceModule {
     // Key (docs/POST_REVERB_KEY.md): one two-pole resonator for each note of the key in range, on the reverb.
     struct KeyNote {float b0{},a1{},a2{};};std::array<KeyNote,reverbKeyMaxNotes> keyNotes{};int keyCount{};float keyGain{1.f};
     std::array<std::array<std::array<float,4>,reverbKeyMaxNotes>,2> keyState{};juce::SmoothedValue<float> keyAmount;
-    int keySetRoot{-1},keySetScale{-1};float keySetTune{1e9f},keySetRing{-1.f};bool keyUsed{};
+    int keySetRoot{-1},keySetScale{-1},keySetNotes{-1};float keySetTune{1e9f},keySetRing{-1.f};bool keyUsed{};
     void clearKey() noexcept {keyState={};keyUsed=false;}
-    void setKey(int root,int scale,float cents,float ring) noexcept {
-        if(root==keySetRoot && scale==keySetScale && cents==keySetTune && ring==keySetRing)return;
-        keySetRoot=root;keySetScale=scale;keySetTune=cents;keySetRing=ring;keyCount=0;double passed=0;const double q=reverbKeyQ(ring);
+    ReverbKeyFinder keyFinder;bool keyFinding{};
+    // `notes`: the pitch classes to ring as a mask, or 0 for the root and scale.
+    void setKey(int root,int scale,float cents,float ring,int notes) noexcept {
+        if(root==keySetRoot && scale==keySetScale && cents==keySetTune && ring==keySetRing && notes==keySetNotes)return;
+        keySetRoot=root;keySetScale=scale;keySetTune=cents;keySetRing=ring;keySetNotes=notes;keyCount=0;double passed=0;const double q=reverbKeyQ(ring);
         for(int note=reverbKeyLowestNote;note<=reverbKeyHighestNote && keyCount<reverbKeyMaxNotes;++note) {
-            if(!reverbKeyHolds(scale,root,note))continue;
+            if(notes?((notes>>(note%12))&1)==0:!reverbKeyHolds(scale,root,note))continue;
             const double hz=reverbKeyHz(note,cents);if(hz>=rate*.45)break;
             const double width=hz/q,r=std::exp(-juce::MathConstants<double>::pi*width/rate),w=juce::MathConstants<double>::twoPi*hz/rate;
             keyNotes[(size_t)keyCount++]={float(.5*(1.-r*r)),float(-2.*r*std::cos(w)),float(r*r)};passed+=.5*juce::MathConstants<double>::pi*width/(1.+(hz/reverbKeyColourHz)*(hz/reverbKeyColourHz));
         }
         // The resonators together pass this share of a reverb's power (see reverbKeyOverlap): the gain gives it back.
-        int toTheOctave=0;for(const int step:reverbKeyScales[scale])toTheOctave+=step>=0;
+        int toTheOctave=0;if(notes){for(int bit=0;bit<12;++bit)toTheOctave+=(notes>>bit)&1;}else for(const int step:reverbKeyScales[scale])toTheOctave+=step>=0;
         const double whole=reverbKeyColourHz*std::atan(.5*rate/reverbKeyColourHz),share=passed*std::pow(10.,reverbKeyOverlap(toTheOctave,ring)/10.)/whole;
         keyGain=share>0.?float(std::sqrt(juce::jmin(400.,1./share))):1.f;
     }
@@ -214,15 +216,17 @@ public:
     void prepare(const juce::dsp::ProcessSpec& s) {rate=s.sampleRate;for(size_t i=0;i<2;++i){rooms[i].setParameters({});rooms[i].prepare(s);wet[i].setSize((int)s.numChannels,(int)s.maximumBlockSize);}hallPre.setMaximumDelayInSamples(int(rate*.1));spring.setMaximumDelayInSamples(int(rate*.2));hallPre.prepare(s);spring.prepare(s);
         feed.setSize((int)s.numChannels,(int)s.maximumBlockSize);for(auto& l:shimmerLine)l.assign(size_t(rate*reverbShimmerGrainMs*.001)+8,0.f);shimmerAmount.reset(rate,.05);shimmerAmount.setCurrentAndTargetValue(0);
         for(auto& l:preLine)l.assign(size_t(rate*reverbPreDelayMaxMs*.001)+8,0.f);
-        for(auto* v:{&preSamples,&hold,&toneAmount,&widthGain,&driftDepth,&keyAmount})v->reset(rate,.05);driftDepth.setCurrentAndTargetValue(0);keyAmount.setCurrentAndTargetValue(0);keySetRoot=-1;
+        for(auto* v:{&preSamples,&hold,&toneAmount,&widthGain,&driftDepth,&keyAmount})v->reset(rate,.05);driftDepth.setCurrentAndTargetValue(0);keyAmount.setCurrentAndTargetValue(0);keySetRoot=-1;keyFinder.prepare(rate);keyFinding=false;
         for(auto& l:driftLine)l.assign(size_t(rate*.001*(reverbDriftBaseMs+reverbDriftSwingMs))+8,0.f);
         preSamples.setCurrentAndTargetValue(0);hold.setCurrentAndTargetValue(0);toneAmount.setCurrentAndTargetValue(0);widthGain.setCurrentAndTargetValue(1);
         for(auto& channel:networks){channel[0].prepare(rate,.06);channel[1].prepare(rate,.12);channel[2].prepare(rate,.04);}predelay.setMaximumDelayInSamples(int(rate*.05));predelay.prepare(s);
         morph.prepare(rate);mix.reset(rate,.03);mix.setCurrentAndTargetValue(0);reset();}
-    void reset() {for(auto& r:rooms)r.reset();hallPre.reset();spring.reset();dispersion={};springLow={};phase=0;mix.setCurrentAndTargetValue(0);clearExtended();clearPre();clearShape();clearShimmer();shimmerAmount.setCurrentAndTargetValue(shimmerAmount.getTargetValue());
+    void reset() {for(auto& r:rooms)r.reset();hallPre.reset();spring.reset();dispersion={};springLow={};phase=0;mix.setCurrentAndTargetValue(0);clearExtended();clearPre();clearShape();clearShimmer();keyFinder.reset();keyFinding=false;shimmerAmount.setCurrentAndTargetValue(shimmerAmount.getTargetValue());
         for(auto* v:{&preSamples,&hold,&toneAmount,&widthGain,&driftDepth,&keyAmount})v->setCurrentAndTargetValue(v->getTargetValue());}
     // Where the tempo shape is in its pass, 0 to 1, for the display; below 0 while no shape runs.
     float shapePosition() const noexcept {return shapeRunning?float(shapePhase):-1.f;}
+    // The key found from the playing: the root (0 = C) plus 12 for a minor key; below 0 while it is not being found or none has been.
+    int keyFound() const noexcept {return keyFinding?keyFinder.key():-1;}
     void process(juce::AudioBuffer<float>& b,bool on,int model,float size,float damping,float amount,const ReverbControls& k={}) {
         morph.select(model);mix.setTargetValue(on ? amount : 0);
         // Freeze holds only while the reverb is on.
@@ -280,7 +284,8 @@ public:
         } else if(shimmerUsed) clearShimmer();
         // The wet sum is shaped only away from the defaults (low cut off, tone flat, width as made).
         // The tempo shape: its level is followed over 3 ms, so the Chop and the end of Rewind do not click.
-        const int shape=k.shape>reverbShapeOff && k.shape<reverbShapeCount?k.shape:reverbShapeOff;
+        // A drawn shape stands in for the chosen one: it runs whatever TYPE says, Off included.
+        const int shape=k.shapeDrawn?int(reverbShapeCount):k.shape>reverbShapeOff && k.shape<reverbShapeCount?k.shape:reverbShapeOff;
         const float shapeDepth=juce::jlimit(0.f,1.f,k.shapeDepth),shapePole=spatial_detail::onePole(1./(juce::MathConstants<double>::twoPi*.003),rate);
         // In seconds the pass runs freely at its own length; in bars it follows the tempo and the host's position.
         const double shapeStep=k.shapeInSeconds?1./(double(juce::jlimit(reverbShapeMinSeconds,reverbShapeMaxSeconds,k.shapeSeconds))*rate):juce::jlimit(20.,999.,k.tempo)/60./rate/reverbShapeBeats[juce::jlimit(0,reverbShapeLengthCount-1,k.shapeLength)];
@@ -300,7 +305,12 @@ public:
         // KEY: the reverb through the key's resonators, crossed with the reverb as it is by the amount.
         keyAmount.setTargetValue(juce::jlimit(0.f,1.f,k.keyAmount));
         const bool keyed=keyAmount.isSmoothing() || keyAmount.getTargetValue()>0.f;
-        if(keyed){keyUsed=true;setKey(juce::jlimit(0,11,k.keyRoot),juce::jlimit(0,reverbKeyScaleCount-1,k.keyScale),juce::jlimit(-50.f,50.f,k.keyTuneCents),juce::jlimit(0.f,1.f,k.keyRing));}
+        // AUTO: the key is found from what goes into the reverb (the dry input, both channels summed), while the reverb is on.
+        // What was found is forgotten when AUTO is switched off.
+        if(k.keyAuto && on){keyFinding=true;const int channels=b.getNumChannels();for(int n=0;n<b.getNumSamples();++n){float x=0;for(int c=0;c<channels;++c)x+=b.getSample(c,n);keyFinder.push(x/float(juce::jmax(1,channels)));}}
+        else if(keyFinding && !k.keyAuto){keyFinder.reset();keyFinding=false;}
+        const int foundKey=k.keyAuto?keyFinder.key():-1;
+        if(keyed){keyUsed=true;setKey(foundKey>=0?foundKey%12:juce::jlimit(0,11,k.keyRoot),foundKey>=0?foundKey/12:juce::jlimit(0,reverbKeyScaleCount-1,k.keyScale),juce::jlimit(-50.f,50.f,k.keyTuneCents),juce::jlimit(0.f,1.f,k.keyRing),k.keyFromMidi?k.keyNotes&0xfff:0);}
         else if(keyUsed)clearKey();
         const bool shaped=keyed || converter!=reverbConverterOff || dirt>0.f || drifting || shaping || cutHz>reverbLowCutMinHz || toneAmount.isSmoothing() || toneAmount.getTargetValue()!=0.f || widthGain.isSmoothing() || widthGain.getTargetValue()!=1.f;
         if(!shaped && shapeUsed)clearShape();
@@ -339,7 +349,7 @@ public:
             const float widthNow=shaped?widthGain.getNextValue():1.f;
             const float driftNow=drifting?driftDepth.getNextValue():0.f,keyNow=keyed?keyAmount.getNextValue():0.f;
             bool converterTick=false;if(converter!=reverbConverterOff){converterPhase+=converterStep;if(converterPhase>=1.){converterPhase-=1.;converterTick=true;}}
-            if(shaping){shapeValue=reverbShapeCurved(reverbShapeLevel(shape,shapePhase),shapeCurve);const float target=1.f-shapeDepth*(1.f-shapeValue);shapeLevel+=shapePole*(target-shapeLevel);shapePhase+=shapeStep;shapePhase-=std::floor(shapePhase);}
+            if(shaping){shapeValue=reverbShapeCurved(k.shapeDrawn?reverbShapeDrawnLevel(k.shapeSteps,shapePhase):reverbShapeLevel(shape,shapePhase),shapeCurve);const float target=1.f-shapeDepth*(1.f-shapeValue);shapeLevel+=shapePole*(target-shapeLevel);shapePhase+=shapeStep;shapePhase-=std::floor(shapePhase);}
             const bool extended=weights[3]>0.f||weights[4]>0.f||weights[5]>0.f;
             if(extended!=extendedActive){if(!extended)clearExtended();extendedActive=extended;}
             float gate=1.f;

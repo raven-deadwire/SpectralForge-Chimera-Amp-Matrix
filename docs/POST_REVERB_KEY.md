@@ -45,6 +45,8 @@ The plugin's latency does not change.
 
 ## The ALL window
 
+*Where these controls sit has since changed: see `POST_REVERB_TABS.md`.*
+
 A fifth row: AMOUNT, ROOT, SCALE, TUNE and RING, under the small line KEY.
 A double-click returns AMOUNT and TUNE to 0 and RING to 0.5. The window is
 now 740 by 926; on a screen too low for it the window scrolls, as the other

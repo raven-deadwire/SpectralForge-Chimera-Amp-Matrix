@@ -420,6 +420,126 @@ void key() {
     }
     std::cout<<"PASS reverb key: the reverb rings on the notes of the key and not between them; the root, the scale and TUNE move them; RING narrows them; the amount crosses to it; at no amount it is not there; moving it stays bounded\n";
 }
+// A drawn shape (docs/POST_REVERB_DRAW.md): sixteen levels through the pass, in place of the chosen shape.
+void drawn() {
+    std::array<float,16> steps{};for(int i=0;i<16;++i)steps[size_t(i)]=float(i)/15.f;
+    for(int i=0;i<16;++i)for(const double within:{.001,.5,.999})require(reverbShapeDrawnLevel(steps,(double(i)+within)/16.)==steps[size_t(i)] && reverbShapeDrawnLevel(steps,3.+(double(i)+within)/16.)==steps[size_t(i)],"A drawn step is not held through its sixteenth, or does not repeat");
+    {std::array<float,16> wild{};wild[0]=-1;wild[1]=2;require(reverbShapeDrawnLevel(wild,0.01)==0 && reverbShapeDrawnLevel(wild,1.5/16.)==1,"A drawn step leaves 0 to 1");}
+    const auto steady=noise(9,9,61);std::string measured;
+    for(int model=0;model<5;++model) {
+        const auto plain=render(model,steady,steady,fixed({}));
+        // Eight full steps and eight empty ones are the Chop, sample for sample, whatever TYPE says.
+        ReverbControls chop;chop.shape=reverbShapeChop;ReverbControls draw;draw.shapeDrawn=true;draw.shape=reverbShapeTide;for(int i=8;i<16;++i)draw.shapeSteps[size_t(i)]=0;
+        const auto a=render(model,steady,steady,fixed(chop)),b=render(model,steady,steady,fixed(draw));
+        require(a.left==b.left && a.right==b.right,std::string(modelNames[model])+": eight steps on and eight off are not the Chop");
+        // A staircase: each quarter of the bar at its level. The bar starts at 5.5 s (render() runs half a second first, a quarter of the bar).
+        ReverbControls stairs;stairs.shapeDrawn=true;const float levels[4]{1.f,.5f,.25f,.125f};for(int i=0;i<16;++i)stairs.shapeSteps[size_t(i)]=levels[i/4];
+        const auto w=render(model,steady,steady,fixed(stairs));std::string row;
+        for(int quarter=0;quarter<4;++quarter){const double from=5.5+.5*quarter+.1,to=5.5+.5*quarter+.4,got=db(w.power(from,to))-db(plain.power(from,to)),want=20*std::log10(double(levels[quarter]));
+            require(std::abs(got-want)<1,std::string(modelNames[model])+": a drawn level of "+num(levels[quarter],3)+" gives "+num(got,1)+" dB, not "+num(want,1)+" dB");row+=(quarter?" / ":"")+num(got,1);}
+        measured+=std::string(model?" | ":"")+modelNames[model]+": "+row+" dB";
+        // DEPTH scales it; with the switch off the steps are not there; drawn at full on every step leaves the reverb as it is.
+        auto shallow=stairs;shallow.shapeDepth=.5f;const auto s=render(model,steady,steady,fixed(shallow));const double half=db(s.power(7.1,7.4))-db(plain.power(7.1,7.4));
+        require(std::abs(half-20*std::log10(1-.5*(1-.125)))<1,std::string(modelNames[model])+": DEPTH does not scale a drawn shape");
+        const auto burst=noise(3,.05,62);ReverbControls off=stairs;off.shapeDrawn=false;const auto x=render(model,burst,burst,fixed({})),y=render(model,burst,burst,fixed(off));
+        require(x.left==y.left && x.right==y.right,std::string(modelNames[model])+": the steps changed the reverb with the drawn shape off");
+        ReverbControls all;all.shapeDrawn=true;const auto f=render(model,burst,burst,fixed(all));double d=0,e=0;for(size_t n=0;n<x.left.size();++n){d=std::max(d,double(std::abs(f.left[n]-x.left[n])));e=std::max(e,double(std::abs(x.left[n])));}
+        require(d<e*1e-4,std::string(modelNames[model])+": a drawn shape at full on every step changed the reverb");
+    }
+    std::cout<<"MEASURE reverb drawn shape (steps at 1, 0.5, 0.25 and 0.125 by quarters of the bar, against the plain reverb; expected 0.0 / -6.0 / -12.0 / -18.1 dB): "<<measured<<'\n';
+    std::cout<<"PASS reverb drawn shape: each step is held through its sixteenth; eight on and eight off are the Chop; a drawn level is the reverb's level; DEPTH scales it; off, the steps are not there\n";
+}
+// The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): the notes played ring, in place of the root and scale.
+void keyFromMidi() {
+    // The notes played, as the processor keeps them.
+    {ReverbKeyNotes notes;require(notes.mask==0,"Notes before any was played");notes.noteOn(57);notes.noteOn(61);require(notes.mask==((1<<9)|(1<<1)),"The notes played are not kept");
+     notes.noteOff(57);notes.noteOff(61);require(notes.mask==((1<<9)|(1<<1)) && notes.holding==0,"The notes are forgotten when let go");
+     notes.noteOn(60);require(notes.mask==1,"A note with none held does not start the set again");notes.noteOn(72);require(notes.mask==1 && notes.holding==2,"An octave of a held note changes the set");
+     notes.noteOff(60);notes.noteOn(67);require(notes.mask==(1|(1<<7)),"A note added while one is held does not join the set");notes.noteOn(67);notes.noteOff(67);notes.noteOff(72);require(notes.holding==0,"A note counted twice is still held");
+     notes.noteOn(200);notes.noteOff(-1);notes.allOff();require(notes.holding==0 && notes.mask==(1|(1<<7)),"Notes out of range or all-notes-off change the set");}
+    // The level's allowance for overlap is what it was for scales of seven and five, falls with RING, and grows with the notes to the octave.
+    {const double seven[6]{6.5,5.1,3.67,2.3,1.15,.4},five[6]{5.07,3.73,2.35,1.16,.35,0.};
+     for(int i=0;i<6;++i)require(std::abs(reverbKeyOverlap(7,float(i)/10)-seven[i])<1e-6 && std::abs(reverbKeyOverlap(5,float(i)/10)-five[i])<1e-6,"The overlap allowance for a scale changed");
+     for(int n=1;n<12;++n)for(float ring=0;ring<=1.f;ring+=.05f)require(reverbKeyOverlap(n+1,ring)>=reverbKeyOverlap(n,ring)-.05 && reverbKeyOverlap(n,ring)>=reverbKeyOverlap(n,ring+.05f)-1e-9 && reverbKeyOverlap(n,ring)>=0,"The overlap allowance does not grow with the notes (to a twentieth of a decibel, the table's rounding) or fall with RING");}
+    const auto hiss=noise(8,8,71);std::string measured;
+    const double a4=440,asharp4=440*std::pow(2.,1./12.),b4=440*std::pow(2.,2./12.),csharp5=440*std::pow(2.,4./12.),e5=440*std::pow(2.,7./12.);
+    for(int model=0;model<5;++model) {
+        const auto plain=render(model,hiss,hiss,fixed({}));const auto over=[&](const Wet& w,double hz){return partial(w,hz,4,7,4)-partial(plain,hz,4,7,4);};
+        // A, C sharp and E played: they ring; B, in the scale set (A major) but not played, does not, and neither does A sharp.
+        ReverbControls k;k.keyAmount=1;k.keyRoot=9;k.keyScale=0;k.keyRing=.8f;k.keyFromMidi=true;k.keyNotes=(1<<9)|(1<<1)|(1<<4);
+        const auto triad=render(model,hiss,hiss,fixed(k));const double in=(over(triad,a4)+over(triad,csharp5)+over(triad,e5))/3,out=.5*(over(triad,b4)+over(triad,asharp4));
+        require(in-out>12,std::string(modelNames[model])+": the notes played do not ring in place of the scale (played "+num(in,1)+" dB, not played "+num(out,1)+" dB, against the plain reverb)");
+        // The root and scale are not read then; with no note played yet they are, sample for sample; with the switch off the notes are not read.
+        auto other=k;other.keyRoot=3;other.keyScale=2;const auto same=render(model,hiss,hiss,fixed(other));require(same.left==triad.left && same.right==triad.right,std::string(modelNames[model])+": the root and scale act while the key comes from MIDI");
+        auto none=k;none.keyNotes=0;auto scale=k;scale.keyFromMidi=false;auto off=k;off.keyFromMidi=false;off.keyNotes=0xfff;
+        const auto a=render(model,hiss,hiss,fixed(none)),b=render(model,hiss,hiss,fixed(scale)),c=render(model,hiss,hiss,fixed(off));
+        require(a.left==b.left && a.right==b.right && c.left==b.left,std::string(modelNames[model])+": the key from MIDI is not the root and scale before a note, or reads notes while off");
+        // One note, and all twelve: the level stays within bounds.
+        std::string levels;for(const int notes:{1<<9,(1<<9)|(1<<1)|(1<<4),0xfff}){auto set=k;set.keyNotes=notes;const double level=db(render(model,hiss,hiss,fixed(set)).power(4,7))-db(plain.power(4,7));
+            require(std::abs(level)<7,std::string(modelNames[model])+": the key from MIDI changes the reverb's level by "+num(level,1)+" dB");levels+=(levels.empty()?"":" / ")+num(level,1);}
+        measured+=std::string(model?" | ":"")+modelNames[model]+": played "+num(in,1)+", not played "+num(out,1)+", level "+levels+" dB";
+    }
+    std::cout<<"MEASURE reverb key from MIDI (A, C sharp, E; RING 0.8; against the plain reverb; level for one note / the triad / all twelve): "<<measured<<'\n';
+    // The notes changing under loud noise, every model, mono and stereo: finite (render checks) and bounded.
+    for(int model=0;model<modelCount;++model)for(const int channels:{1,2}) {
+        const auto x=noise(4,3,72,.5f);const auto moved=render(model,x,x,[](double t){ReverbControls k;k.keyAmount=1;k.keyFromMidi=true;k.keyNotes=(int(t*9)*37)&0xfff;k.keyRing=1;return k;},.9f,.1f,channels);
+        double peak=0;for(const float v:moved.left)peak=std::max(peak,double(std::abs(v)));require(peak<100,std::string(modelNames[model])+": changing the notes made the reverb run away (peak "+num(peak,1)+")");
+    }
+    std::cout<<"PASS reverb key from MIDI: the notes played ring and the scale's other notes do not; the root and scale are not read then; before a note, and off, the key is its root and scale; the level holds for one note to twelve\n";
+}
+// Finding the key (docs/POST_REVERB_KEY_AUTO.md): from chords in a key, the finder names it.
+// Chords of three notes, each a fundamental with four overtones falling away, half a second apiece.
+std::vector<float> chords(std::initializer_list<std::array<int,3>> progression,int repeats,float level=.1f) {
+    std::vector<float> x;const size_t each=size_t(rate*.5);
+    for(int r=0;r<repeats;++r)for(const auto& chord:progression) {
+        const size_t start=x.size();x.resize(start+each,0.f);
+        for(const int note:chord){const double hz=440.*std::pow(2.,(note-69)/12.);for(int h=1;h<=5;++h)for(size_t n=0;n<each;++n){const double t=double(n)/rate;x[start+n]+=float(level/h*std::sin(2*pi*hz*h*t)*std::exp(-3.*t)*std::min(1.,t/.005));}}
+    }
+    return x;
+}
+int findKey(const std::vector<float>& x){ReverbKeyFinder finder;finder.prepare(rate);for(const float v:x)finder.push(v);return finder.key();}
+void keyAuto() {
+    const char* const names[12]{"C","C#","D","D#","E","F","F#","G","G#","A","A#","B"};
+    // The profiles: a set of energies that is a key's own profile is matched to that key.
+    for(int key=0;key<24;++key){double energy[12];const double* profile=key<12?ReverbKeyFinder::major:ReverbKeyFinder::minor;for(int i=0;i<12;++i)energy[i]=profile[(i-key%12+12)%12];double margin=0;
+        require(ReverbKeyFinder::match(energy,margin)==key && margin>.05,"A key's own profile is not matched to it");}
+    {double flat[12];for(double& v:flat)v=1;double margin=1;require(ReverbKeyFinder::match(flat,margin)<0,"Equal energy on every note is matched to a key");}
+    // I, IV, V, I in every major key and i, iv, V, i in every minor one, eight seconds of each: the finder names the key.
+    int right=0;std::string wrong;
+    for(int root=0;root<12;++root)for(int minor=0;minor<2;++minor) {
+        const int tonic=48+root,third=minor?3:4;
+        const auto x=chords({{{tonic,tonic+third,tonic+7}},{{tonic+5,tonic+5+third,tonic+12}},{{tonic+7,tonic+11,tonic+14}},{{tonic,tonic+third,tonic+7}}},4);
+        const int found=findKey(x);if(found==root+12*minor)++right;else wrong+=std::string(wrong.empty()?"":", ")+names[root]+(minor?" minor":" major")+" as "+(found<0?std::string("none"):std::string(names[found%12])+(found>=12?" minor":" major"));
+    }
+    require(right==24,"The key was found in "+std::to_string(right)+" of 24 progressions ("+wrong+")");
+    // Nothing is found from silence, from under a second of playing, or from noise that favours no note; and silence after playing keeps the key.
+    require(findKey(std::vector<float>(size_t(rate*6),0.f))<0,"A key was found in silence");
+    {const auto brief=chords({{{57,61,64}}},1);require(findKey(brief)<0,"A key was found from half a second of playing");}
+    {auto x=chords({{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}},4);const int before=findKey(x);x.resize(x.size()+size_t(rate*10),0.f);require(before==9 && findKey(x)==9,"The key is lost in the silence after playing");}
+    // A change of key is followed: eight seconds of A major, then twelve of C minor.
+    {auto x=chords({{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}},4);const auto then=chords({{{48,51,55}},{{53,56,60}},{{55,59,62}},{{48,51,55}}},6);x.insert(x.end(),then.begin(),then.end());
+     require(findKey(x)==12,"A change of key from A major to C minor is not followed in twelve seconds");}
+    // At other sample rates the finder is tuned the same.
+    for(const double other:{44100.,96000.}){ReverbKeyFinder finder;finder.prepare(other);const size_t each=size_t(other*.5);
+        for(int r=0;r<4;++r)for(const auto& chord:std::initializer_list<std::array<int,3>>{{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}})for(size_t n=0;n<each;++n){const double t=double(n)/other;double v=0;for(const int note:chord)v+=.1*std::sin(2*pi*440.*std::pow(2.,(note-69)/12.)*t)*std::exp(-3.*t);finder.push(float(v));}
+        require(finder.key()==9,"A major is not found at "+num(other,0)+" Hz");}
+    // On the reverb: with AUTO the resonators ring in the key found, not in the root and scale set; before a key is found they ring in those; off, AUTO is not there.
+    const auto progression=chords({{{57,61,64}},{{62,66,69}},{{64,68,71}},{{57,61,64}}},5);   // ten seconds in A major
+    for(int model=0;model<5;++model) {
+        ReverbControls set;set.keyAmount=1;set.keyRing=.8f;set.keyRoot=3;set.keyScale=1;   // D sharp minor is set
+        auto found=set;found.keyAuto=true;ReverbControls a;a.keyAmount=1;a.keyRing=.8f;a.keyRoot=9;a.keyScale=0;   // A major, set by hand
+        const auto w=render(model,progression,progression,fixed(found)),hand=render(model,progression,progression,fixed(a)),other=render(model,progression,progression,fixed(set));
+        // After the key is found (within four seconds here) the reverb is the one of A major set by hand, and not the one of D sharp minor.
+        double same=0,different=0,reference=0;for(size_t n=size_t(rate*7);n<w.left.size();++n){same=std::max(same,double(std::abs(w.left[n]-hand.left[n])));different=std::max(different,double(std::abs(w.left[n]-other.left[n])));reference=std::max(reference,double(std::abs(hand.left[n])));}
+        require(same<reference*.02 && different>reference*.1,std::string(modelNames[model])+": with AUTO the reverb is not that of the key found (from A major set by hand "+num(same/reference*100,2)+"% of its peak, from the key set "+num(different/reference*100,1)+"%)");
+        // In the first half second no key is found yet: the reverb is the one of the root and scale set, sample for sample.
+        bool early=true;for(size_t n=0;n<size_t(rate*.4);++n)early=early && w.left[n]==other.left[n];require(early,std::string(modelNames[model])+": before a key is found AUTO does not use the root and scale set");
+        // With no key amount AUTO changes nothing.
+        ReverbControls idle;idle.keyAuto=true;const auto burst=noise(3,.05,81);const auto x=render(model,burst,burst,fixed({})),y=render(model,burst,burst,fixed(idle));
+        require(x.left==y.left && x.right==y.right,std::string(modelNames[model])+": AUTO changed the reverb with no key amount");
+    }
+    std::cout<<"PASS reverb key found from the playing: all 24 major and minor progressions named; nothing found in silence, in half a second or in equal energy; the key kept through silence and a change of key followed; on the reverb the key found is the one that rings\n";
+}
 // DECAY (docs/POST_REVERB_DECAY.md): the time the reverb takes to fall 60 dB, whatever SIZE is.
 // Measured below 300 Hz, where DAMPING does not shorten the tail, from the backward-integrated decay after a
 // 50 ms burst of noise, fitted from -5 to -25 dB.
@@ -478,6 +598,9 @@ int main(int argc,char** argv) {
         if(only.empty() || only=="--character")character();
         if(only.empty() || only=="--shimmer")shimmer();
         if(only.empty() || only=="--key")key();
+        if(only.empty() || only=="--drawn")drawn();
+        if(only.empty() || only=="--key-midi")keyFromMidi();
+        if(only.empty() || only=="--key-auto")keyAuto();
         return 0;
     } catch(const std::exception& e) {std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}
 }

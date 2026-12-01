@@ -41,6 +41,8 @@ The plugin's latency does not change.
 
 ## The ALL window
 
+*Where these controls sit has since changed: see `POST_REVERB_TABS.md`.*
+
 AMOUNT (knob; a double-click returns it to 0) and INTERVAL (menu) follow
 DECAY, SIZE, DAMPING and MIX in the first row, which now holds six
 controls. The small line over the two reads SHIMMER. The window keeps its

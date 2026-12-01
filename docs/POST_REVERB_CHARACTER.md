@@ -39,6 +39,8 @@ Slots 2 to 4 have the same three under `slot2_`, `slot3_` and `slot4_`.
 
 ## The ALL window
 
+*Where these controls sit has since changed: see `POST_REVERB_TABS.md`.*
+
 CONVERTER (menu) ends the third row, after the shape's TYPE, UNIT, LENGTH
 and SECONDS; DIRT and DRIFT (knobs; a double-click returns them to 0) end
 the fourth, after DEPTH, CURVE and MORPH. Both rows now hold five controls
