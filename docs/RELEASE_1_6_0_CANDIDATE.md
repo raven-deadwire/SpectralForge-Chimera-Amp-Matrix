@@ -138,7 +138,7 @@ Required workflows on the product source, all passed on the first attempt:
   `update-beta.json` and the evidence and notice files. No OBS packages.
 - **Homepage:** raven-deadwire.github.io commit
   `b47e0d57ef5b550937460e46f357d62c4e6da998`: version, the five download
-  links, the manual and release-notes links and the licence date
+  links, the manual and release-notes links and the license date
   2027-08-31 23:59 KST, in the English, Korean and German pages and the
   front page. The OBS links stay on the 1.4.1-beta.1 packages and the
   screenshots are unchanged.
