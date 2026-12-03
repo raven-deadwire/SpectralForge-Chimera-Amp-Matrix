@@ -76,7 +76,9 @@ inline void mapping() {
                 }
                 std::cout<<'\n';
             }
-        require(found[0] && found[1] && found[3],"A head has no Easy GAIN, BASS or TREBLE control");
+        // Skybolt (34) has Volume and Tone only: no BASS to offer.
+        require(found[0] && (found[1] || model==34) && found[3],"A head has no Easy GAIN, BASS or TREBLE control");
+        if(model==34)require(!found[1] && !found[2],"Skybolt has no bass or middle control for Easy view");
     }
     // Input paths and two-section heads are pinned explicitly.
     const auto key=[](int model,int channel,int route,Role role){const int c=ampControl(model,channel,route,role);
