@@ -24,7 +24,7 @@ inline juce::String noteName(double hz) {
 
 // The page's look: ring knobs that fill their space, value boxes in ink,
 // a dark bar for horizontal bar sliders.
-class SynthLook final : public juce::LookAndFeel_V4 {
+class SynthLook : public juce::LookAndFeel_V4 {
 public:
     void drawRotarySlider(juce::Graphics& g,int x,int y,int width,int height,float position,float start,float end,juce::Slider& slider) override {
         const auto r=juce::Rectangle<int>(x,y,width,height).toFloat().reduced(2);

@@ -343,4 +343,17 @@ inline Surface creativeSurface(int model) {
     static constexpr std::array<Surface,9> faces{{Surface::cslicer,Surface::charmonizer,Surface::ctimebend,Surface::czap,Surface::cfreqshift,Surface::cfreeze,Surface::cglitch,Surface::cbitcrush,Surface::cgrain}};
     return faces[static_cast<size_t>(juce::jlimit(0,8,model))];
 }
+inline void creativePanelMaterial(juce::Graphics& g,juce::Rectangle<float> target,int model,bool motif) {
+    if(target.isEmpty())return;
+    const juce::SharedResourcePointer<RasterBank> bank;
+    const auto& src=bank->images[static_cast<size_t>(creativeSurface(model))];
+    if(!src.isValid())return;
+    const int w=src.getWidth(),h=src.getHeight();
+    // Only texture or an inset symbol: avoid reusing the silkscreen name as
+    // a second title, and never insert it underneath the live graph.
+    const auto safe=motif?juce::Rectangle<int>(0,h*35/100,w,h*59/100)
+                         :juce::Rectangle<int>(w*44/100,h*19/100,w*40/100,h*58/100);
+    g.setColour(juce::Colours::white);
+    g.drawImage(src.getClippedImage(safe),target,juce::RectanglePlacement::stretchToFit);
+}
 }

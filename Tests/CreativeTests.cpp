@@ -463,8 +463,16 @@ void pageInEditor() {
     if(const auto directory=juce::SystemStats::getEnvironmentVariable("CHIMERA_CREATIVE_SNAPSHOTS",{});directory.isNotEmpty()){
         const auto save=[&](const juce::String& name){pump();const auto image=editor->createComponentSnapshot(editor->getLocalBounds(),true,2.f);
             juce::File file=juce::File(directory).getChildFile(name);file.getParentDirectory().createDirectory();file.deleteFile();juce::FileOutputStream out(file);juce::PNGImageFormat png;require(out.openedOk() && png.writeImageToStream(image,out),"Snapshot not written");};
+        const auto rightRailPixel=[&]{
+            const auto panel=page->createComponentSnapshot(page->getLocalBounds(),true,1.f);
+            require(panel.isValid() && panel.getWidth()>60 && panel.getHeight()>90,"CREATIVE panel capture is empty");
+            return panel.getPixelAt(panel.getWidth()-20,panel.getHeight()-62);
+        };
         set("creativeOn",1);set("creativeModel",0);set("creativePattern",2);set("creativeB",100);set("creativeSync",4);creative->view(0).refresh();save("creative-slicer.png");
+        const auto gateFinish=rightRailPixel();
         set("creativeModel",3);set("creativeInsert",float(creativeAtAmpInput));creative->view(0).refresh();save("creative-laser.png");
+        const auto laserFinish=rightRailPixel();
+        require(gateFinish!=laserFinish,"CREATIVE model change did not repaint the control-side chassis");
         set("creativeModel",6);creative->view(0).refresh();save("creative-glitch.png");
     }
     editor->removeFromDesktop();editor.reset();
