@@ -42,3 +42,10 @@ commit and CI run, including platform and capture context.
 - Each is the supplied 1672×941 RGBA WebP, decoded and written unchanged as PNG.
 - They show original Chimera enclosures with a blank control plate and no manufacturer logo or trade dress. Northlight is a handle-less desktop unit.
 - `provenance.json` records the hashes and alpha bounds. `Source/AmpHeadShellMetadata.h` holds the control frames and baselines, and `Tests/CabHeadAppearanceTests.h` holds the reviewed plates.
+
+## Appended heads 31-36
+
+`head-shell-31.png` through `head-shell-36.png` are **rendered drawings** written by `Tools/generate_expansion_head_shells.py`, not photographs and not AI-generated images.
+- The script is deterministic: running it again writes the same files. It also prints the control frames, plates and knob rows that `Source/AmpHeadShellMetadata.h`, `Tests/CabHeadAppearanceTests.h` and `Source/AmpHeadLayout.h` hold.
+- They show original Chimera enclosures with a blank control plate and no manufacturer logo or trade dress.
+- They are drafts awaiting the owner's review; supplied photographs may replace them as for models 26-30. `provenance.json` records them as `procedural_rendering`.
