@@ -285,8 +285,21 @@ public:
             g.setColour(mutedColour);g.drawText(synthWaveLabel(position()).toUpperCase(),getLocalBounds().reduced(6,2),juce::Justification::topRight);
             return;
         }
+        // Input capture (docs/SYNTH_INPUT_CAPTURE.md): the time recorded and the input's peak, in place of the sample.
+        if(auto& capture=processor.synthCaptureEngine();capture.currentState()!=SynthCapture::idle && capture.oscillator()==osc){
+            const float peak=capture.peak();const auto bar=r.reduced(6,0).removeFromBottom(10).withTrimmedBottom(4).toFloat();
+            g.setColour(juce::Colour(0xffd96a5a));g.drawText(capture.currentState()==SynthCapture::recording?"RECORDING THE INPUT":"FINISHING",getLocalBounds().reduced(6,2),juce::Justification::topLeft);
+            g.setColour(inkColour);g.setFont(juce::FontOptions(15.f,juce::Font::bold));
+            g.drawText(juce::String(capture.seconds(),1)+" s / "+juce::String(int(SynthSample::maximumSeconds))+" s",getLocalBounds(),juce::Justification::centred);
+            g.setFont(juce::FontOptions(9.f));g.setColour(mutedColour);
+            g.drawText(peak>0?"PEAK "+juce::String(juce::Decibels::gainToDecibels(peak),1)+" dBFS":juce::String("NO INPUT YET"),getLocalBounds().reduced(6,2),juce::Justification::topRight);
+            g.setColour(edgeColour);g.fillRect(bar);g.setColour(peak>=1.f?juce::Colour(0xffd96a5a):traceColour);
+            g.fillRect(bar.withWidth(bar.getWidth()*juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(peak,-60.f)+60.f)/60.f)));
+            return;
+        }
         const auto sample=processor.synthEngine().sharedSample(osc);   // kept alive while drawn
-        if(sample==nullptr){g.setColour(mutedColour);g.drawText("DROP AN AUDIO FILE OR PRESS LOAD",getLocalBounds(),juce::Justification::centred);return;}
+        if(notice.isNotEmpty()){g.setColour(juce::Colour(0xffd96a5a));g.drawText(notice,getLocalBounds().reduced(6,2),juce::Justification::centredBottom);}   // why the last recording made no sample
+        if(sample==nullptr){g.setColour(mutedColour);g.drawText("DROP A FILE, PRESS LOAD, OR REC THE INPUT",getLocalBounds(),juce::Justification::centred);return;}
         const float h=r.getHeight()*.42f,cx=r.getCentreY(),w=r.getWidth()-8;
         const float startX=r.getX()+4+w*start.value()*.01f;
         if(state.getRawParameterValue(synthOscID(osc,"Loop"))->load()>.5f){g.setColour(accentColour.withAlpha(.12f));g.fillRect(startX,r.getY()+2,r.getRight()-4-startX,r.getHeight()-4);}
@@ -297,6 +310,7 @@ public:
         g.setColour(inkColour);g.drawText(sample->name,getLocalBounds().reduced(6,2),juce::Justification::topLeft);
         g.setColour(mutedColour);g.drawText(juce::String(sample->length/sample->sampleRate,2)+" s"+(sample->stereo()?" ST":""),getLocalBounds().reduced(6,2),juce::Justification::topRight);
     }
+    juce::String notice;
     void mouseDown(const juce::MouseEvent& e) override {active().begin();mouseDrag(e);}
     void mouseDrag(const juce::MouseEvent& e) override {
         if(sampleMode())start.set(100.f*juce::jlimit(0.f,1.f,(e.position.x-4)/float(getWidth()-8)));
@@ -610,6 +624,9 @@ public:
             p.warpAmount=add(std::make_unique<Bar>(state,synthWavetableID(o,"WarpAmount"),"Warp amount"));
             auto load=std::make_unique<juce::TextButton>("LOAD");load->setComponentID(synthOscID(o,"Load"));load->setTooltip("Load an audio file (WAV, AIFF, FLAC, OGG; up to 20 s) into this oscillator");
             load->onClick=[this,o]{chooseSample(o);};p.load=static_cast<juce::TextButton*>(add(std::move(load)));
+            {auto rec=std::make_unique<juce::TextButton>("REC");rec->setComponentID(synthOscID(o,"Capture"));rec->setTitle(juce::String("Oscillator ")+"ABC"[o]+" record the input");
+             rec->setTooltip("Record the plugin's input (the guitar, before input gain and effects) as this oscillator's sample. Press again to stop; it stops by itself after 20 s. Silence before the first note is cut and the level is raised to -1 dBFS.");
+             rec->setColour(juce::TextButton::buttonOnColourId,juce::Colour(0xffb5483a));rec->onClick=[this,o]{toggleCapture(o);};p.capture=static_cast<juce::TextButton*>(add(std::move(rec)));}
             auto clear=std::make_unique<juce::TextButton>("X");clear->setComponentID(synthOscID(o,"Clear"));clear->setTooltip("Remove the sample and return to Wave mode");
             clear->onClick=[this,o]{processor.clearSynthSample(o);};p.clear=static_cast<juce::TextButton*>(add(std::move(clear)));
             p.loop=add(std::make_unique<Toggle>(state,synthOscID(o,"Loop"),"LOOP"));
@@ -746,7 +763,7 @@ public:
         updateModes();
         startTimerHz(20);
     }
-    ~SynthPage() override {stopTimer();setLookAndFeel(nullptr);}
+    ~SynthPage() override {stopTimer();processor.cancelSynthCapture();setLookAndFeel(nullptr);}   // a recording does not outlive the page that shows it
     // Loads a factory patch by its index.
     void applyPatch(int index) {if(index>=0&&index<int(synthPatches().size()))applyPreset(index);}
     // Loads a preset from the list: every synth parameter except those
@@ -881,6 +898,7 @@ public:
             head.removeFromLeft(4);panel.table->setBounds(head);   // Wave mode; LOAD and X take this space in Sample mode
             panel.clear->setBounds(head.removeFromRight(18));head.removeFromRight(2);panel.load->setBounds(head.removeFromRight(juce::jmin(44,head.getWidth())));
             r.removeFromTop(4);panel.display->setBounds(r.removeFromTop(48));r.removeFromTop(3);
+            panel.capture->setBounds(panel.display->getBounds().removeFromBottom(16).removeFromRight(38).translated(-3,-3));panel.capture->toFront(false);
             auto strip=r.removeFromTop(18);panel.shapes->setBounds(strip);
             {auto warpArea=strip;panel.warp->setBounds(warpArea.removeFromLeft(96));warpArea.removeFromLeft(4);panel.warpAmount->setBounds(warpArea);}
             panel.loop->setBounds(strip.removeFromLeft(44));strip.removeFromLeft(4);
@@ -1055,6 +1073,32 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
         g.fillRoundedRectangle(dragPlace<from?target.getX()-4:target.getRight()+1,target.getY()+4,3,target.getHeight()-8,1.5f);
     }
     bool effectsShown() const noexcept {return lowerView==1;}
+    // Input capture: REC starts recording into the oscillator, the same button stops it; the timer finishes it.
+    void toggleCapture(int osc) {
+        auto& capture=processor.synthCaptureEngine();
+        if(capture.currentState()==SynthCapture::recording && capture.oscillator()==osc){processor.stopSynthCapture();updateCapture();return;}
+        if(capture.currentState()!=SynthCapture::idle)return;
+        captureMessage={};captureOsc=osc;
+        if(const auto started=processor.startSynthCapture(osc);started.failed())captureMessage=started.getErrorMessage();
+        updateCapture();
+    }
+    // What the last recording ended with, when it made no sample (empty otherwise).
+    const juce::String& captureStatus() const noexcept {return captureMessage;}
+    void updateCapture() {
+        auto& capture=processor.synthCaptureEngine();
+        if(capture.takeAborted())captureMessage="The recording stopped: the audio settings changed";
+        if(processor.settleSynthCapture()){
+            const auto finished=processor.finishSynthCapture();captureMessage=finished.failed()?finished.getErrorMessage():juce::String();
+            updateModes();repaint();
+        }
+        for(int o=0;o<synthOscCount;++o)if(auto* d=oscPanels[size_t(o)].display;d->notice!=(o==captureOsc?captureMessage:juce::String())){d->notice=o==captureOsc?captureMessage:juce::String();d->repaint();}
+        const int now=capture.currentState(),owner=capture.oscillator();
+        for(int o=0;o<synthOscCount;++o){auto* b=oscPanels[size_t(o)].capture;const bool mine=now!=SynthCapture::idle && owner==o;
+            b->setButtonText(mine?"STOP":"REC");b->setToggleState(mine,juce::dontSendNotification);
+            b->setEnabled(now==SynthCapture::idle || (mine && now==SynthCapture::recording));
+            if(mine)oscPanels[size_t(o)].display->repaint();}
+        if(now!=shownCapture){shownCapture=now;repaint();}
+    }
     void mouseDown(const juce::MouseEvent& e) override {
         if(!e.mods.isPopupMenu() || e.eventComponent==nullptr || e.eventComponent==this)return;
         const int target=modTargetFor(e.eventComponent->getComponentID());if(target<=0)return;
@@ -1086,7 +1130,7 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
             const bool table=!sample && (state.getRawParameterValue(synthWavetableID(o,"Table"))->load()>.5f || p.table->playsImported());
             p.shapes->setVisible(!sample && !table);p.knobs[6]->setVisible(!sample);p.knobs[6]->setLabel(table?"POSITION":"MORPH");
             p.table->setVisible(!sample);p.warp->setVisible(table);p.warpAmount->setVisible(table);
-            for(juce::Component* c:{static_cast<juce::Component*>(p.load),static_cast<juce::Component*>(p.clear),p.loop,static_cast<juce::Component*>(p.root),static_cast<juce::Component*>(p.knobs[7])})c->setVisible(sample);
+            for(juce::Component* c:{static_cast<juce::Component*>(p.load),static_cast<juce::Component*>(p.clear),static_cast<juce::Component*>(p.capture),p.loop,static_cast<juce::Component*>(p.root),static_cast<juce::Component*>(p.knobs[7])})c->setVisible(sample);
         }
         const bool parallel=state.getRawParameterValue("synthFilterRouting")->load()>.5f;
         filterBalance->setVisible(parallel);
@@ -1235,13 +1279,14 @@ private:
         if(effectOrder()!=shownFxOrder){resized();repaint();}   // a preset, the host or A/B changed the rack's order
         if(const int t=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));t!=shownType){shownType=t;repaint(0,0,getWidth(),28);}
         updateModes();
+        updateCapture();
         refreshModulation();
         syncCurrentPreset(false);
         for(auto& p:oscPanels){p.display->repaint();p.shapes->repaint();}
         filter.repaint();ampEnvelope.repaint();modEnvelope.repaint();for(auto& l:lfoGraphs)l.repaint();if(seqGraph.isVisible())seqGraph.repaint();scope.repaint();
         repaint(oscPanels[0].shapes->getBounds().getUnion(oscPanels[2].shapes->getBounds()));
     }
-    struct OscPanel {juce::Component* on{};Segmented* mode{};WaveDisplay* display{};WaveShapes* shapes{};TableMenu* table{};juce::Component* warp{};juce::Component* warpAmount{};juce::TextButton* load{};juce::TextButton* clear{};juce::Component* loop{};Knob* root{};std::vector<Knob*> knobs;};
+    struct OscPanel {juce::Component* on{};Segmented* mode{};WaveDisplay* display{};WaveShapes* shapes{};TableMenu* table{};juce::Component* warp{};juce::Component* warpAmount{};juce::TextButton* load{};juce::TextButton* clear{};juce::TextButton* capture{};juce::Component* loop{};Knob* root{};std::vector<Knob*> knobs;};
     void setParameter(const juce::String& id,float value) {
         if(auto* q=state.getParameter(id)){q->beginChangeGesture();q->setValueNotifyingHost(q->convertTo0to1(value));q->endChangeGesture();}
     }
@@ -1300,6 +1345,6 @@ private:
     std::array<juce::TextButton,3> modTabs;int modTab{};StepGraph seqGraph;Knob* seqSteps{};juce::Component* seqRate{};juce::Slider* seqSmooth{};juce::Component* seqRetrigger{};std::array<juce::Slider*,synthMacroCount> macros{};
     Scope scope;std::vector<Knob*> masterKnobs;
     struct FxPanel {juce::Component* on{};std::vector<Knob*> knobs;std::array<juce::ArrowButton*,2> move{};FxGrip* grip{};};
-    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;int shownFxOrder{},dragEffect{-1},dragPlace{-1};juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
+    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;int shownFxOrder{},dragEffect{-1},dragPlace{-1},shownCapture{},captureOsc{-1};juce::String captureMessage;juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
 };
 } // namespace spectralforge::synthUI

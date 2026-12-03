@@ -12,6 +12,7 @@
 #include "FilterModulation.h"
 #include "CreativeFX.h"
 #include "SynthLayer.h"
+#include "SynthCapture.h"
 #include "Sidechain.h"
 #include "SignalOrderParameters.h"
 #include "DeEsser.h"
@@ -122,6 +123,16 @@ public:
     // detected pitch (one host gesture each); the sample is saved in the state.
     juce::Result loadSynthSample(int osc,const juce::File& file);
     void clearSynthSample(int osc);
+    // Input capture (docs/SYNTH_INPUT_CAPTURE.md). Message thread. Records the plugin's input, before input gain
+    // and every effect, for up to 20 s; finishing makes it the oscillator's sample, as loading a file does.
+    juce::Result startSynthCapture(int osc);
+    void stopSynthCapture();
+    void cancelSynthCapture();
+    // Call regularly while a recording exists: ends a stopped recording when no audio callback does (after 250 ms)
+    // and drops a cancelled one. True when a recording is finished and waits for finishSynthCapture.
+    bool settleSynthCapture();
+    juce::Result finishSynthCapture();
+    spectralforge::SynthCapture& synthCaptureEngine() noexcept { return synthCapture; }
     // Imports a wavetable into an oscillator (docs/SYNTH_WAVETABLE_IMPORT.md); frameSize is a synthTableIO::FrameSize.
     juce::Result loadSynthTable(int osc,const juce::File& file,int frameSize=0,juce::String* note=nullptr);
     void clearSynthTable(int osc);
@@ -387,6 +398,8 @@ private:
     spectralforge::FXState readPostSlot(int slot,const spectralforge::FXState& slot1) const noexcept;
     void processPostRack(juce::AudioBuffer<float>& buffer,const spectralforge::FXState& fx,const ExtraFX& extra);
     spectralforge::SynthLayer synth;
+    spectralforge::SynthCapture synthCapture;bool synthCaptureDiscard{};juce::uint32 synthCaptureStopAt{};
+    void adoptSynthSample(int osc,std::unique_ptr<spectralforge::SynthSample> sample);
     std::atomic<double> synthTracked{0.0};
     // Sidechain and SYNTH bus (docs/SIDECHAIN_SYNTH_BUS.md). The key and bus
     // pointers are valid only while process() runs on one chunk.
