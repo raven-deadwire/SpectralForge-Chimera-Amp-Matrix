@@ -1,5 +1,8 @@
 #pragma once
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <cmath>
 #include <vector>
 #include "SynthSampleIO.h"
 
