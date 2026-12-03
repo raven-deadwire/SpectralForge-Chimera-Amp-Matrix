@@ -531,10 +531,10 @@ inline constexpr Knob model36[]{
     {"hw.middle","MIDDLE",0.3600f,0.7600f},
     {"hw.treble","TREBLE",0.4550f,0.7600f},
     {"hw.volume","VOLUME",0.5500f,0.7600f},
-    {"hw.master1","MASTER 1",0.6600f,0.7600f},
-    {"hw.master2","MASTER 2",0.7550f,0.7600f},
-    {"hw.presence","PRESENCE",0.8500f,0.7600f},
-    {"hw.resonance","RESONANCE",0.9450f,0.7600f},
+    {"hw.master1","MASTER 1",0.6450f,0.7600f},
+    {"hw.master2","MASTER 2",0.7400f,0.7600f},
+    {"hw.presence","PRESENCE",0.8350f,0.7600f},
+    {"hw.resonance","RESONANCE",0.9300f,0.7600f},
 };
 inline constexpr std::array<std::span<const Knob>,ampModelCount> modelKnobs{{
     model0, // Glass
