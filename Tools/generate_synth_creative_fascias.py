@@ -3,6 +3,8 @@
 Usage: python3 Tools/generate_synth_creative_fascias.py [--root CHECKOUT]
 The source image's unmarked brushed surface is sampled, not the amplifier itself.
 Existing filenames, raster geometry, and SYNTH's right-hand 520 px zone are fixed.
+Finish colours follow the original model families; only the brushed-metal
+light and grain are shared. Source chroma is deliberately discarded.
 """
 import argparse
 from math import cos, pi, sin
@@ -10,35 +12,41 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 FACE = [
-    ("cslicer", "GATE SLICER", "gate", "#d7ad81"),
-    ("charmonizer", "STEP HARMONIZER", "harmony", "#9eb8d8"),
-    ("ctimebend", "TIME BEND", "bend", "#ceb892"),
-    ("czap", "LASER", "laser", "#9bc8c9"),
-    ("cfreqshift", "FREQ SHIFT", "shift", "#b5a6d2"),
-    ("cfreeze", "FREEZE HOLD", "freeze", "#afcadc"),
-    ("cglitch", "GLITCH STUTTER", "glitch", "#d5a17e"),
-    ("cbitcrush", "BIT CRUSH", "bits", "#b6c0a0"),
-    ("cgrain", "GRAIN CLOUD", "grain", "#c1a9c4"),
+    ("cslicer", "GATE SLICER", "gate", "#d7ad81", "#702637"),
+    ("charmonizer", "STEP HARMONIZER", "harmony", "#9eb8d8", "#373c75"),
+    ("ctimebend", "TIME BEND", "bend", "#ceb892", "#655424"),
+    ("czap", "LASER", "laser", "#9bc8c9", "#21574e"),
+    ("cfreqshift", "FREQ SHIFT", "shift", "#b5a6d2", "#582d74"),
+    ("cfreeze", "FREEZE HOLD", "freeze", "#afcadc", "#35566b"),
+    ("cglitch", "GLITCH STUTTER", "glitch", "#d5a17e", "#754422"),
+    ("cbitcrush", "BIT CRUSH", "bits", "#b6c0a0", "#425824"),
+    ("cgrain", "GRAIN CLOUD", "grain", "#c1a9c4", "#673f5c"),
 ]
 SYNTH = [
-    ("sdvergr", "DVERGR ANALOG", "harmonic", "#d5ad79"),
-    ("sseidr", "SEIDR DYNAMIC", "weave", "#9abdd1"),
-    ("smimir", "MIMIR IMPACT", "attack", "#b5abd5"),
+    ("sdvergr", "DVERGR ANALOG", "harmonic", "#d5ad79", "#634127"),
+    ("sseidr", "SEIDR DYNAMIC", "weave", "#9abdd1", "#284b64"),
+    ("smimir", "MIMIR IMPACT", "attack", "#b5abd5", "#493a61"),
 ]
 
-def metal(reference, size):
+def metal(reference, size, finish):
     # 960 × 262 source; stay inside the blank plate, away from rim and feet.
     reference = reference.convert("RGB")
     w, h = reference.size
     sample = reference.crop((int(w*.16), int(h*.44), int(w*.84), int(h*.84)))
     plate = ImageOps.fit(sample, size, method=Image.Resampling.LANCZOS, centering=(.5,.55))
-    return Image.blend(plate, Image.new("RGB", size, "#172232"), .30).convert("RGBA")
+    grain = ImageOps.grayscale(plate)
+    # Reuse luminance only. Do not tint every model with Northlight's blue.
+    base = rgb(finish)
+    low = tuple(round(v*.50) for v in base)
+    high = tuple(round(v+(255-v)*.25) for v in base)
+    return ImageOps.colorize(grain, black=low, mid=base, white=high,
+                             blackpoint=9, midpoint=34, whitepoint=72).convert("RGBA")
 
 def bevel(draw, box, radius):
     x0,y0,x1,y1=box
-    draw.rounded_rectangle(box, radius, outline="#536278",width=2)
-    draw.line((x0+radius,y0+2,x1-radius,y0+2), fill="#8494a8", width=1)
-    draw.line((x0+radius,y1-2,x1-radius,y1-2), fill="#09111e", width=2)
+    draw.rounded_rectangle(box, radius, outline="#5e6369",width=2)
+    draw.line((x0+radius,y0+2,x1-radius,y0+2), fill="#9c9fa3", width=1)
+    draw.line((x0+radius,y1-2,x1-radius,y1-2), fill="#101115", width=2)
 
 def rgb(color):
     return tuple(int(color[i:i+2],16) for i in (1,3,5))
@@ -96,8 +104,8 @@ def motif(draw, kind, area, accent):
 def build(root, fontfile):
     art=root/"Assets/Artwork"
     with Image.open(art/"anorthlight.png") as ref:
-        for key,label,kind,accent in FACE:
-            img=metal(ref,(1300,360))
+        for key,label,kind,accent,finish in FACE:
+            img=metal(ref,(1300,360),finish)
             mask=Image.new("L",img.size,0)
             ImageDraw.Draw(mask).rounded_rectangle((0,8,1299,351),15,fill=255)
             img.putalpha(mask)
@@ -114,14 +122,14 @@ def build(root, fontfile):
             draw.line((469,261,1192,261),fill="#314156",width=2)
             draw.line((1190,51,1190,306),fill="#748296",width=2)
             img.save(art/(key+".png"),optimize=True)
-        for key,label,kind,accent in SYNTH:
-            img=metal(ref,(2800,56))
+        for key,label,kind,accent,finish in SYNTH:
+            img=metal(ref,(2800,56),finish)
             mask=Image.new("L",img.size,0)
             ImageDraw.Draw(mask).rounded_rectangle((0,0,2799,55),9,fill=255)
             img.putalpha(mask)
             draw=ImageDraw.Draw(img)
             bevel(draw,(1,1,2798,54),9)
-            draw.rounded_rectangle((2282,5,2792,50),6,fill="#111b2b",outline="#536278",width=1)
+            draw.rounded_rectangle((2282,5,2792,50),6,fill=tuple(round(v*.37) for v in rgb(finish)),outline="#5e6369",width=1)
             draw.line((2301,10,2301,46),fill=accent,width=3)
             draw.text((2322,28),label,font=ImageFont.truetype(fontfile,29),fill="#ecedf0",anchor="lm")
             for j in range(4): motif(draw,kind,(70+j*550,10,479,36),accent)
