@@ -111,7 +111,8 @@ public:
         g.setColour(juce::Colour(modelInfo(family, m).colour).withAlpha(.85f));g.fillRect(8.f, 8.f, 2.f, 46.f);
         g.setColour(enabled.getToggleState() ? lit : line);g.fillEllipse(16, 26, 5, 5);
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
-        g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(298, 16, 112, 32, 3);
+        if(art::rackHasPhysicalHousing(family,m))art::rackPhysicalMeter(g,{298,16,112,32});
+        else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(298,16,112,32,3);}
         g.setColour(ink);g.setFont(juce::FontOptions(8.5f));
         g.drawText("OUT  " + juce::String(juce::Decibels::gainToDecibels(level, -60.f), 1) + " dBFS", 302, 17, 104, 14, juce::Justification::centred);
         const float amount = juce::jlimit(0.f, 1.f, (juce::Decibels::gainToDecibels(level, -60.f) + 60.f) / 60.f);

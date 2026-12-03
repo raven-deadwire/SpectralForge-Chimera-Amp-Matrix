@@ -299,6 +299,35 @@ inline void rackSurface(juce::Graphics& g,juce::Rectangle<float> r,Surface surfa
     draw(rightStart,w-rightStart,{r.getRight()-rightWidth,r.getY(),rightWidth,r.getHeight()});
 }
 inline void rack(juce::Graphics& g,juce::Rectangle<float> r,int family,int model) {rackSurface(g,r,rackStyle(family,model).surface);}
+inline bool rackHasPhysicalHousing(int family,int model) noexcept {
+    const auto face=rackStyle(family,model).surface;
+    // Only the eighteen rebuilt rack fascias use the matching display hardware.
+    return face>=Surface::rpolar && face<=Surface::rring;
+}
+inline void rackPhysicalMeter(juce::Graphics& g,juce::Rectangle<float> glass) {
+    // Border is sized from the existing live display, not painted into the
+    // stretchable PNG. Level and switch hit targets stay entirely unchanged.
+    const auto rim=glass.expanded(3.0f,2.5f);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff81868a),rim.getX(),rim.getY(),
+                                          juce::Colour(0xff111519),rim.getX(),rim.getBottom(),false));
+    g.fillRoundedRectangle(rim,4.5f);
+    g.setColour(juce::Colour(0xff101316));
+    g.drawRoundedRectangle(rim.reduced(.5f),4.3f,1.f);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff080e12),glass.getX(),glass.getY(),
+                                          juce::Colour(0xff253134),glass.getX(),glass.getBottom(),false));
+    g.fillRoundedRectangle(glass,3.f);
+    g.setColour(juce::Colours::white.withAlpha(.12f));
+    g.drawLine(glass.getX()+5.f,glass.getY()+2.f,glass.getRight()-5.f,glass.getY()+2.f,1.f);
+}
+inline void rackDetailShade(juce::Graphics& g,float width,int family,int model,float originalAlpha) {
+    g.setColour(juce::Colour(0xff0d1010).withAlpha(rackHasPhysicalHousing(family,model)?.60f:originalAlpha));
+    g.fillRoundedRectangle(8.f,6.f,width-16.f,64.f,4.f);
+    if(rackHasPhysicalHousing(family,model)){
+        // Darken the small text's strip independently without burying the whole face.
+        g.setColour(juce::Colour(0xff0d1010).withAlpha(.68f));
+        g.fillRoundedRectangle(12.f,53.f,width-24.f,19.f,3.f);
+    }
+}
 // 1.9 CREATIVE faces (Tools/generate_post_rack_faces.py).
 // 1.10 SYNTH engine strips behind the SYNTH page's top bar. `named`: the
 // named right end keeps its proportions, the textured rest stretches;

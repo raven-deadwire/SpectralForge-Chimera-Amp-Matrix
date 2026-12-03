@@ -1089,7 +1089,10 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
             spectralforge::art::rack(g,{296,y,864,64},family,effect.model.getSelectedId()-1);
             g.setColour(juce::Colour(spectralforge::modelInfo(family,effect.model.getSelectedId()-1).colour).withAlpha(.85f));g.fillRect(28.f,y+8,2.f,46.f);
             g.setColour(effect.enabled.getToggleState()?juce::Colour(0xffa5c1a0):line);g.fillEllipse(36,y+26,5,5);
-            const float level=processor.postModuleLevel(position);g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(318,y+16,112,32,3);
+            const float level=processor.postModuleLevel(position);
+            if(spectralforge::art::rackHasPhysicalHousing(family,effect.model.getSelectedId()-1))
+                spectralforge::art::rackPhysicalMeter(g,{318,y+16,112,32});
+            else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(318,y+16,112,32,3);}
             text(g,"OUT  "+juce::String(juce::Decibels::gainToDecibels(level,-60.f),1)+" dBFS",322,(int)y+17,104,14,8.5f,ink,juce::Justification::centred);
             const float amount=juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(level,-60.f)+60.f)/60.f);
             for(int segment=0;segment<16;++segment){g.setColour(segment<float(amount*16)?(level>=1?juce::Colour(0xffe49b73):juce::Colour(0xffa5c1a0)):line);g.fillRect(326.f+segment*6,y+35,4.f,5.f);}
