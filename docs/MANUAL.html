@@ -65,7 +65,7 @@ footer{border-top:1px solid var(--line);margin-top:58px;padding-top:22px;color:v
 const ASSET='https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/v1.3.1-beta.1/Assets/Artwork/';
 const L={
 en:{
-subtitle:'User manual · Guitar and bass amp simulator',counts:'1.4: 30 amp · 51 PRE · 39 POST · 9 CREATIVE · 3 SYNTH = 132 models · 48 factory & signature presets',
+subtitle:'User manual · Guitar and bass amp simulator',counts:'36 amp · 51 PRE · 39 POST · 9 CREATIVE · 3 SYNTH = 138 models (six amp heads are newer than 1.6.0-beta.1) · 48 factory & signature presets',
 navQuick:'Quick start',navSignal:'Signal & routing',navCompare:'Model-family comparison',navPre:'PRE 51',navAmp:'AMP 30',navPost:'POST 39',navIr:'Cab / IR',navWorkflow:'Workflows',navPreset:'Presets / A·B',navGlobal:'Global controls',navDiag:'Diagnostics',navLimits:'Beta scope',
 referenceNote:'Chimera model names identify each sound and processing role. Choose by character, controls and intended use; hardware equivalence is not claimed.',
 quickTitle:'01 · Quick start',signalTitle:'04 · Signal flow and routing',compareTitle:'05 · Model-family differences',compareIntro:'Choose the family before the individual model. PRE defines what reaches the amp, the amp defines the core identity, Cabinet/IR strongly shapes the audible spectrum, and POST finishes dynamics, colour, movement and space.',
@@ -94,7 +94,7 @@ workflows:[
 ]
 },
 de:{
-subtitle:'Benutzerhandbuch · Gitarren- und Bass-Amp-Simulator',counts:'1.4: 30 Amp · 51 PRE · 39 POST · 9 CREATIVE · 3 SYNTH = 132 Modelle · 48 Werks- und Signature-Presets',
+subtitle:'Benutzerhandbuch · Gitarren- und Bass-Amp-Simulator',counts:'36 Amp · 51 PRE · 39 POST · 9 CREATIVE · 3 SYNTH = 138 Modelle (sechs Amp-Heads sind neuer als 1.6.0-beta.1) · 48 Werks- und Signature-Presets',
 navQuick:'Schnellstart',navSignal:'Signal & Routing',navCompare:'Modellgruppen',navPre:'PRE 51',navAmp:'AMP 30',navPost:'POST 39',navIr:'Cab / IR',navWorkflow:'Praxisbeispiele',navPreset:'Presets / A·B',navGlobal:'Globale Funktionen',navDiag:'Diagnose',navLimits:'Beta-Umfang',
 referenceNote:'Chimera-Modellnamen kennzeichnen Klang und Aufgabe. Nach Charakter, Reglern und Einsatzzweck wählen; Hardware-Gleichwertigkeit wird nicht behauptet.',
 quickTitle:'01 · Schnellstart',signalTitle:'04 · Signalfluss und Routing',compareTitle:'05 · Unterschiede der Modellgruppen',compareIntro:'Zuerst die Modellgruppe wählen, dann das Einzelmodell. PRE bestimmt das Signal am Amp-Eingang, der Amp prägt die Grundidentität, Cabinet/IR formt das hörbare Spektrum stark und POST vollendet Dynamik, Klangfarbe, Bewegung und Raum.',
@@ -123,7 +123,7 @@ workflows:[
 ]
 },
 ko:{
-subtitle:'사용자 매뉴얼 · 기타·베이스 앰프 시뮬레이터',counts:'1.4: 앰프 30 · PRE 51 · POST 39 · CREATIVE 9 · SYNTH 3 = 총 132종 · 팩토리·시그니처 프리셋 48개',
+subtitle:'사용자 매뉴얼 · 기타·베이스 앰프 시뮬레이터',counts:'앰프 36 · PRE 51 · POST 39 · CREATIVE 9 · SYNTH 3 = 총 138종(앰프 헤드 6종은 1.6.0-beta.1 이후에 추가됨) · 팩토리·시그니처 프리셋 48개',
 navQuick:'빠른 시작',navSignal:'신호 / 라우팅',navCompare:'모델군 비교',navPre:'PRE 51',navAmp:'AMP 30',navPost:'POST 39',navIr:'Cab / IR',navWorkflow:'사용 예시',navPreset:'프리셋 / A·B',navGlobal:'공통 기능',navDiag:'진단',navLimits:'베타 범위',
 referenceNote:'Chimera 모델명은 각 사운드와 처리 역할을 나타냅니다. 캐릭터·컨트롤·용도를 기준으로 선택하세요. 실물 하드웨어와의 동등성을 주장하지 않습니다.',
 quickTitle:'01 · 빠른 시작',signalTitle:'04 · 신호 흐름과 라우팅',compareTitle:'05 · 모델군별 차이',compareIntro:'개별 모델을 고르기 전에 먼저 모델군의 역할을 정하면 빠릅니다. PRE는 앰프에 들어가는 신호를 만들고, AMP는 기본 정체성을 만들며, Cabinet/IR은 실제 들리는 스펙트럼을 크게 결정하고, POST는 다이내믹·색채·움직임·공간을 마무리합니다.',
@@ -601,7 +601,13 @@ const AMP_ROUTES=[
 ['Bluestack 100','SINGLE','HIGH TREBLE HIGH/LOW · NORMAL HIGH/LOW · JUMPED'],
 ['Eightyfire','SINGLE','HIGH INPUT / LOW INPUT'],
 ['Fortress 103','SINGLE','NORMAL HI/LO · BRIGHT HI/LO · JUMPED'],
-['Northlight','SINGLE','INPUT']
+['Northlight','SINGLE','INPUT'],
+['Twinstone','SINGLE','INPUT'],
+['Sovereign 20','RHYTHM / LEAD','INPUT'],
+['Railspike','SINGLE','INPUT'],
+['Skybolt','SINGLE','INPUT'],
+['Atelier 100','CHANNEL 1 / CHANNEL 2','INPUT'],
+['Weald 50','SINGLE','INPUT']
 ];
 
 const PRESETS={
@@ -1141,6 +1147,12 @@ const AMP=[
 ["Crunch", "Eightyfire", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/36f160bcf597178542a252e6ef136f788568ac63/Assets/Artwork/aeightyfire.png", "Master-volume British drive", "Biting upper mids, tight with a boost", "Hard rock, 80s metal rhythm", "Pre-amp Volume · Master · T/M/B · Presence"],
 ["Clean", "Fortress 103", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/36f160bcf597178542a252e6ef136f788568ac63/Assets/Artwork/afortress.png", "High-headroom British clean", "Firm, loud clean with late breakup", "Clean, big chords, pedal platform", "Normal/Bright Volume · T/M/B · Presence · Master"],
 ["Bass", "Northlight", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/36f160bcf597178542a252e6ef136f788568ac63/Assets/Artwork/anorthlight.png", "Class-D clean bass", "Hi-fi clean with five-band active EQ", "Modern clean bass, slap, extended range", "Pad · EQ · Low/Low Mid/Mid/High Mid/High · Damping · Master"],
+["Clean", "Twinstone", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/2243edb8b803c8544045c6abe70f8114cc386fea/Assets/Artwork/atwinstone.png", "Wide-headroom boutique clean", "Open and full, FET input stage and spring reverb", "Clean, edge of breakup, pedal platform", "FET Gain · T/M/B · Gain · Master · Reverb Send/Return · Contour"],
+["Clean", "Sovereign 20", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/2243edb8b803c8544045c6abe70f8114cc386fea/Assets/Artwork/asovereign.png", "Low-power American clean", "Scooped rhythm, mid-forward lead, reverb and tremolo", "Clean, blues, low-volume recording", "Rhythm V/T/B · Lead V/Tone/Mid-Bite · Reverb · Tremolo · Attenuation"],
+["Crunch", "Railspike", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/2243edb8b803c8544045c6abe70f8114cc386fea/Assets/Artwork/arailspike.png", "Non-master touch-sensitive crunch", "Bright and immediate, cleans up from the guitar", "Classic rock, blues-rock, dynamic rhythm", "Volume · T/M/B · Presence"],
+["Crunch", "Skybolt", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/2243edb8b803c8544045c6abe70f8114cc386fea/Assets/Artwork/askybolt.png", "Two-knob vintage crunch", "Thick lows, selectable power and rectifier", "Garage rock, slide, raw rhythm", "Volume · Tone · Power"],
+["Lead", "Atelier 100", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/2243edb8b803c8544045c6abe70f8114cc386fea/Assets/Artwork/aatelier.png", "Two-channel studio lead", "Smooth sustain beside a clean/crunch channel", "Fusion and rock leads, session work", "Gain · B/M/T · Level per channel · Boost · Presence"],
+["Lead", "Weald 50", "https://raw.githubusercontent.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/2243edb8b803c8544045c6abe70f8114cc386fea/Assets/Artwork/aweald.png", "Gain and Overdrive cascade", "Articulate British lead that keeps chord detail", "Rock and blues leads, crunch rhythm", "Gain · Overdrive · B/M/T · Volume · Master 1/2 · Presence · Resonance"],
 ];
 
 const POST=[
@@ -1275,7 +1287,7 @@ const KO={
 "Solid-state stereo clean":"솔리드스테이트 스테레오 클린","Glassy, with built-in chorus and vibrato":"유리 같은 클린, 코러스·비브라토 내장","Clean, chorus parts, pedal platform":"클린, 코러스 파트, 페달 플랫폼",
 "Non-master British crunch":"마스터 볼륨 없는 브리티시 크런치","Loud breakup from four jumpable inputs":"4개 입력·점퍼, 볼륨으로 만드는 브레이크업","Classic rock, cranked rhythm":"클래식 록, 크게 민 리듬",
 "Master-volume British drive":"마스터 볼륨 브리티시 드라이브","Biting upper mids, tight with a boost":"쏘는 중고역, 부스트와 함께 타이트","Hard rock, 80s metal rhythm":"하드 록, 80년대 메탈 리듬",
-"High-headroom British clean":"헤드룸 큰 브리티시 클린","Firm, loud clean with late breakup":"단단하고 큰 클린, 늦은 브레이크업","Clean, big chords, pedal platform":"클린, 큰 코드, 페달 플랫폼",
+"High-headroom British clean":"헤드룸 큰 브리티시 클린","Firm, loud clean with late breakup":"단단하고 큰 클린, 늦은 브레이크업","Clean, big chords, pedal platform":"클린, 큰 코드, 페달 플랫폼","Wide-headroom boutique clean":"헤드룸 넓은 부티크 클린","Open and full, FET input stage and spring reverb":"열려 있고 풍성함, FET 입력단과 스프링 리버브","Clean, edge of breakup, pedal platform":"클린, 브레이크업 직전, 페달 플랫폼","Low-power American clean":"저출력 아메리칸 클린","Scooped rhythm, mid-forward lead, reverb and tremolo":"중역이 파인 리듬, 중역이 앞선 리드, 리버브와 트레몰로","Clean, blues, low-volume recording":"클린, 블루스, 작은 음량 녹음","Non-master touch-sensitive crunch":"마스터 없는 터치 반응 크런치","Bright and immediate, cleans up from the guitar":"밝고 즉각적, 기타 볼륨으로 클린까지","Classic rock, blues-rock, dynamic rhythm":"클래식 록, 블루스 록, 다이내믹한 리듬","Two-knob vintage crunch":"노브 두 개의 빈티지 크런치","Thick lows, selectable power and rectifier":"두꺼운 저역, 출력·정류 선택","Garage rock, slide, raw rhythm":"개러지 록, 슬라이드, 거친 리듬","Two-channel studio lead":"2채널 스튜디오 리드","Smooth sustain beside a clean/crunch channel":"매끄러운 서스테인과 클린/크런치 채널","Fusion and rock leads, session work":"퓨전·록 리드, 세션 작업","Gain and Overdrive cascade":"Gain과 Overdrive 직렬","Articulate British lead that keeps chord detail":"코드 분리가 남는 또렷한 브리티시 리드","Rock and blues leads, crunch rhythm":"록·블루스 리드, 크런치 리듬",
 "Class-D clean bass":"D급 클린 베이스","Hi-fi clean with five-band active EQ":"5밴드 액티브 EQ의 하이파이 클린","Modern clean bass, slap, extended range":"모던 클린 베이스, 슬랩, 확장음역",
 "Compressor / expander / limiter":"컴프·익스팬더·리미터","Bidirectional dynamics with limits":"양방향 다이내믹스와 한계 설정","Creative bus dynamics, upward expansion":"창의적 버스 다이내믹스, 업워드 익스팬션",
 "Punchy bus compression":"펀치 있는 버스 컴프","Thrust high-pass in the detector, variable knee":"검출기 Thrust 하이패스, 가변 knee","Rhythm bus, drums-style punch":"리듬 버스, 드럼 같은 펀치",
@@ -1376,7 +1388,7 @@ const DE={
 "Solid-state stereo clean":"Transistor-Stereo-Clean","Glassy, with built-in chorus and vibrato":"Gläsern, mit eingebautem Chorus und Vibrato","Clean, chorus parts, pedal platform":"Clean, Chorus-Parts, Pedal-Plattform",
 "Non-master British crunch":"Britischer Crunch ohne Master","Loud breakup from four jumpable inputs":"Laute Zerre über vier brückbare Eingänge","Classic rock, cranked rhythm":"Classic Rock, aufgedrehter Rhythmus",
 "Master-volume British drive":"Britischer Drive mit Master","Biting upper mids, tight with a boost":"Bissige Hochmitten, straff mit Boost","Hard rock, 80s metal rhythm":"Hard Rock, 80er-Metal-Rhythmus",
-"High-headroom British clean":"Britischer Clean mit viel Headroom","Firm, loud clean with late breakup":"Fester, lauter Clean, spätes Anzerren","Clean, big chords, pedal platform":"Clean, große Akkorde, Pedal-Plattform",
+"High-headroom British clean":"Britischer Clean mit viel Headroom","Firm, loud clean with late breakup":"Fester, lauter Clean, spätes Anzerren","Clean, big chords, pedal platform":"Clean, große Akkorde, Pedal-Plattform","Wide-headroom boutique clean":"Boutique-Clean mit viel Headroom","Open and full, FET input stage and spring reverb":"Offen und voll, FET-Eingangsstufe und Federhall","Clean, edge of breakup, pedal platform":"Clean, kurz vor dem Anzerren, Pedal-Plattform","Low-power American clean":"Amerikanischer Clean mit kleiner Leistung","Scooped rhythm, mid-forward lead, reverb and tremolo":"Rhythm mit abgesenkten Mitten, Lead mit betonten Mitten, Hall und Tremolo","Clean, blues, low-volume recording":"Clean, Blues, leise Aufnahmen","Non-master touch-sensitive crunch":"Anschlagsdynamischer Crunch ohne Master","Bright and immediate, cleans up from the guitar":"Hell und direkt, wird am Gitarrenregler clean","Classic rock, blues-rock, dynamic rhythm":"Classic Rock, Blues-Rock, dynamischer Rhythmus","Two-knob vintage crunch":"Vintage-Crunch mit zwei Reglern","Thick lows, selectable power and rectifier":"Kräftige Bässe, Leistung und Gleichrichter wählbar","Garage rock, slide, raw rhythm":"Garage Rock, Slide, roher Rhythmus","Two-channel studio lead":"Zweikanaliger Studio-Lead","Smooth sustain beside a clean/crunch channel":"Weiches Sustain neben einem Clean/Crunch-Kanal","Fusion and rock leads, session work":"Fusion- und Rock-Leads, Session-Arbeit","Gain and Overdrive cascade":"Gain und Overdrive in Reihe","Articulate British lead that keeps chord detail":"Artikulierter britischer Lead mit klaren Akkorden","Rock and blues leads, crunch rhythm":"Rock- und Blues-Leads, Crunch-Rhythmus",
 "Class-D clean bass":"Class-D-Clean-Bass","Hi-fi clean with five-band active EQ":"Hi-Fi-Clean mit Fünfband-Aktiv-EQ","Modern clean bass, slap, extended range":"Moderner Clean-Bass, Slap, erweiterter Tonumfang",
 "Compressor / expander / limiter":"Kompressor / Expander / Limiter","Bidirectional dynamics with limits":"Bidirektionale Dynamik mit Grenzen","Creative bus dynamics, upward expansion":"Kreative Bus-Dynamik, Aufwärtsexpansion",
 "Punchy bus compression":"Knackige Bus-Kompression","Thrust high-pass in the detector, variable knee":"Thrust-Hochpass im Detektor, variables Knee","Rhythm bus, drums-style punch":"Rhythmus-Bus, Punch",
