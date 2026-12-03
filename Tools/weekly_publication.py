@@ -34,7 +34,7 @@ TRANSPOSE_IDS = frozenset({"I2.PITCH_LIVE", "I2.PITCH_DI"})
 # controls: 455 amp controls), then the six heads appended after 1.6.0-beta.1
 # (37 serialized / 36 active amps, 517 amp controls; docs/AMP_EXPANSION_36.md).
 # A historical approval keeps its own digest.
-CI_CHECK_MAP_SHA256 = "edd58486e5dfb80ad6d672a9c51ec12a5665abcf5c5ac993d8924e0dda4acdfe"
+CI_CHECK_MAP_SHA256 = "29dc3d45744d63fb99f5e08e97b52f012a5ac72066c1916a84c75bc5cc715bfa"
 # Version, channel and approval metadata can evolve without weakening a gate.
 # Changing any validation rule still requires a reviewed policy/code revision.
 VALIDATION_RULES_SHA256 = "8acd522fcf39d08b55bad079a5d706efc8e14e5a38730d3d77a699da610074fc"
