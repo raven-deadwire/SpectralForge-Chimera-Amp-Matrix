@@ -1052,7 +1052,8 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
         // The edge the dragged effect will stand at: before the marked panel when it moves earlier, after it when later.
         const auto target=areas[size_t(dragPlace)].toFloat();
         g.setColour(accentColour);g.drawRoundedRectangle(target.reduced(1),5,1.5f);
-        g.fillRoundedRectangle(dragPlace<from?target.getX()-4:target.getRight()+1,target.getY()+4,3,target.getHeight()-8,1.5f);
+        // The first panel starts at the left edge, so keep the bar inside the component.
+        g.fillRoundedRectangle(dragPlace<from?juce::jmax(1.f,target.getX()-4):target.getRight()+1,target.getY()+4,3,target.getHeight()-8,1.5f);
     }
     bool effectsShown() const noexcept {return lowerView==1;}
     void mouseDown(const juce::MouseEvent& e) override {
