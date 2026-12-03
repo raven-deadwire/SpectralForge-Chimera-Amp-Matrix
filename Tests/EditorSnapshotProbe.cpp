@@ -1,6 +1,7 @@
 // Saves the full editor and Easy mode as PNGs (not part of the test suite):
 //   ChimeraEditorSnapshotProbe <directory>
 #include "PluginEditor.h"
+#include <iostream>
 namespace {
 void save(juce::Component& c,const juce::File& f){f.deleteFile();juce::FileOutputStream out(f);juce::PNGImageFormat().writeImageToStream(c.createComponentSnapshot(c.getLocalBounds(),true,1.f),out);}
 }
@@ -24,10 +25,13 @@ bool chooseRackDemo(juce::Component& root,const juce::String& name) {
 }
 bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
     auto* post=dynamic_cast<juce::Button*>(componentWithId(editor,"path.post"));
-    if(post==nullptr || !post->isShowing() || !post->onClick)return false;
+    if(post==nullptr || !post->isShowing() || !post->onClick){std::cerr<<"POST capture: visible navigation control missing\n";return false;}
     post->onClick();pumpPostUi();
     const char* names[]{"Polar Press","Discrete Lift","Air Band","Spin Cabinet","Tap Cloud","Hall Prime"};
-    for(const auto* name:names){if(!chooseRackDemo(editor,name))return false;pumpPostUi();}
+    for(const auto* name:names){
+        if(!chooseRackDemo(editor,name)){std::cerr<<"POST capture: unable to select "<<name<<"\n";return false;}
+        pumpPostUi();
+    }
     auto file=dir.getChildFile("post-rack-native.png");
     file.deleteFile();
     auto stream=file.createOutputStream();
