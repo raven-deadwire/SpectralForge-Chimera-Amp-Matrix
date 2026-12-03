@@ -5,8 +5,8 @@
   "developmentPullRequest": "https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/pull/44",
   "supersededCompositionSource": "9995669df7a0058497f214d7380534cd80ebadcb",
   "supersessionReason": "The prior composition was rejected in visual review for missing upper-corner volume and artificial rear extensions on bass heads.",
-  "assetCount": 31,
-  "activeCatalogCount": 30,
+  "assetCount": 37,
+  "activeCatalogCount": 36,
   "legacyRecallModelIndex": 16,
   "coordinateConventions": {
     "pixelSize": "[width, height]",
@@ -945,6 +945,180 @@
         }
       },
       "postGenerationProcessing": "Lossless format conversion only: the decoded WebP RGBA pixels are written unchanged as PNG; no cropping, resizing, repainting or alpha processing."
+    },
+    {
+      "modelIndex": 31,
+      "modelName": "Twinstone",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-31.png",
+      "identityReference": "Assets/Artwork/atwinstone.png",
+      "sha256": "28b3d1a3e556af7489e802d0b072cf17b476fb52bc50d5e5f975b7c287d442de",
+      "byteLength": 1295234,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        52,
+        54,
+        1569,
+        821
+      ],
+      "runtimeMetadataIndex": 31,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "procedural_rendering",
+          "text": "Original Chimera enclosure rendered from seeded noise and simple shapes to sit beside the photographic shells; blank control plate, no manufacturer logo or trade dress. Not a photograph and not AI-generated."
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 32,
+      "modelName": "Sovereign 20",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-32.png",
+      "identityReference": "Assets/Artwork/asovereign.png",
+      "sha256": "c14a353f81253d41a2dc5dcb5e1a9713e9d03a1311e9317be16cf0d2783c479a",
+      "byteLength": 1641859,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        86,
+        74,
+        1501,
+        801
+      ],
+      "runtimeMetadataIndex": 32,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "procedural_rendering",
+          "text": "Original Chimera enclosure rendered from seeded noise and simple shapes to sit beside the photographic shells; blank control plate, no manufacturer logo or trade dress. Not a photograph and not AI-generated."
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 33,
+      "modelName": "Railspike",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-33.png",
+      "identityReference": "Assets/Artwork/arailspike.png",
+      "sha256": "bc4abc030d0e7d20502ff214ff5d74e73ffdafebdfa0792a23ae015fd08661de",
+      "byteLength": 962088,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        96,
+        94,
+        1481,
+        781
+      ],
+      "runtimeMetadataIndex": 33,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "procedural_rendering",
+          "text": "Original Chimera enclosure rendered from seeded noise and simple shapes to sit beside the photographic shells; blank control plate, no manufacturer logo or trade dress. Not a photograph and not AI-generated."
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 34,
+      "modelName": "Skybolt",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-34.png",
+      "identityReference": "Assets/Artwork/askybolt.png",
+      "sha256": "a988de581cd598eb745407ed84776aed24f6412d61b2e80c63321a95e444d8cb",
+      "byteLength": 1438820,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        60,
+        64,
+        1553,
+        811
+      ],
+      "runtimeMetadataIndex": 34,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "procedural_rendering",
+          "text": "Original Chimera enclosure rendered from seeded noise and simple shapes to sit beside the photographic shells; blank control plate, no manufacturer logo or trade dress. Not a photograph and not AI-generated."
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 35,
+      "modelName": "Atelier 100",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-35.png",
+      "identityReference": "Assets/Artwork/aatelier.png",
+      "sha256": "1b87cbef3892654bda1d4dfe63fd29c193fb7608ad1eabfef7a7a40e82fee326",
+      "byteLength": 1324304,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        44,
+        44,
+        1585,
+        831
+      ],
+      "runtimeMetadataIndex": 35,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "procedural_rendering",
+          "text": "Original Chimera enclosure rendered from seeded noise and simple shapes to sit beside the photographic shells; blank control plate, no manufacturer logo or trade dress. Not a photograph and not AI-generated."
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 36,
+      "modelName": "Weald 50",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-36.png",
+      "identityReference": "Assets/Artwork/aweald.png",
+      "sha256": "86ea59eef3f73f7706c194303cd333f104e49b1db5341578c94e3662f84a808f",
+      "byteLength": 1528959,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        70,
+        60,
+        1533,
+        815
+      ],
+      "runtimeMetadataIndex": 36,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "procedural_rendering",
+          "text": "Original Chimera enclosure rendered from seeded noise and simple shapes to sit beside the photographic shells; blank control plate, no manufacturer logo or trade dress. Not a photograph and not AI-generated."
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
     }
   ]
 }

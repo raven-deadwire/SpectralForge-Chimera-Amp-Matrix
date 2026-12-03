@@ -77,7 +77,7 @@ inline std::string describeShellMismatch(const juce::Image& actual,const juce::I
 // Blank plate rectangles measured on the final raw assets by the visual
 // review, independently of frontPlane or the runtime knob layout. Keep these
 // fixtures explicit: fitting a control onto grille/trim is a visual regression.
-inline constexpr std::array<spectralforge::headShell::PixelRect,31> reviewedHeadPlates{{
+inline constexpr std::array<spectralforge::headShell::PixelRect,37> reviewedHeadPlates{{
     {89,568,1596,135}, // 0
     {122,633,1292,158}, // 1
     {89,505,1599,187}, // 2
@@ -110,6 +110,13 @@ inline constexpr std::array<spectralforge::headShell::PixelRect,31> reviewedHead
     {116,574,1442,206}, // 28
     {104,584,1464,190}, // 29
     {200,478,1272,194}, // 30
+    // 31-36: flat plate interiors written by Tools/generate_expansion_head_shells.py.
+    {120,570,1432,206}, // 31
+    {154,588,1364,188}, // 32
+    {150,544,1372,246}, // 33
+    {128,607,1416,169}, // 34
+    {112,554,1448,222}, // 35
+    {138,572,1396,204}, // 36
 }};
 inline juce::Rectangle<float> reviewedHeadPlate(int model) {
     return spectralforge::cabHead::pixels(reviewedHeadPlates[static_cast<size_t>(model)]);

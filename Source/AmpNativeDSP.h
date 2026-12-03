@@ -224,7 +224,7 @@ class AmpNativeDSP {
         if(s.model==firstOriginalAmpModel){original::State state;state.channel=s.channel;state.modern=s.originalModern;for(size_t i=0;i<original::controlCount;++i)state.values[i]=s.values[i];originalAmp.set(state);return;}
         if(s.model==niflheimrAmpModel){niflheimr::State state;state.channel=s.channel;for(size_t i=0;i<niflheimr::controlCount;++i)state.values[i]=s.values[i];niflheimrAmp.set(state);return;}
         const int c=s.channel,r=s.inputRoute;
-        config.reverbPresent=(s.model==0&&c==1)||s.model==4||s.model==8||s.model==9||s.model==16||(s.model==26&&c==1);
+        config.reverbPresent=(s.model==0&&c==1)||s.model==4||s.model==8||s.model==9||s.model==16||(s.model==26&&c==1)||s.model==31||s.model==32;
         const auto a=[&s](int i){return s.values[size_t(i)];};
         float hp=28,lp=15000,bright=0,preLow=0;
         // Every panel has explicit positional bindings below. A control is
@@ -459,6 +459,54 @@ class AmpNativeDSP {
             if(a(7)<.999f)add(false,2,75,(1-a(7))*6,1.f);
             // The power stage runs at half drive; the output restores unity small-signal gain.
             config.scalar[3]=volume(a(8));config.scalar[4]=2.f;hp=15;lp=20000;config.sag=.005f;config.powerDrive=.5f;config.powerBias=0;break; }
+        case 31: { // Twinstone: FET input, switched tone stack, preamp Gain, Master, reverb send/return.
+            // Gain Structure: 0 = the standard voice, 1 = the most gain, 2 = scooped with slightly less gain.
+            const int structure=int(a(10));const bool second=a(8)>.5f,bypass=a(12)>.5f,low=a(16)>.5f;
+            config.stages=2;config.stageGain={1.5f,1.25f,1,1,1,1};
+            config.scalar[0]=volume(a(9))*(a(0)>.5f?db(a(1)*12):1.f)*(second?db(3.5f):1.f)*(structure==1?db(4):structure==2?db(-1.5f):1.f);
+            if(bypass)config.scalar[0]*=db(6);                       // the stack's insertion loss returns as level
+            else {
+                eq(true,a(7),a(5),a(3),90,structure==2?480.f:620.f,3300,11);
+                if(structure==2)add(true,2,480,-4,.6f);
+                if(second)add(true,2,650,3,.6f);
+            }
+            bright=a(2)*(1-a(9))*6;if(a(4)>.5f)add(true,2,800,3,.7f);preLow=a(6)*4;
+            config.scalar[3]=volume(a(11));config.reverb=a(13)*a(14)*2.4f;
+            add(false,4,2500,tone(a(15),6));add(false,3,160,-tone(a(15),6));
+            hp=22;lp=15500;config.sag=low?.2f:.08f;config.powerDrive=low?1.5f:1.15f;config.scalar[4]=low?.8f:1.f;break; }
+        case 32: { // Sovereign 20: scooped Rhythm, mid-forward Lead, shared reverb/tremolo, output attenuator.
+            if(c==0){config.stages=2;config.stageGain={1.3f,1.1f,1,1,1,1};config.scalar[0]=volume(a(0));
+                add(true,3,90,tone(a(2),11));add(true,4,3200,tone(a(1),11));add(true,2,500,-4,.6f);hp=20;lp=16000;}
+            else {config.stages=3;config.stageGain={2.6f,1.9f,1.3f,1,1,1};config.scalar[0]=volume(a(3));
+                add(false,4,2500,tone(a(4),10));add(true,2,800,a(5)*9,.7f);config.scalar[1]=db(a(5)*8);hp=45;lp=11000;}
+            config.reverb=a(6)*.7f;config.tremRate=1.5f+a(7)*7;config.tremDepth=a(8)*.8f;
+            // The attenuator follows the power stage; Rhythm can bypass it. HF Comp lifts the top end
+            // in step with the attenuation, for the highs the ear loses at low level.
+            const float cut=(c==0&&a(11)>.5f)?0.f:a(9)*36;config.scalar[4]=db(-cut);
+            if(cut>0&&a(10)>.5f)add(false,4,4000,std::min(6.f,cut/6));
+            config.sag=.25f;config.powerDrive=1.6f;break; }
+        case 33: { // Railspike: three cascaded stages straight into the power stage, no master.
+            config.stages=3;config.stageGain={3.6f,2.6f,1.6f,1,1,1};config.scalar[0]=volume(a(0));
+            eq(false,a(3),a(2),a(1),100,700,3300,10);presence(a(4),3400);
+            hp=40;lp=12500;config.sag=.3f;config.powerDrive=2.1f;config.blocking=.03f;break; }
+        case 34: { // Skybolt: Volume and a treble-cut Tone; the power switch sets class and rectifier.
+            const int power=int(a(2));
+            config.stages=2;config.stageGain={2.8f,1.9f,1,1,1,1};config.scalar[0]=volume(a(0));
+            add(true,3,110,3);add(false,1,frequency(a(1),1500,12000));
+            // 0: class A on a tube rectifier; 1: class AB on a tube rectifier; 2: class AB on silicon.
+            config.sag=power==0?.42f:power==1?.3f:.1f;config.powerDrive=power==0?2.1f:power==1?1.75f:1.45f;
+            config.powerBias=power==0?.09f:.02f;config.scalar[4]=power==0?.8f:power==1?.9f:1.f;hp=25;lp=9500;break; }
+        case 35: { // Atelier 100: a clean/crunch channel and a four-stage lead channel, shared Presence.
+            if(c==0){config.stages=2;config.stageGain={2.2f,1.5f,1,1,1,1};config.scalar[0]=volume(a(1));
+                eq(true,a(2),a(3),a(4),90,600,3300);bright=a(0)*(1-a(1))*6;config.scalar[2]=volume(a(5));hp=25;lp=14500;}
+            else {config.stages=4;config.stageGain={3.2f,2.4f,1.8f,1.3f,1,1};config.scalar[0]=gain(a(7));
+                eq(false,a(8),a(9),a(10),100,650,3200);bright=a(6)*5;config.scalar[2]=volume(a(11));
+                if(a(12)>.5f){config.scalar[1]=db(7);add(true,2,900,3,.6f);}hp=55;lp=11500;}
+            presence(a(13),3000);config.sag=.1f;config.powerDrive=1.35f;break; }
+        case 36: { // Weald 50: Gain into Overdrive, channel Volume, two selectable Masters, Presence and Resonance.
+            config.stages=4;config.stageGain={3.f,2.2f,1.8f,1.25f,1,1};config.scalar[0]=gain(a(0));
+            eq(false,a(2),a(3),a(4),95,600,3100);config.scalar[2]=volume(a(5));config.scalar[3]=volume(a(8)>.5f?a(7):a(6));
+            presence(a(9),2900);depth(a(10),85);hp=50;lp=11000;config.sag=.16f;config.powerDrive=1.5f;break; }
         default:break;
         }
         // Replace the generic +/-18 dB taper only in drive channels. Fixed
@@ -480,6 +528,8 @@ class AmpNativeDSP {
         case 21: if(c==1)driveChannel(a(2),36,6);break;
         case 22: if(c==1)driveChannel(a(5),36,6);break;
         case 28: driveChannel(a(5),36,6);break;
+        case 35: if(c==1)driveChannel(a(7),36,6);break;
+        case 36: driveChannel(a(0),30,0);config.scalar[1]=preampGain(a(1),16);break;
         case 23: if(c==2||c==3)driveChannel(ampNativeValue(s,c==2?"hw.lead1.gain":"hw.lead2.gain"),c==2?40.f:44.f,8);break;
         default:break;
         }

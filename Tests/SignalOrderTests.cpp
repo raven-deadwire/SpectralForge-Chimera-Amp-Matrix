@@ -421,7 +421,7 @@ void secondSlotsBank() {
         if(!page)++copies;}
     require(copies+postSecondSlotOrderParameterCount==postSecondSlotParameterCount(),"Second-slot bank size");
     // Automation of released parameters still targets slot 1: same IDs, same indices.
-    auto* released=p->parameters().getParameter("delaytime");require(released!=nullptr && released->getParameterIndex()<p->getParameters().size()-postSecondSlotParameterCount()-creativePageTotalParameterCount-postExtraSlotParameterCount()-(synthOscCount*synthWavetableParametersPerOsc+synthFiltersParameterCount+synthSequencerParameterCount+(synthEffectsParameterCount+(synthTableImportParameterCount+postReverbControlsParameterCount+(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)))),"A released ID moved");
+    auto* released=p->parameters().getParameter("delaytime");require(released!=nullptr && released->getParameterIndex()<(p->getParameters().size()-spectralforge::expansionAmpParameterCount())-postSecondSlotParameterCount()-creativePageTotalParameterCount-postExtraSlotParameterCount()-(synthOscCount*synthWavetableParametersPerOsc+synthFiltersParameterCount+synthSequencerParameterCount+(synthEffectsParameterCount+(synthTableImportParameterCount+postReverbControlsParameterCount+(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)))),"A released ID moved");
     std::cout<<"MEASURE second-slot bank: "<<postSecondSlotParameterCount()<<" parameters at version "<<postSecondSlotParameterVersion<<" ("<<copies<<" slot2_ copies + "<<postSecondSlotOrderParameterCount<<" order slots), all off by default\n";
     std::cout<<"PASS second slots: appended bank, slot 1 definitions, off by default, released IDs unchanged\n";
 }
@@ -577,7 +577,7 @@ void secondSlotsState() {
 // Slots 3 and 4 (docs/POST_FOUR_SLOTS.md).
 void extraSlotsBank() {
     auto p=make();int bank=0,order=0;std::array<int,postSlotCount> copies{};
-    const int total=p->getParameters().size();
+    const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();
     for(auto* raw:p->getParameters())if(auto* r=dynamic_cast<juce::RangedAudioParameter*>(raw))if(r->getVersionHint()==postExtraSlotParameterVersion){
         require(r->getParameterIndex()>=total-postExtraSlotParameterCount()-(synthOscCount*synthWavetableParametersPerOsc+synthFiltersParameterCount+synthSequencerParameterCount+(synthEffectsParameterCount+(synthTableImportParameterCount+postReverbControlsParameterCount+(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)))),"A slot 3 / 4 parameter is not in the last bank");++bank;
         if(r->getParameterID().startsWith("orderPost")){++order;continue;}
@@ -766,7 +766,7 @@ void extraSlotsPage() {
 }
 // POST reverb controls (docs/POST_REVERB_CONTROLS.md): the bank, the audio of a slot, and state.
 void reverbControlsBank() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbControlsParameterVersion) {
         const int slot=count/postReverbControlsPerSlot,control=count%postReverbControlsPerSlot;const auto& spec=reverbControlSpecs[size_t(control)];
         require(with->getParameterIndex()==total-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)+count && with->paramID==reverbControlID(slot,control) && parameter->isAutomatable(),"A reverb control is not in the last bank, slot 1 first");
@@ -834,7 +834,7 @@ void reverbControlsState() {
 }
 // POST reverb tempo shape (docs/POST_REVERB_SHAPE.md): the bank, the audio through the processor, and state.
 void reverbShape() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShapeParameterVersion) {
         const int slot=count/postReverbShapePerSlot,control=count%postReverbShapePerSlot;
         require(with->getParameterIndex()==total-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)+count && with->paramID==reverbShapeID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeNames[size_t(control)]),"A reverb shape parameter is not in the last bank, slot 1 first, under its name");++count;}
@@ -868,7 +868,7 @@ void reverbShape() {
 }
 // More of the reverb shape (docs/POST_REVERB_SHAPE_MORE.md): sixteen parameters at version 46, last; through the processor; saved and loaded.
 void reverbShapeMore() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShapeMoreParameterVersion) {
         const int slot=count/postReverbShapeMorePerSlot,control=count%postReverbShapeMorePerSlot;
         require(with->getParameterIndex()==total-postReverbShapeMoreParameterCount-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbShapeMoreID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeMoreNames[size_t(control)]),"One more reverb shape parameter is not in its bank after the decay, slot 1 first, under its name");++count;}
@@ -903,7 +903,7 @@ void reverbShapeMore() {
 }
 // The key found from the playing (docs/POST_REVERB_KEY_AUTO.md): four switches at version 53, last; through the processor; saved and loaded.
 void reverbKeyAuto() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyAutoParameterVersion) {
         require(with->getParameterIndex()==total-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyAutoID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb key auto"),"A key-auto switch is not in the last bank, slot 1 first, under its name");++count;}
     require(count==postReverbKeyAutoParameterCount && count==4,"The key auto is not one switch for each of four slots");
@@ -931,7 +931,7 @@ void reverbKeyAuto() {
 }
 // The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): four switches at version 52, after the drawn shape; the notes played reach the reverb; saved and loaded.
 void reverbKeyMidi() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyMidiParameterVersion) {
         require(with->getParameterIndex()==total-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyMidiID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb key from MIDI"),"A key-from-MIDI switch is not in its bank after the drawn shape, slot 1 first, under its name");++count;}
     require(count==postReverbKeyMidiParameterCount && count==4,"The key from MIDI is not one switch for each of four slots");
@@ -966,7 +966,7 @@ void reverbKeyMidi() {
 }
 // A drawn shape (docs/POST_REVERB_DRAW.md): 68 parameters at version 51, after the SYNTH effect order; through the processor; saved and loaded.
 void reverbDraw() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbDrawParameterVersion) {
         const int slot=count/postReverbDrawPerSlot,control=count%postReverbDrawPerSlot;
         require(with->getParameterIndex()==total-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbDrawID(slot,control) && parameter->isAutomatable() && with->getName(64)==reverbDrawName(slot,control),"A drawn-shape parameter is not in its bank after the SYNTH effect order, slot 1 first, under its name");++count;}
@@ -998,7 +998,7 @@ void reverbDraw() {
 }
 // Key (docs/POST_REVERB_KEY.md): twenty parameters at version 49, after the shimmer; through the processor; saved and loaded.
 void reverbKey() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyParameterVersion) {
         const int slot=count/postReverbKeyPerSlot,control=count%postReverbKeyPerSlot;
         require(with->getParameterIndex()==total-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbKeyNames[size_t(control)]),"A reverb key parameter is not in its bank after the shimmer, slot 1 first, under its name");++count;}
@@ -1026,7 +1026,7 @@ void reverbKey() {
 }
 // Shimmer (docs/POST_REVERB_SHIMMER.md): eight parameters at version 48, after the character; through the processor; saved and loaded.
 void reverbShimmer() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShimmerParameterVersion) {
         const int slot=count/postReverbShimmerPerSlot,control=count%postReverbShimmerPerSlot;
         require(with->getParameterIndex()==total-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbShimmerID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShimmerNames[size_t(control)]),"A reverb shimmer parameter is not in its bank after the character, slot 1 first, under its name");++count;}
@@ -1053,7 +1053,7 @@ void reverbShimmer() {
 }
 // Character (docs/POST_REVERB_CHARACTER.md): twelve parameters at version 47, after the shape; through the processor; saved and loaded.
 void reverbCharacter() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbCharacterParameterVersion) {
         const int slot=count/postReverbCharacterPerSlot,control=count%postReverbCharacterPerSlot;
         require(with->getParameterIndex()==total-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbCharacterID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbCharacterNames[size_t(control)]),"A reverb character parameter is not in its bank after the added shape controls, slot 1 first, under its name");++count;}
@@ -1080,7 +1080,7 @@ void reverbCharacter() {
 }
 // DECAY (docs/POST_REVERB_DECAY.md): four parameters at version 45, after the shape; through the processor; saved and loaded.
 void reverbDecay() {
-    auto p=make();const int total=p->getParameters().size();int count=0;
+    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbDecayParameterVersion) {
         require(with->getParameterIndex()==total-postReverbAfterShapeParameterCount+count && with->paramID==reverbDecayID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb decay"),"A reverb decay parameter is not first after the reverb shape, slot 1 first, under its name");++count;}
     require(count==postReverbDecayParameterCount && count==4,"The reverb decay bank is not one parameter for each of four slots");

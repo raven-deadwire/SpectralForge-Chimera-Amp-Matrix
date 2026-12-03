@@ -682,6 +682,113 @@ inline constexpr AmpNativeControl nativeControls_30[]={
 inline constexpr const char* nativeChannels_30[]={"SINGLE"};
 inline constexpr const char* nativeChannelKeys_30[]={"single"};
 inline constexpr const char* nativeRoutes_30[]={"INPUT"};
+inline constexpr const char* nativeOptions_31_0[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_31_2[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_31_4[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_31_6[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_31_8[]={"EQ1","EQ2"};
+inline constexpr const char* nativeOptions_31_10[]={"UP","MIDDLE","DOWN"};
+inline constexpr const char* nativeOptions_31_12[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_31_16[]={"HIGH","LOW"};
+inline constexpr AmpNativeControl nativeControls_31[]={
+ {"hw.fet","FET","INPUT",AmpNativeControlKind::toggle,1,nativeOptions_31_0,0.0f,0.f,1.0f},
+ {"hw.fet_gain","FET GAIN","INPUT",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.bright","BRIGHT","TONE",AmpNativeControlKind::toggle,1,nativeOptions_31_2,0.0f,0.f,1.0f},
+ {"hw.treble","TREBLE","TONE",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.mid","MID","TONE",AmpNativeControlKind::toggle,1,nativeOptions_31_4,0.0f,0.f,1.0f},
+ {"hw.middle","MIDDLE","TONE",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.deep","DEEP","TONE",AmpNativeControlKind::toggle,1,nativeOptions_31_6,0.0f,0.f,1.0f},
+ {"hw.bass","BASS","TONE",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.eq","EQ","TONE",AmpNativeControlKind::choice,1,nativeOptions_31_8,0.0f,0.f,1.0f},
+ {"hw.gain","GAIN","GAIN",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.gain_structure","GAIN STRUCTURE","GAIN",AmpNativeControlKind::choice,1,nativeOptions_31_10,0.0f,0.f,2.0f},
+ {"hw.master","MASTER","GAIN",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.bypass","BYPASS","GAIN",AmpNativeControlKind::toggle,1,nativeOptions_31_12,0.0f,0.f,1.0f},
+ {"hw.reverb_send","SEND","REVERB",AmpNativeControlKind::knob,1,{},0.3f,0.f,1.0f},
+ {"hw.reverb_return","RETURN","REVERB",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.contour","CONTOUR","POWER",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.power","POWER","POWER",AmpNativeControlKind::choice,1,nativeOptions_31_16,0.0f,0.f,1.0f},
+};
+inline constexpr const char* nativeChannels_31[]={"SINGLE"};
+inline constexpr const char* nativeChannelKeys_31[]={"single"};
+inline constexpr const char* nativeRoutes_31[]={"INPUT"};
+inline constexpr const char* nativeOptions_32_10[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_32_11[]={"OFF","ON"};
+inline constexpr AmpNativeControl nativeControls_32[]={
+ {"hw.rhythm.volume","VOLUME","RHYTHM",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.rhythm.treble","TREBLE","RHYTHM",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.rhythm.bass","BASS","RHYTHM",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.lead.volume","VOLUME","LEAD",AmpNativeControlKind::knob,2,{},0.5f,0.f,1.0f},
+ {"hw.lead.tone","TONE","LEAD",AmpNativeControlKind::knob,2,{},0.5f,0.f,1.0f},
+ {"hw.lead.mid_bite","MID-BITE","LEAD",AmpNativeControlKind::knob,2,{},0.5f,0.f,1.0f},
+ {"hw.reverb","REVERB","EFFECTS",AmpNativeControlKind::knob,3,{},0.25f,0.f,1.0f},
+ {"hw.speed","SPEED","EFFECTS",AmpNativeControlKind::knob,3,{},0.5f,0.f,1.0f},
+ {"hw.depth","DEPTH","EFFECTS",AmpNativeControlKind::knob,3,{},0.0f,0.f,1.0f},
+ {"hw.attenuation","ATTENUATION","ATTENUATOR",AmpNativeControlKind::knob,3,{},0.0f,0.f,1.0f},
+ {"hw.hf_comp","HF COMP","ATTENUATOR",AmpNativeControlKind::toggle,3,nativeOptions_32_10,0.0f,0.f,1.0f},
+ {"hw.rhythm_bypass","RHYTHM BYPASS","ATTENUATOR",AmpNativeControlKind::toggle,3,nativeOptions_32_11,0.0f,0.f,1.0f},
+};
+inline constexpr const char* nativeChannels_32[]={"RHYTHM","LEAD"};
+inline constexpr const char* nativeChannelKeys_32[]={"rhythm","lead"};
+inline constexpr const char* nativeRoutes_32[]={"INPUT"};
+inline constexpr AmpNativeControl nativeControls_33[]={
+ {"hw.volume","VOLUME","PANEL",AmpNativeControlKind::knob,1,{},0.55f,0.f,1.0f},
+ {"hw.treble","TREBLE","PANEL",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.middle","MIDDLE","PANEL",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.bass","BASS","PANEL",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.presence","PRESENCE","PANEL",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+};
+inline constexpr const char* nativeChannels_33[]={"SINGLE"};
+inline constexpr const char* nativeChannelKeys_33[]={"single"};
+inline constexpr const char* nativeRoutes_33[]={"INPUT"};
+inline constexpr const char* nativeOptions_34_2[]={"35 W","45 W","60 W"};
+inline constexpr AmpNativeControl nativeControls_34[]={
+ {"hw.volume","VOLUME","PANEL",AmpNativeControlKind::knob,1,{},0.6f,0.f,1.0f},
+ {"hw.tone","TONE","PANEL",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.power","POWER","POWER",AmpNativeControlKind::choice,1,nativeOptions_34_2,1.0f,0.f,2.0f},
+};
+inline constexpr const char* nativeChannels_34[]={"SINGLE"};
+inline constexpr const char* nativeChannelKeys_34[]={"single"};
+inline constexpr const char* nativeRoutes_34[]={"INPUT"};
+inline constexpr const char* nativeOptions_35_0[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_35_6[]={"OFF","ON"};
+inline constexpr const char* nativeOptions_35_12[]={"OFF","ON"};
+inline constexpr AmpNativeControl nativeControls_35[]={
+ {"hw.ch1.bright","BRIGHT","CHANNEL 1",AmpNativeControlKind::toggle,1,nativeOptions_35_0,0.0f,0.f,1.0f},
+ {"hw.ch1.gain","GAIN","CHANNEL 1",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.ch1.bass","BASS","CHANNEL 1",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.ch1.middle","MIDDLE","CHANNEL 1",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.ch1.treble","TREBLE","CHANNEL 1",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.ch1.level","LEVEL","CHANNEL 1",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.ch2.bright","BRIGHT","CHANNEL 2",AmpNativeControlKind::toggle,2,nativeOptions_35_6,0.0f,0.f,1.0f},
+ {"hw.ch2.gain","GAIN","CHANNEL 2",AmpNativeControlKind::knob,2,{},0.68f,0.f,1.0f},
+ {"hw.ch2.bass","BASS","CHANNEL 2",AmpNativeControlKind::knob,2,{},0.5f,0.f,1.0f},
+ {"hw.ch2.middle","MIDDLE","CHANNEL 2",AmpNativeControlKind::knob,2,{},0.5f,0.f,1.0f},
+ {"hw.ch2.treble","TREBLE","CHANNEL 2",AmpNativeControlKind::knob,2,{},0.5f,0.f,1.0f},
+ {"hw.ch2.level","LEVEL","CHANNEL 2",AmpNativeControlKind::knob,2,{},0.5f,0.f,1.0f},
+ {"hw.ch2.boost","BOOST","CHANNEL 2",AmpNativeControlKind::toggle,2,nativeOptions_35_12,0.0f,0.f,1.0f},
+ {"hw.presence","PRESENCE","POWER",AmpNativeControlKind::knob,3,{},0.5f,0.f,1.0f},
+};
+inline constexpr const char* nativeChannels_35[]={"CHANNEL 1","CHANNEL 2"};
+inline constexpr const char* nativeChannelKeys_35[]={"ch1","ch2"};
+inline constexpr const char* nativeRoutes_35[]={"INPUT"};
+inline constexpr const char* nativeOptions_36_8[]={"1","2"};
+inline constexpr AmpNativeControl nativeControls_36[]={
+ {"hw.gain","GAIN","OVERDRIVE",AmpNativeControlKind::knob,1,{},0.68f,0.f,1.0f},
+ {"hw.overdrive","OVERDRIVE","OVERDRIVE",AmpNativeControlKind::knob,1,{},0.6f,0.f,1.0f},
+ {"hw.bass","BASS","OVERDRIVE",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.middle","MIDDLE","OVERDRIVE",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.treble","TREBLE","OVERDRIVE",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.volume","VOLUME","OVERDRIVE",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.master1","MASTER 1","MASTER",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.master2","MASTER 2","MASTER",AmpNativeControlKind::knob,1,{},0.65f,0.f,1.0f},
+ {"hw.master_select","MASTER","MASTER",AmpNativeControlKind::choice,1,nativeOptions_36_8,0.0f,0.f,1.0f},
+ {"hw.presence","PRESENCE","MASTER",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+ {"hw.resonance","RESONANCE","MASTER",AmpNativeControlKind::knob,1,{},0.5f,0.f,1.0f},
+};
+inline constexpr const char* nativeChannels_36[]={"SINGLE"};
+inline constexpr const char* nativeChannelKeys_36[]={"single"};
+inline constexpr const char* nativeRoutes_36[]={"INPUT"};
 inline constexpr auto nativeOriginalControls=[] {
     std::array<AmpNativeControl,original::controlCount> result{};
     for(size_t i=0;i<result.size();++i){const auto& c=original::controls[i];result[i]={c.id,c.label,i<8?"AMPLIFIER":"CHARACTER",AmpNativeControlKind::knob,31,{},original::channelState(0).values[i],c.minimum,c.maximum};}
@@ -730,6 +837,12 @@ inline constexpr std::array<AmpNativePanel,ampModelCount> ampNativePanels{{
  {"Marshall JCM800 2203 \u2014 panel target","partial_primary_review",nativeControls_28,nativeChannels_28,nativeChannelKeys_28,nativeRoutes_28,0},
  {"Hiwatt DR103 Custom 100 \u2014 panel target","partial_primary_review",nativeControls_29,nativeChannels_29,nativeChannelKeys_29,nativeRoutes_29,0},
  {"Vanderkley Aurora \u2014 target panel","primary_panel_pending",nativeControls_30,nativeChannels_30,nativeChannelKeys_30,nativeRoutes_30,0},
+ {"Two-Rock Classic Reverb Signature \u2014 panel target","primary_core_reviewed",nativeControls_31,nativeChannels_31,nativeChannelKeys_31,nativeRoutes_31,0},
+ {"Tone King Imperial MkII \u2014 panel target","partial_primary_review",nativeControls_32,nativeChannels_32,nativeChannelKeys_32,nativeRoutes_32,0},
+ {"Trainwreck Express \u2014 panel target","partial_primary_review",nativeControls_33,nativeChannels_33,nativeChannelKeys_33,nativeRoutes_33,0},
+ {"Supro Thunderbolt Plus \u2014 panel target","partial_primary_review",nativeControls_34,nativeChannels_34,nativeChannelKeys_34,nativeRoutes_34,0},
+ {"Custom Audio Amplifiers OD-100 \u2014 target panel","primary_panel_pending",nativeControls_35,nativeChannels_35,nativeChannelKeys_35,nativeRoutes_35,1},
+ {"Cornford MK50 II \u2014 target panel","primary_panel_pending",nativeControls_36,nativeChannels_36,nativeChannelKeys_36,nativeRoutes_36,0},
 }};
 inline const AmpNativePanel& ampNativePanel(int model) noexcept { return ampNativePanels[(size_t)juce::jlimit(0,ampModelCount-1,model)]; }
 inline int ampNativeContext(int mode,int lane) noexcept { return mode==0?0:mode==1?1+juce::jlimit(0,1,lane):3+juce::jlimit(0,2,lane); }

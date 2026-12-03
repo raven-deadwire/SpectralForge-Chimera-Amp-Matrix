@@ -85,7 +85,11 @@ def build_catalog():
                   ("engl-e670fe","Special Edition / ENGL E670FE","required"),
                   ("jc-120","Roland JC-120","candidate"),("1987x","Marshall 1987X","candidate"),
                   ("jcm800-2203","Marshall JCM800 2203","candidate"),("dr103","Hiwatt DR103","candidate"),
-                  ("aurora","Vanderkley Aurora","candidate")]
+                  ("aurora","Vanderkley Aurora","candidate"),
+                  ("classic-reverb-signature","Two-Rock Classic Reverb Signature","candidate"),
+                  ("imperial-mk2","Tone King Imperial MkII","candidate"),
+                  ("express","Trainwreck Express","candidate"),("thunderbolt","Supro Thunderbolt Plus","candidate"),
+                  ("od-100","Custom Audio Amplifiers OD-100","candidate"),("mk50-2","Cornford MK50 II","candidate")]
     for key,name,priority in planned_amps:
         models.append(dict(id="planned.amp."+key,name=name,reference=name,category="AMP",location="rig",
                            status="not_implemented",priority=priority,active=key!="engl",controls_status="native_panel_pending",controls=[],sources=[],audio_in_prototype=False))

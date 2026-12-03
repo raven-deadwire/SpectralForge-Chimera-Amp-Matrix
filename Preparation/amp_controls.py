@@ -362,8 +362,69 @@ def amp_panels():
         note='Class D 클린 베이스 헤드. 게인 노브 없이 Pad·EQ 켜기·5밴드·Damping·Master를 대상으로 둡니다. 공개 자료가 밴드 수(4/5)와 주파수에서 엇갈려 제조사 원문 대조가 남았습니다. 밴드 주파수는 Chimera의 선택입니다.',
         omitted='Band count and centre frequencies, Damping law, DI/line outputs and rear controls require the manufacturer manual.')
 
+    # Six heads appended as stable models 31-36 (two clean, two crunch, two lead).
+    tr = [toggle('hw.fet','FET','INPUT'),knob('hw.fet_gain','FET GAIN','INPUT'),
+          toggle('hw.bright','BRIGHT','TONE'),knob('hw.treble','TREBLE','TONE'),
+          toggle('hw.mid','MID','TONE'),knob('hw.middle','MIDDLE','TONE'),
+          toggle('hw.deep','DEEP','TONE'),knob('hw.bass','BASS','TONE'),
+          choice('hw.eq','EQ',['EQ1','EQ2'],'TONE'),knob('hw.gain','GAIN','GAIN'),
+          choice('hw.gain_structure','GAIN STRUCTURE',['UP','MIDDLE','DOWN'],'GAIN'),
+          knob('hw.master','MASTER','GAIN'),toggle('hw.bypass','BYPASS','GAIN'),
+          knob('hw.reverb_send','SEND','REVERB',initial=.3),knob('hw.reverb_return','RETURN','REVERB'),
+          knob('hw.contour','CONTOUR','POWER'),choice('hw.power','POWER',['HIGH','LOW'],'POWER')]
+    p['planned.amp.classic-reverb-signature'] = panel('Two-Rock Classic Reverb Signature — panel target',tr,
+        ['https://www.two-rock.com/wp-content/uploads/2022/04/Classic-Reverb-Signature-Manual-rev-3-1.pdf','https://www.two-rock.com/amps/classic-reverb-signature/'],review=REVIEWED,
+        note='제조사 매뉴얼 원문으로 전면 패널을 대조했습니다. FET 스위치와 FET Gain, Bright·Mid·Deep 스위치, EQ1/EQ2, 3단 Gain Structure(위: 기본, 가운데: 게인 최대, 아래: 스쿠프되고 게인이 조금 낮음), 톤 스택 Bypass(Bright·Mid·Deep은 유지), 리버브 Send/Return, Contour(12시 평탄), 후면 High/Low 전력 스위치입니다.',
+        omitted='Effects loop, footswitch jacks and the rear impedance selector are not reproduced. Reverb Send/Return act on the Chimera spring algorithm, not a tank model.',
+        scope='C Documentary for named functions; every coefficient is authored, not a circuit or capture fit.')
+
+    tk = knobs('hw.rhythm.','volume treble bass','RHYTHM',['rhythm'])
+    tk += knobs('hw.lead.',[('volume','VOLUME'),('tone','TONE'),('mid_bite','MID-BITE')],'LEAD',['lead'])
+    tk += [knob('hw.reverb','REVERB','EFFECTS',initial=.25),knob('hw.speed','SPEED','EFFECTS'),knob('hw.depth','DEPTH','EFFECTS',initial=0),
+           knob('hw.attenuation','ATTENUATION','ATTENUATOR',initial=0),toggle('hw.hf_comp','HF COMP','ATTENUATOR'),
+           toggle('hw.rhythm_bypass','RHYTHM BYPASS','ATTENUATOR')]
+    p['planned.amp.imperial-mk2'] = panel('Tone King Imperial MkII — panel target',tk,
+        ['https://www.toneking.com/wp-content/uploads/2025/04/TONE-KING-IMPERIAL-PREAMP-INSTRUCTION-MANUAL-BOOKLET.pdf'],[('rhythm','RHYTHM'),('lead','LEAD')],initial='rhythm',review=PARTIAL,
+        note='Rhythm은 Volume·Treble·Bass, Lead는 Volume·Tone·Mid-Bite이고 리버브와 트레몰로(Speed·Depth)는 공유입니다. 내장 감쇠기는 HF 보정 스위치와 리듬 채널 우회 스위치를 가집니다. 앰프 본체 매뉴얼 원문은 읽지 못해 제조사 프리앰프 매뉴얼과 검색 요약으로 대조했습니다.',
+        omitted='The hardware attenuator is stepped; its step values were not confirmed, so ATTENUATION is a continuous position down to -36 dB. Footswitch jacks are not reproduced.',
+        scope='C Documentary for named functions; attenuator step law and all coefficients are authored.')
+
+    p['planned.amp.express'] = panel('Trainwreck Express — panel target',
+        knobs('hw.','volume treble middle bass presence'),
+        ['https://en.wikipedia.org/wiki/Trainwreck_Circuits'],review=PARTIAL,
+        note='마스터 볼륨이 없는 단일 채널입니다. Volume·Treble·Middle·Bass·Presence. 제조사 문서는 열리지 않아 백과 자료와 검색 요약으로 대조했습니다.',
+        omitted='Some sources describe a bright switch; it is omitted until a primary source is read. No output-tube selection is claimed.',
+        scope='C Documentary for named functions; all coefficients are authored.')
+
+    p['planned.amp.thunderbolt'] = panel('Supro Thunderbolt Plus — panel target',
+        [knob('hw.volume','VOLUME'),knob('hw.tone','TONE'),
+         choice('hw.power','POWER',['35 W','45 W','60 W'],'POWER',initial=1)],
+        ['https://www.musiciansfriend.com/amplifiers-effects/supro-s6420-thunderbolt-plus-35w-1x15-tube-guitar-combo-amp','https://reverb.com/p/supro-thunderbolt-s6420'],review=PARTIAL,
+        note='Volume과 Tone 두 노브에 Plus 판의 3단 전력 스위치(35 W 클래스 A·튜브 정류 / 45 W 클래스 AB·튜브 정류 / 60 W 클래스 AB·실리콘 정류)입니다. 제조사 문서는 열리지 않아 검색 요약으로 대조했습니다.',
+        omitted='The second input jack is not reproduced: which jack is hotter was not confirmed.',
+        scope='C Documentary for named functions; rectifier and class behaviour are authored supply/drive settings.')
+
+    od = [toggle('hw.ch1.bright','BRIGHT','CHANNEL 1',['ch1'])]
+    od += knobs('hw.ch1.','gain bass middle treble level','CHANNEL 1',['ch1'])
+    od += [toggle('hw.ch2.bright','BRIGHT','CHANNEL 2',['ch2'])]
+    od += knobs('hw.ch2.','gain bass middle treble level','CHANNEL 2',['ch2'])
+    od += [toggle('hw.ch2.boost','BOOST','CHANNEL 2',['ch2']),knob('hw.presence','PRESENCE','POWER')]
+    p['planned.amp.od-100'] = panel('Custom Audio Amplifiers OD-100 — target panel',od,
+        ['https://www.customaudioelectronics.com'],[('ch1','CHANNEL 1'),('ch2','CHANNEL 2')],initial='ch2',review=PENDING,
+        note='두 채널 각각 Bright·Gain·3밴드·Level, 채널 2에 Boost, 공유 Presence를 대상으로 둡니다. 제조사 원문을 읽지 못했고, 후속 설계의 공개 레이아웃과 검색 요약에 기대고 있어 대조가 남았습니다.',
+        omitted='Whether channel 1 has its own boost, the Presence ownership and the rear controls require the manufacturer manual.')
+
+    mk = knobs('hw.','gain overdrive bass middle treble volume','OVERDRIVE')
+    mk += [knob('hw.master1','MASTER 1','MASTER'),knob('hw.master2','MASTER 2','MASTER',initial=.65),
+           choice('hw.master_select','MASTER',['1','2'],'MASTER'),knob('hw.presence','PRESENCE','MASTER'),
+           knob('hw.resonance','RESONANCE','MASTER')]
+    p['planned.amp.mk50-2'] = panel('Cornford MK50 II — target panel',mk,
+        ['https://equipboard.com/items/cornford-mk50-mkii'],review=PENDING,
+        note='오버드라이브 채널의 Gain·Overdrive·3밴드·Volume과 마스터 구역의 Master 1/2·Presence·Resonance를 대상으로 둡니다. 포럼 요약에만 기대고 있어 제조사 원문 대조가 남았습니다. Master 선택은 풋스위치를 대신하는 소프트웨어 스위치입니다.',
+        omitted='The clean channel is not reproduced: its controls were not confirmed. Effects loop and footswitch jacks are not reproduced.')
+
     # Retain the released 1.1.2 default-gain calibration on regeneration.
-    defaults = {'legacy.amp.2': {'hw.lead.pre_gain': 0.68}, 'legacy.amp.3': {'hw.ch2.gain': 0.65, 'hw.ch2.mode': 1, 'hw.ch3.gain': 0.68, 'hw.ch3.mode': 2}, 'legacy.amp.4': {'hw.lead.gain': 0.72, 'hw.lead.drive': 0.65}, 'legacy.amp.9': {'hw.dirty.gain': 0.66}, 'planned.amp.zuta-gbg120': {'ch3.gain': 0.78, 'ch4.gain': 0.68}, 'planned.amp.diezel-vh4': {'hw.ch3.gain': 0.78, 'hw.ch4.gain': 0.72}, 'planned.amp.fortin': {'hw.ep.gain': 0.72, 'hw.kk.gain1': 0.68, 'hw.kk.gain2': 0.62}, 'planned.amp.soldano': {'hw.overdrive.preamp': 0.72}, 'planned.amp.bogner': {'hw.lead.gain': 0.7}, 'planned.amp.engl-e670fe': {'hw.lead1.gain': 0.72, 'hw.lead2.gain': 0.68, 'hw.hi_gain': 1}, 'planned.amp.jc-120': {'hw.ch2.distortion': 0.0, 'hw.ch2.reverb': 0.25, 'hw.ch2.depth': 0.4}, 'planned.amp.1987x': {'hw.high_treble': 0.6, 'hw.normal': 0.35}, 'planned.amp.jcm800-2203': {'hw.preamp': 0.7}}
+    defaults = {'legacy.amp.2': {'hw.lead.pre_gain': 0.68}, 'legacy.amp.3': {'hw.ch2.gain': 0.65, 'hw.ch2.mode': 1, 'hw.ch3.gain': 0.68, 'hw.ch3.mode': 2}, 'legacy.amp.4': {'hw.lead.gain': 0.72, 'hw.lead.drive': 0.65}, 'legacy.amp.9': {'hw.dirty.gain': 0.66}, 'planned.amp.zuta-gbg120': {'ch3.gain': 0.78, 'ch4.gain': 0.68}, 'planned.amp.diezel-vh4': {'hw.ch3.gain': 0.78, 'hw.ch4.gain': 0.72}, 'planned.amp.fortin': {'hw.ep.gain': 0.72, 'hw.kk.gain1': 0.68, 'hw.kk.gain2': 0.62}, 'planned.amp.soldano': {'hw.overdrive.preamp': 0.72}, 'planned.amp.bogner': {'hw.lead.gain': 0.7}, 'planned.amp.engl-e670fe': {'hw.lead1.gain': 0.72, 'hw.lead2.gain': 0.68, 'hw.hi_gain': 1}, 'planned.amp.jc-120': {'hw.ch2.distortion': 0.0, 'hw.ch2.reverb': 0.25, 'hw.ch2.depth': 0.4}, 'planned.amp.1987x': {'hw.high_treble': 0.6, 'hw.normal': 0.35}, 'planned.amp.jcm800-2203': {'hw.preamp': 0.7}, 'planned.amp.express': {'hw.volume': 0.55}, 'planned.amp.thunderbolt': {'hw.volume': 0.6}, 'planned.amp.od-100': {'hw.ch2.gain': 0.68}, 'planned.amp.mk50-2': {'hw.gain': 0.68, 'hw.overdrive': 0.6}}
     for key, values in defaults.items():
         for control in p[key]["controls"]:
             if control["id"] in values:

@@ -8,7 +8,8 @@ enum class AmpModel : int {
     glass, britEdge, tight515, wideRect, liquidLead, ironTube, solidPunch, modernBass,
     chime30, orangeCrown, bassmanValve, subwayClean, matchChime, silkODS, tastePunch,
     zutaCinder, ironCompact, fourChannel, classicTube, sunMonolith, evilHarvest, hotLead, blueStorm, specialEdition, nastrond, niflheimr,
-    crystal120, bluestack100, eightyfire, fortress103, northlight, count
+    crystal120, bluestack100, eightyfire, fortress103, northlight,
+    twinstone, sovereign20, railspike, skybolt, atelier100, weald50, count
 };
 inline constexpr int legacyAmpModelCount = 15;
 inline constexpr int ampModelCount = static_cast<int>(AmpModel::count);
@@ -19,6 +20,8 @@ inline constexpr int firstOriginalAmpModel = static_cast<int>(AmpModel::nastrond
 inline constexpr int niflheimrAmpModel = static_cast<int>(AmpModel::niflheimr);
 // 1.6 reference heads follow both native originals; they run the shared native engine.
 inline constexpr int firstReferenceAmpModel = static_cast<int>(AmpModel::crystal120);
+// Six heads appended after the 1.6 reference heads (two clean, two crunch, two lead).
+inline constexpr int firstExpansionAmpModel = static_cast<int>(AmpModel::twinstone);
 inline constexpr int legacyHiddenAmpIndex = static_cast<int>(AmpModel::ironCompact);
 inline constexpr int activeAmpModelCount = ampModelCount - 1;
 constexpr bool ampIsActive(int model) { return model>=0 && model<ampModelCount && model!=legacyHiddenAmpIndex; }
@@ -55,7 +58,13 @@ inline constexpr std::array<AmpInfo, ampModelCount> ampCatalog{{
     {"Bluestack 100", "Marshall 1987X", "Non-master four-input British / loud breakup", false},
     {"Eightyfire", "Marshall JCM800 2203", "Master-volume British drive / biting upper mids", false},
     {"Fortress 103", "Hiwatt DR103", "High-headroom British power / firm clean", false},
-    {"Northlight", "Vanderkley Aurora", "Class-D clean bass / five-band active EQ", true}
+    {"Northlight", "Vanderkley Aurora", "Class-D clean bass / five-band active EQ", true},
+    {"Twinstone", "Two-Rock Classic Reverb Signature", "Wide-headroom boutique clean / FET input and spring reverb", false},
+    {"Sovereign 20", "Tone King Imperial MkII", "Low-power American clean / reverb, tremolo and attenuator", false},
+    {"Railspike", "Trainwreck Express", "Non-master touch-sensitive crunch / cleans up from the guitar", false},
+    {"Skybolt", "Supro Thunderbolt Plus", "Two-knob vintage crunch / selectable power and rectifier", false},
+    {"Atelier 100", "Custom Audio Amplifiers OD-100", "Two-channel studio lead / smooth sustain", false},
+    {"Weald 50", "Cornford MK50 II", "Gain and Overdrive cascade / articulate British lead", false}
 }};
 // Search metadata stays separate from the single primary category shown in the menu.
 // The original host parameter continues to use exactly 15 choices.
@@ -100,7 +109,13 @@ inline constexpr std::array<unsigned,ampModelCount> ampRoleTags{{
     AmpRole::clean|AmpRole::crunch,                               // Bluestack 100
     AmpRole::crunch|AmpRole::lead|AmpRole::highGain,               // Eightyfire
     AmpRole::clean|AmpRole::crunch,                               // Fortress 103
-    AmpRole::clean|AmpRole::bass                                  // Northlight
+    AmpRole::clean|AmpRole::bass,                                 // Northlight
+    AmpRole::clean|AmpRole::crunch,                               // Twinstone
+    roleBits(AmpRole::clean),                                      // Sovereign 20
+    AmpRole::crunch|AmpRole::lead,                                // Railspike
+    AmpRole::clean|AmpRole::crunch,                               // Skybolt
+    AmpRole::clean|AmpRole::crunch|AmpRole::lead,                  // Atelier 100
+    AmpRole::crunch|AmpRole::lead|AmpRole::highGain                // Weald 50
 }};
 constexpr bool ampMatches(int index,AmpRole role=AmpRole::any,AmpInstrument instrument=AmpInstrument::any) {
     if(index<0 || index>=ampModelCount)return false;
@@ -118,7 +133,8 @@ inline constexpr std::array<AmpRole,ampModelCount> ampPrimaryRoles{{
     AmpRole::clean, AmpRole::lead, AmpRole::bass,
     AmpRole::highGain, AmpRole::highGain, AmpRole::highGain, AmpRole::bass,
     AmpRole::crunch, AmpRole::highGain, AmpRole::lead, AmpRole::highGain, AmpRole::highGain, AmpRole::highGain, AmpRole::bass,
-    AmpRole::clean, AmpRole::crunch, AmpRole::lead, AmpRole::clean, AmpRole::bass
+    AmpRole::clean, AmpRole::crunch, AmpRole::lead, AmpRole::clean, AmpRole::bass,
+    AmpRole::clean, AmpRole::clean, AmpRole::crunch, AmpRole::crunch, AmpRole::lead, AmpRole::lead
 }};
 inline const char* ampPrimaryRoleName(int model) {
     const auto role=ampPrimaryRoles[(size_t)juce::jlimit(0,ampModelCount-1,model)];

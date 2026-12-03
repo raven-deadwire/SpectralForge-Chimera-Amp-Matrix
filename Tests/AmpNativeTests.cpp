@@ -59,16 +59,22 @@ AmpNativeState audibleControlState(int model,int control) {
     if(model==26 && (std::string_view(k.key)=="hw.ch2.speed"||std::string_view(k.key)=="hw.ch2.depth"))set(s,"hw.ch2.effect",2);
     if(model==27||model==29)s.inputRoute=4;
     if(model==30)set(s,"hw.eq.mid",.8f);
+    // Controls that act only with their switch or selection engaged.
+    const std::string_view key=k.key;
+    if(model==31 && key=="hw.fet_gain")set(s,"hw.fet",1);
+    if(model==32 && (key=="hw.hf_comp"||key=="hw.rhythm_bypass")){set(s,"hw.attenuation",.5f);s.channel=0;}
+    if(model==32 && key=="hw.speed")set(s,"hw.depth",.8f);
+    if(model==36 && key=="hw.master2")set(s,"hw.master_select",1);
     return s;
 }
 void catalog() {
     size_t count=0;for(int m=0;m<ampModelCount;++m){const auto& p=ampNativePanel(m);require(!p.controls.empty()&&p.controls.size()<=maxAmpNativeControls,"Native panel dimensions");require(p.defaultChannel<(int)p.channels.size(),"Native defaultchannel");
         auto s=defaultAmpNativeState(m);for(size_t c=0;c<p.controls.size();++c){const auto& k=p.controls[c];require(k.minimum<=k.initial&&k.initial<=k.maximum,"Native initial range");require(ampNativeControlIndex(m,k.key)==(int)c,"Duplicate native key");require(k.channelMask>0,"Invisible native control");require(s.values[c]==k.initial,"Native state default");++count;}}
-    require(count==455,"Native control count changed without review");
+    require(count==517,"Native control count changed without review");
     require(ampNativeContext(0,0)==0&&ampNativeContext(1,0)==1&&ampNativeContext(1,1)==2&&ampNativeContext(2,0)==3&&ampNativeContext(2,1)==4&&ampNativeContext(2,2)==5,"Six context identity");
     require(ampNativePanel(21).channels.size()==2,"Hot Lead normal route missing");
     auto bad=defaultAmpNativeState(3);bad.channel=99;bad.inputRoute=-99;bad.values[0]=NAN;bad.inputTrimDb=INFINITY;sanitiseAmpNativeState(bad);require(bad.channel==2&&bad.inputRoute==0&&bad.values[0]==ampNativePanel(3).controls[0].initial&&bad.inputTrimDb==0,"Native invalid values not sanitized");
-    std::cout<<"PASS catalog 31 serialized / 30 active models, 455 controls, six contexts\n";
+    std::cout<<"PASS catalog 37 serialized / 36 active models, 517 controls, six contexts\n";
 }
 void controlResponses() {
     size_t tested=0,failed=0;double minimum=1e9;std::string least;

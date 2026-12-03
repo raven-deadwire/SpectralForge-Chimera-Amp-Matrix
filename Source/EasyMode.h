@@ -46,6 +46,15 @@ inline int explicitAmpControl(int model,int route,Role role) noexcept {
         case 29: // Fortress 103: NORMAL jacks 0-1, BRIGHT jacks 2-3, JUMPED 4 plays both.
             if(role==Role::gain)return route<2 ? key("hw.normal") : key("hw.bright");
             break;
+        case 31: // Twinstone: GAIN is the preamp volume after the tone stack.
+            if(role==Role::gain)return key("hw.gain");
+            break;
+        case 33: case 34: // Railspike / Skybolt have no master: GAIN edits Volume.
+            if(role==Role::gain)return key("hw.volume");
+            break;
+        case 36: // Weald 50: GAIN is the first gain control; Overdrive stays in the full editor.
+            if(role==Role::gain)return key("hw.gain");
+            break;
         case 30: // Northlight has no gain stage: GAIN edits its Master.
             if(role==Role::gain)return key("hw.master");
             break;

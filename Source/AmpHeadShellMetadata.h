@@ -64,6 +64,13 @@ inline constexpr std::array definitions{
     Definition{"headshell28_png",1672,941,{48,74,1577,810},{91,260,1492,533},884,true}, // 28: Eightyfire
     Definition{"headshell29_png",1672,941,{42,72,1589,812},{79,318,1514,467},884,true}, // 29: Fortress 103
     Definition{"headshell30_png",1672,941,{117,334,1438,393},{170,381,1331,304},727,false}, // 30: Northlight
+    // 31-36: rendered shells from Tools/generate_expansion_head_shells.py.
+    Definition{"headshell31_png",1672,941,{52,54,1569,821},{106,226,1460,560},874,true}, // 31: Twinstone
+    Definition{"headshell32_png",1672,941,{86,74,1501,801},{140,246,1392,540},874,true}, // 32: Sovereign 20
+    Definition{"headshell33_png",1672,941,{96,94,1481,781},{136,252,1400,548},874,true}, // 33: Railspike
+    Definition{"headshell34_png",1672,941,{60,64,1553,811},{114,236,1444,550},874,true}, // 34: Skybolt
+    Definition{"headshell35_png",1672,941,{44,44,1585,831},{98,216,1476,570},874,true}, // 35: Atelier 100
+    Definition{"headshell36_png",1672,941,{70,60,1533,815},{124,232,1424,554},874,true}, // 36: Weald 50
 };
 static_assert(definitions.size()==static_cast<size_t>(ampModelCount),
               "Every amplifier needs an explicitly mapped complete shell");

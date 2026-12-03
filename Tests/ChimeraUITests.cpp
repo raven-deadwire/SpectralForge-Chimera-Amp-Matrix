@@ -37,7 +37,7 @@ void checkArtwork()
     using namespace spectralforge::art;
     const juce::SharedResourcePointer<RasterBank> bank;
     const auto& images=bank->images;
-    require(images.size()==static_cast<size_t>(Surface::count) && images.size()==size_t(126+spectralforge::pedalModelCount-spectralforge::releasedPedalModelCount),
+    require(images.size()==static_cast<size_t>(Surface::count) && images.size()==size_t(132+spectralforge::pedalModelCount-spectralforge::releasedPedalModelCount),
             "The complete hardware artwork inventory was not embedded");
     for(size_t i=0;i<images.size();++i) {
         const auto& asset=images[i];

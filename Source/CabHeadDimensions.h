@@ -45,7 +45,13 @@ inline constexpr std::array headDimensions{
     HeadDimensions{.74000f, .27500f, .21000f, true }, // Bluestack 100: authored 100 W head envelope
     HeadDimensions{.74000f, .27500f, .21000f, true }, // Eightyfire: authored 100 W head envelope
     HeadDimensions{.69000f, .27000f, .25000f, true }, // Fortress 103: authored head envelope
-    HeadDimensions{.33000f, .09000f, .25000f, true }  // Northlight: authored compact class-D envelope
+    HeadDimensions{.33000f, .09000f, .25000f, true }, // Northlight: authored compact class-D envelope
+    HeadDimensions{.66000f, .28000f, .25000f, true }, // Twinstone: authored head envelope
+    HeadDimensions{.56000f, .26000f, .24000f, true }, // Sovereign 20: authored head-format envelope (reference is a combo)
+    HeadDimensions{.52000f, .24000f, .22000f, true }, // Railspike: authored compact head envelope
+    HeadDimensions{.61000f, .27000f, .24000f, true }, // Skybolt: authored head-format envelope (reference is a combo)
+    HeadDimensions{.71000f, .29000f, .25000f, true }, // Atelier 100: authored 100 W head envelope
+    HeadDimensions{.64000f, .27000f, .24000f, true }  // Weald 50: authored 50 W head envelope
 };
 static_assert(headDimensions.size() == static_cast<std::size_t>(ampModelCount),
               "Every AmpCatalog entry needs explicit physical display dimensions");

@@ -93,7 +93,14 @@ inline void addAmpNativeParameters(juce::AudioProcessorValueTreeState::Parameter
 inline constexpr int referenceAmpParameterVersion=20;
 inline constexpr int referenceAmpParameterCount() noexcept {
     int count=0;
-    for(int model=firstReferenceAmpModel;model<ampModelCount;++model)count+=2+int(ampNativePanels[size_t(model)].controls.size());
+    for(int model=firstReferenceAmpModel;model<firstExpansionAmpModel;++model)count+=2+int(ampNativePanels[size_t(model)].controls.size());
+    return count*ampNativeContextCount;
+}
+// Six heads (models 31-36) append after every released bank (docs/AMP_EXPANSION_36.md).
+inline constexpr int expansionAmpParameterVersion=54;
+inline constexpr int expansionAmpParameterCount() noexcept {
+    int count=0;
+    for(int model=firstExpansionAmpModel;model<ampModelCount;++model)count+=2+int(ampNativePanels[size_t(model)].controls.size());
     return count*ampNativeContextCount;
 }
 // versionHint 0 keeps the released hints (1, or 3 for the originals); later

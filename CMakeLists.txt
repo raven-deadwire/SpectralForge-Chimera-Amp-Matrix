@@ -42,6 +42,7 @@ juce_add_binary_data(ChimeraIRs HEADER_NAME ChimeraIRData.h NAMESPACE ChimeraIRD
 # Explicit production assets: abandoned trial encodings are never embedded.
 set(CHIMERA_ARTWORK Assets/Artwork/raven-workbench.jpg Assets/Artwork/raven-emblem.png Assets/Artwork/spectralforge-emblem.png Assets/Artwork/chimera-wordmark.png Assets/Artwork/anastrond.png Assets/Artwork/aniflheimr.png
     Assets/Artwork/acrystal.png Assets/Artwork/abluestack.png Assets/Artwork/aeightyfire.png Assets/Artwork/afortress.png Assets/Artwork/anorthlight.png
+    Assets/Artwork/atwinstone.png Assets/Artwork/asovereign.png Assets/Artwork/arailspike.png Assets/Artwork/askybolt.png Assets/Artwork/aatelier.png Assets/Artwork/aweald.png
     Assets/Artwork/rpolar.png Assets/Artwork/rthrust.png Assets/Artwork/rdiode.png Assets/Artwork/rdiscrete.png Assets/Artwork/rdesk.png Assets/Artwork/rclear.png Assets/Artwork/rstepped.png Assets/Artwork/rair.png Assets/Artwork/rcurve.png
     Assets/Artwork/rtapcloud.png Assets/Artwork/rbloom.png Assets/Artwork/rdualdig.png Assets/Artwork/rhallprime.png Assets/Artwork/rvoid.png Assets/Artwork/rgated.png Assets/Artwork/rspin.png Assets/Artwork/rthrob.png Assets/Artwork/rring.png Assets/Artwork/cslicer.png Assets/Artwork/charmonizer.png Assets/Artwork/ctimebend.png Assets/Artwork/czap.png Assets/Artwork/cfreqshift.png Assets/Artwork/cfreeze.png Assets/Artwork/cglitch.png Assets/Artwork/cbitcrush.png Assets/Artwork/cgrain.png Assets/Artwork/sdvergr.png Assets/Artwork/sseidr.png Assets/Artwork/smimir.png)
 set(CHIMERA_MODEL_ARTWORK p808 pcentaur prat pm87 pdyna pdiamond pqtron pmutron pmuff pface pbender prc prange pmicro aglass abrit a515 arect amark asvt agk ahybrid rsslvca r1176 rla2a rn73 rv5 risa rssleq rn73eq rpultec rce2 rdimension rstone rmistress reddy rpulsar r2290 rre201 rmemory remt rlex rspring cmesa campeg cbassman cdelta pfet pmu pbddi pb3k pm82 paw3 pwool pfactory pep plpb achim30 aorange abassman asubway amatchless adumble aeich)
@@ -959,3 +960,8 @@ juce_add_console_app(ChimeraTrackingCheck PRODUCT_NAME "Chimera Tracking Check")
 target_sources(ChimeraTrackingCheck PRIVATE Tools/Tracking/TrackingCheck.cpp)
 target_include_directories(ChimeraTrackingCheck PRIVATE Source Tools/Tracking)
 target_link_libraries(ChimeraTrackingCheck PRIVATE ChimeraAmpMatrix ChimeraArtwork ChimeraManual juce::juce_cryptography juce::juce_audio_utils juce::juce_dsp)
+juce_add_console_app(ChimeraAmpExpansionTests PRODUCT_NAME "Chimera Amp Expansion Tests")
+target_sources(ChimeraAmpExpansionTests PRIVATE Tests/AmpExpansionTests.cpp)
+target_include_directories(ChimeraAmpExpansionTests PRIVATE Source)
+target_link_libraries(ChimeraAmpExpansionTests PRIVATE ChimeraAmpMatrix ChimeraArtwork ChimeraManual juce::juce_cryptography juce::juce_audio_utils juce::juce_dsp)
+add_test(NAME ChimeraAmpExpansionTests COMMAND ChimeraAmpExpansionTests)

@@ -12,12 +12,12 @@ class AmpCatalogTests(unittest.TestCase):
         self.catalog=build_catalog()
         self.amps={m['id']:m for m in self.catalog['models'] if m['location']=='rig'}
     def keys(self, mid):return {c['id']:c for c in self.amps[mid]['controls']}
-    def test_28_active_29_serialized_amp_targets(self):
-        self.assertEqual(len(self.amps),29)
-        self.assertEqual(sum(m.get('active',True) for m in self.amps.values()),28)
+    def test_34_active_35_serialized_amp_targets(self):
+        self.assertEqual(len(self.amps),35)
+        self.assertEqual(sum(m.get('active',True) for m in self.amps.values()),34)
         self.assertFalse(self.amps['planned.amp.engl']['active'])
         self.assertTrue(self.amps['planned.amp.engl-e670fe']['active'])
-        self.assertEqual(len(self.catalog['models']),116)
+        self.assertEqual(len(self.catalog['models']),122)
     def test_all_existing_and_planned_have_model_specific_panels(self):
         self.assertEqual(set(self.amps),set(amp_panels()))
         for m in self.amps.values():self.assertTrue(m['controls']);self.assertTrue(m['amp_panel']['channels'])
@@ -153,6 +153,19 @@ class AmpCatalogTests(unittest.TestCase):
         self.assertEqual(len(self.amps['planned.amp.dr103']['amp_panel']['input_routes']),5)
         aurora=self.amps['planned.amp.aurora'];self.assertEqual(aurora['amp_panel']['review_status'],PENDING)
         self.assertFalse(any('gain' in k for k in self.keys('planned.amp.aurora')))
+    def test_six_appended_heads_panels(self):
+        tr=self.amps['planned.amp.classic-reverb-signature'];self.assertEqual(tr['amp_panel']['review_status'],REVIEWED)
+        keys=self.keys('planned.amp.classic-reverb-signature')
+        self.assertEqual(keys['hw.gain_structure']['options'],['UP','MIDDLE','DOWN']);self.assertEqual(keys['hw.eq']['options'],['EQ1','EQ2'])
+        for k in ('hw.fet','hw.fet_gain','hw.bypass','hw.reverb_send','hw.reverb_return','hw.contour','hw.power'):self.assertIn(k,keys)
+        tk=self.keys('planned.amp.imperial-mk2')
+        for k in ('hw.rhythm.volume','hw.rhythm.treble','hw.rhythm.bass'):self.assertEqual(tk[k]['channels'],['rhythm'])
+        for k in ('hw.lead.volume','hw.lead.tone','hw.lead.mid_bite'):self.assertEqual(tk[k]['channels'],['lead'])
+        self.assertEqual(set(self.keys('planned.amp.express')),{'hw.volume','hw.treble','hw.middle','hw.bass','hw.presence'})
+        self.assertNotIn('hw.master',self.keys('planned.amp.express'))
+        self.assertEqual(self.keys('planned.amp.thunderbolt')['hw.power']['options'],['35 W','45 W','60 W'])
+        for key in ('planned.amp.od-100','planned.amp.mk50-2'):self.assertEqual(self.amps[key]['amp_panel']['review_status'],PENDING)
+        for key in ('planned.amp.imperial-mk2','planned.amp.express','planned.amp.thunderbolt'):self.assertEqual(self.amps[key]['amp_panel']['review_status'],PARTIAL)
     def test_invalid_initial_channel_rejected(self):
         self.amps['legacy.amp.0']['amp_panel']['initial_channel']='absent'
         with self.assertRaises(ValueError):validate_amp_panels(self.catalog['models'])
