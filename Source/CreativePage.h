@@ -162,10 +162,11 @@ public:
         const auto stage=display.toFloat();
         g.setColour(panelColour);g.fillRoundedRectangle(stage,5);g.setColour(edgeColour);g.drawRoundedRectangle(stage.reduced(.5f),5,1);
         const int m=model();
-        if(m!=0 && m!=3){   // the model's procedural face, with what it does in words
-            art::rackSurface(g,stage.reduced(8,34),art::creativeSurface(m));
-            g.setColour(juce::Colour(0xff0d1010).withAlpha(.55f));g.fillRoundedRectangle(stage.reduced(8,34),4);
-        }
+        // These fascias remain behind live JUCE layouts; the Slicer and Laser
+        // graphs retain their original opaque, high-contrast drawing surface.
+        art::rackSurface(g,stage.reduced(8,34),art::creativeSurface(m));
+        g.setColour(juce::Colour(0xff0d1010).withAlpha(m==0 || m==3 ? .76f : .55f));
+        g.fillRoundedRectangle(stage.reduced(8,34),4);
         g.setColour(mutedColour);g.setFont(juce::FontOptions(9.f,juce::Font::bold));
         g.drawText("PLACEMENT",placementLabel,juce::Justification::centredLeft);
     }
