@@ -158,8 +158,15 @@ inline ModelStyle surfaceStyle(Surface surface) {
 }
 struct RasterBank {
     std::array<juce::Image,static_cast<size_t>(Surface::count)> images;
+    std::array<juce::Image,3> synthPanelBodies;
     RasterBank() {
         const lifecycle::Scope trace("artwork.bank.create", this);
+        static constexpr const char* panelNames[]{"sdvergrpanel_png", "sseidrpanel_png", "smimirpanel_png"};
+        for(size_t i=0;i<synthPanelBodies.size();++i){
+            int size=0;
+            if(const auto* data=ChimeraArtworkData::getNamedResource(panelNames[i],size))
+                synthPanelBodies[i]=juce::ImageFileFormat::loadFrom(data,static_cast<size_t>(size));
+        }
         constexpr std::array<const char*,static_cast<size_t>(Surface::count)> names{
             "ravenworkbench_jpg","ravenemblem_png","p808_jpg","pcentaur_jpg","prat_jpg","pm87_jpg","pdyna_jpg","pdiamond_jpg","pqtron_jpg","pmutron_jpg","pmuff_jpg","pface_jpg","pbender_jpg","prc_jpg","prange_jpg","pmicro_jpg","aglass_jpg","abrit_jpg","a515_jpg","arect_jpg","amark_jpg","asvt_jpg","agk_jpg","ahybrid_jpg","rsslvca_jpg","r1176_jpg","rla2a_jpg","rn73_jpg","rv5_jpg","risa_jpg","rssleq_jpg","rn73eq_jpg","rpultec_jpg","rce2_jpg","rdimension_jpg","rstone_jpg","rmistress_jpg","reddy_jpg","rpulsar_jpg","r2290_jpg","rre201_jpg","rmemory_jpg","remt_jpg","rlex_jpg","rspring_jpg","cmesa_jpg","campeg_jpg","cbassman_jpg","cdelta_jpg","pfet_jpg","pmu_jpg","pbddi_jpg","pb3k_jpg","pm82_jpg","paw3_jpg","pwool_jpg","pfactory_jpg","pep_jpg","plpb_jpg","achim30_jpg","aorange_jpg","abassman_jpg","asubway_jpg","amatchless_jpg","adumble_jpg","aeich_jpg","acinder_jpg","airon_jpg","afourfold_jpg","aclassictube_jpg","amonolith_jpg","anightharvest_jpg","ahotlead_jpg","abluestorm_jpg","pyellowasym_jpg","pobsession_jpg","pplus_jpg","pdualcircuit_jpg","pmanualwah_jpg","pgraphiceq_jpg","pchorus_jpg","pdimension_jpg","pphase_jpg","pflange_jpg","pvibrato_jpg","ptremolo_jpg","pmonoctave_jpg","pspectraloctave_jpg","aspecialedition_jpg","anastrond_png","aniflheimr_png","pparaeq_jpg","pmulticomp_jpg","ptightboost_jpg","ppowerwah_jpg","pbasssynth_jpg","pdreadfulperil_jpg","pseveneq_jpg","pmultiwah_jpg","poctavefuzz_jpg","pvioletrage_jpg","pfiredrake_jpg","ppitchbend_jpg","acrystal_png","abluestack_png","aeightyfire_png","afortress_png","anorthlight_png","rpolar_png","rthrust_png","rdiode_png","rdiscrete_png","rdesk_png","rclear_png","rstepped_png","rair_png","rcurve_png","rtapcloud_png","rbloom_png","rdualdig_png","rhallprime_png","rvoid_png","rgated_png","rspin_png","rthrob_png","rring_png","cslicer_png","charmonizer_png","ctimebend_png","czap_png","cfreqshift_png","cfreeze_png","cglitch_png","cbitcrush_png","cgrain_png","sdvergr_png","sseidr_png","smimir_png"
         };
@@ -188,6 +195,7 @@ struct RasterBank {
     }
     ~RasterBank() {
         const lifecycle::Scope trace("artwork.bank.destroy", this);
+        synthPanelBodies.fill({});
         images.fill({}); // Release all native GPU resources before END is logged.
     }
 };
@@ -303,6 +311,18 @@ inline void rack(juce::Graphics& g,juce::Rectangle<float> r,int family,int model
 // 1.10 SYNTH engine strips behind the SYNTH page's top bar. `named`: the
 // named right end keeps its proportions, the textured rest stretches;
 // otherwise only the texture is drawn (the controls name the engine).
+inline void synthPanelBody(juce::Graphics& g,juce::Rectangle<float> bounds,int type) {
+    if(bounds.isEmpty())return;
+    const juce::SharedResourcePointer<RasterBank> bank;
+    const auto& panel=bank->synthPanelBodies[static_cast<size_t>(juce::jlimit(0,2,type))];
+    if(panel.isValid()){
+        g.setColour(juce::Colours::white);
+        g.drawImage(panel,bounds,juce::RectanglePlacement::stretchToFit);
+    }else{
+        g.setColour(juce::Colour(0xff182124));
+        g.fillRect(bounds);
+    }
+}
 inline Surface synthSurface(int type) {
     static constexpr std::array<Surface,3> strips{{Surface::sdvergr,Surface::sseidr,Surface::smimir}};
     return strips[static_cast<size_t>(juce::jlimit(0,2,type))];

@@ -134,6 +134,16 @@ def build(root, fontfile):
             draw.text((2322,28),label,font=ImageFont.truetype(fontfile,29),fill="#ecedf0",anchor="lm")
             for j in range(4): motif(draw,kind,(70+j*550,10,479,36),accent)
             img.save(art/(key+".png"),optimize=True)
+            # Full chassis behind the real section boxes. No baked controls, labels, or grids.
+            # The separate narrow strip remains available for compact surfaces.
+            body=Image.blend(Image.new("RGBA",(1180,650),"#090d13"),
+                             metal(ref,(1180,650),finish), .58)
+            edge=ImageDraw.Draw(body)
+            bevel(edge,(1,1,1178,648),9)
+            rule=tuple(round(v*.55) for v in rgb(finish))
+            edge.line((10,5,1169,5),fill=rule,width=2)
+            edge.line((10,644,1169,644),fill=rule,width=2)
+            body.save(art/(key+"panel.png"),optimize=True)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

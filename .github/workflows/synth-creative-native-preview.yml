@@ -14,6 +14,9 @@ on:
       - 'Assets/Artwork/sdvergr.png'
       - 'Assets/Artwork/sseidr.png'
       - 'Assets/Artwork/smimir.png'
+      - 'Assets/Artwork/sdvergrpanel.png'
+      - 'Assets/Artwork/sseidrpanel.png'
+      - 'Assets/Artwork/smimirpanel.png'
       - '.github/workflows/synth-creative-native-preview.yml'
       - 'Tools/generate_synth_creative_fascias.py'
   workflow_dispatch:
@@ -39,14 +42,14 @@ jobs:
           cmake --build build-art --target ChimeraSynthTests ChimeraCreativeTests ChimeraAmpMatrix_VST3 --parallel 2
       - name: Capture test editors under Xvfb and run their full suites
         run: |
-          export SYNTH_PAGE_SNAPSHOT="$PWD/native-preview" CHIMERA_CREATIVE_SNAPSHOTS="$PWD/native-preview"
+          export SYNTH_PAGE_SNAPSHOT="$PWD/native-preview" SYNTH_PAGE_ENGINE_VARIANTS=1 CHIMERA_CREATIVE_SNAPSHOTS="$PWD/native-preview"
           export XDG_CONFIG_HOME="$RUNNER_TEMP/chimera-art-config" XDG_DATA_HOME="$RUNNER_TEMP/chimera-art-data"
           mkdir -p native-preview "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
           xvfb-run --auto-servernum --server-args="-screen 0 2560x1440x24" sh -c 'openbox > /dev/null 2>&1 & exec ctest --test-dir build-art -R "^(ChimeraSynthTests|ChimeraCreativeTests)$" --output-on-failure --no-tests=error'
           git rev-parse HEAD > native-preview/source-commit.txt
           echo 'Linux native JUCE test editor, demonstration settings, not DAW captures or public release binaries.' > native-preview/provenance.txt
           cd native-preview
-          for name in synth_page_100 synth_page_150 creative-slicer creative-laser creative-glitch; do test -s "$name.png"; done
+          for name in synth_page_100 synth_page_150 synth_dvergr_panel synth_seidr_panel synth_mimir_panel creative-slicer creative-laser creative-glitch; do test -s "$name.png"; done
           sha256sum ./*.png > SHA256SUMS.txt
       - uses: actions/upload-artifact@v6
         with:
