@@ -1959,7 +1959,7 @@ function renderManualExamples(lang, t, frame, openZoom) {
    return section;
  };
  const mount=(el,target,before,first)=>{
-   (document.getElementById(el.id)||{}).remove?.();
+   document.getElementById(el.id)?.remove();
    const node=document.getElementById(target);
    if(!node)return;
    if(first)node.prepend(el);
@@ -1967,7 +1967,7 @@ function renderManualExamples(lang, t, frame, openZoom) {
    else node.after(el);
  };
  [
-   ['easy','easyBody',0],['amps','headArtworkNote',1],['pre','preModels',2],
+   ['easy','easyBody',0],['amps','ampModels',1],['pre','preModels',2],
    ['post','post',3],['creative','creative',4],['synth','synthPageIntro',5]
  ].forEach(([id,target,i])=>{
    const [title,alt,a,b,c]=t.steps[i], view=frame(VISUAL_CARDS[i],alt,VISUAL_IMAGES[i]);
@@ -1978,7 +1978,7 @@ function renderManualExamples(lang, t, frame, openZoom) {
      document.getElementById(el.id)?.remove();
      if(ref)ref.before(el);
      else panel.append(el);
-   } else mount(el,target,id==='pre'||id==='easy');
+   } else mount(el,target,id==='pre'||id==='easy'||id==='amps');
  });
  const pair=document.createElement('div');
  pair.id='manual-mode-screens';
