@@ -529,6 +529,24 @@ private:
     ChimeraProcessor& processor;
 };
 
+// The grip in an effect panel's header: dragging it moves the effect in the rack.
+struct FxGrip : juce::Component, juce::SettableTooltipClient {
+    std::function<void()> began;std::function<void(const juce::MouseEvent&)> moved,ended;
+    FxGrip() {setMouseCursor(juce::MouseCursor::DraggingHandCursor);}
+    void paint(juce::Graphics& g) override {
+        g.setColour(mutedColour.withAlpha(held?1.f:isMouseOver()?.85f:.5f));
+        const auto r=getLocalBounds().toFloat();const float step=4.f;const int columns=juce::jlimit(2,6,int(r.getWidth()/step));
+        const float x0=r.getCentreX()-(columns-1)*step/2,y0=r.getCentreY()-step/2;
+        for(int c=0;c<columns;++c)for(int row=0;row<2;++row)g.fillEllipse(x0+c*step-1,y0+row*step-1,2,2);
+    }
+    void mouseEnter(const juce::MouseEvent&) override {repaint();}
+    void mouseExit(const juce::MouseEvent&) override {repaint();}
+    void mouseDown(const juce::MouseEvent& e) override {if(e.mods.isPopupMenu())return;held=true;repaint();if(began)began();}
+    void mouseDrag(const juce::MouseEvent& e) override {if(held && moved)moved(e);}
+    void mouseUp(const juce::MouseEvent& e) override {if(!held)return;held=false;repaint();if(ended)ended(e);}
+    bool held{};
+};
+
 class SynthPage final : public juce::Component,private juce::Timer,private juce::ListBoxModel {
 public:
     explicit SynthPage(ChimeraProcessor& owner):processor(owner),state(owner.parameters()),filter(state,owner.getSampleRate()>0?owner.getSampleRate():48000.0),
@@ -706,7 +724,14 @@ public:
             for(int side=0;side<2;++side){auto b=std::make_unique<juce::ArrowButton>(juce::String(specs[size_t(e)].name)+(side==0?" earlier":" later"),side==0?.5f:0.f,mutedColour);
                 b->setComponentID(juce::String(specs[size_t(e)].on).dropLastCharacters(2)+(side==0?"Earlier":"Later"));b->setTitle(b->getName());
                 b->setTooltip(side==0?"Move this effect one place earlier in the rack":"Move this effect one place later in the rack");
-                b->onClick=[this,e,side]{moveEffect(e,side==0?-1:1);};panel.move[size_t(side)]=static_cast<juce::ArrowButton*>(add(std::move(b)));}}
+                b->onClick=[this,e,side]{moveEffect(e,side==0?-1:1);};panel.move[size_t(side)]=static_cast<juce::ArrowButton*>(add(std::move(b)));}
+            // A grip to drag the effect to any place in the rack (docs/SYNTH_EFFECT_DRAG.md).
+            {auto grip=std::make_unique<FxGrip>();grip->setName(juce::String(specs[size_t(e)].name)+" drag");grip->setTitle(grip->getName());
+             grip->setComponentID(juce::String(specs[size_t(e)].on).dropLastCharacters(2)+"Grip");
+             grip->setTooltip("Drag to move this effect to another place in the rack. Releasing outside the rack leaves the order as it is.");
+             grip->began=[this,e]{beginEffectDrag(e);};grip->moved=[this](const juce::MouseEvent& m){dragEffectTo(m.getEventRelativeTo(this).getPosition());};
+             grip->ended=[this](const juce::MouseEvent& m){dropEffect(m.getEventRelativeTo(this).getPosition());};
+             panel.grip=static_cast<FxGrip*>(add(std::move(grip)));}}
          fxDelaySync=add(std::make_unique<Choice>(state,"synthFxDelaySync",synthFxDelaySyncNames(),"Delay time: Free uses TIME; the others follow the host tempo (120 BPM without one). D is dotted, T a triplet. At most 2 s."));
          fxDelayPingPong=add(std::make_unique<Toggle>(state,"synthFxDelayPingPong","PING-PONG"));
          static_cast<juce::TextButton*>(fxDelayPingPong)->setTooltip("On: the repeats alternate between left and right. Off: each side repeats on its own.");}
@@ -903,6 +928,7 @@ public:
          for(int place=0;place<synthEffectCount;++place){const int e=order[size_t(place)];auto r=areas[size_t(place)].reduced(8,6);auto& panel=fxPanels[size_t(e)];
             auto head=r.removeFromTop(20);panel.on->setBounds(head.removeFromLeft(74));r.removeFromTop(6);
             panel.move[1]->setBounds(head.removeFromRight(16).reduced(2,4));head.removeFromRight(2);panel.move[0]->setBounds(head.removeFromRight(16).reduced(2,4));
+            panel.grip->setBounds(head.reduced(4,3));
             panel.move[0]->setEnabled(place>0);panel.move[1]->setEnabled(place<synthEffectCount-1);panel.move[0]->setAlpha(place>0?1.f:.3f);panel.move[1]->setAlpha(place<synthEffectCount-1?1.f:.3f);
             if(e==synthFxDelay){auto row=r.removeFromTop(20);fxDelayPingPong->setBounds(row.removeFromRight(78));row.removeFromRight(4);fxDelaySync->setBounds(row);r.removeFromTop(6);}
             const int count=int(panel.knobs.size()),perRow=count==4?2:count,rows=(count+perRow-1)/perRow,rowHeight=juce::jmin(76,r.getHeight()/rows);
@@ -1003,6 +1029,37 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
         GraphParameter parameter(state,"synthFxOrder");parameter.begin();parameter.set(float(synthFxOrderIndex(order)));parameter.end();
         resized();repaint();
     }
+    // Dragging an effect by its grip: the place under the pointer is marked, and releasing there moves the effect to
+    // it as one host gesture - the effects between shift by one. Outside the rack nothing is marked and nothing moves.
+    int effectPlaceAt(juce::Point<int> p) const {
+        const auto areas=effectPanels();
+        if(p.y<areas[0].getY()-24 || p.y>areas[0].getBottom()+24 || p.x<areas[0].getX()-24 || p.x>areas[size_t(synthEffectCount-1)].getRight()+24)return -1;
+        for(int place=0;place<synthEffectCount-1;++place)if(p.x<(areas[size_t(place)].getRight()+areas[size_t(place+1)].getX())/2)return place;
+        return synthEffectCount-1;
+    }
+    int effectPlace(int effect) const {const auto order=synthFxOrder(effectOrder());for(int k=0;k<synthEffectCount;++k)if(order[size_t(k)]==effect)return k;return -1;}
+    void placeEffect(int effect,int to) {
+        auto order=synthFxOrder(effectOrder());const int from=effectPlace(effect);
+        if(from<0 || to<0 || to>=synthEffectCount || to==from)return;
+        if(from<to)std::rotate(order.begin()+from,order.begin()+from+1,order.begin()+to+1);else std::rotate(order.begin()+to,order.begin()+from,order.begin()+from+1);
+        GraphParameter parameter(state,"synthFxOrder");parameter.begin();parameter.set(float(synthFxOrderIndex(order)));parameter.end();
+        resized();repaint();
+    }
+    void beginEffectDrag(int effect) {if(effect<0 || effect>=synthEffectCount || lowerView!=1)return;dragEffect=effect;dragPlace=effectPlace(effect);repaint();}
+    void dragEffectTo(juce::Point<int> p) {if(dragEffect<0)return;const int place=effectPlaceAt(p);if(place!=dragPlace){dragPlace=place;repaint();}}
+    void dropEffect(juce::Point<int> p) {if(dragEffect<0)return;const int effect=dragEffect,place=effectPlaceAt(p);dragEffect=dragPlace=-1;repaint();if(place>=0)placeEffect(effect,place);}
+    int draggedEffect() const noexcept {return dragEffect;}
+    int dragTargetPlace() const noexcept {return dragPlace;}
+    void paintOverChildren(juce::Graphics& g) override {
+        if(dragEffect<0 || lowerView!=1)return;
+        const auto areas=effectPanels();const int from=effectPlace(dragEffect);
+        if(from>=0){g.setColour(accentColour.withAlpha(.12f));g.fillRoundedRectangle(areas[size_t(from)].toFloat(),5);}
+        if(dragPlace<0 || dragPlace==from)return;
+        // The edge the dragged effect will stand at: before the marked panel when it moves earlier, after it when later.
+        const auto target=areas[size_t(dragPlace)].toFloat();
+        g.setColour(accentColour);g.drawRoundedRectangle(target.reduced(1),5,1.5f);
+        g.fillRoundedRectangle(dragPlace<from?target.getX()-4:target.getRight()+1,target.getY()+4,3,target.getHeight()-8,1.5f);
+    }
     bool effectsShown() const noexcept {return lowerView==1;}
     void mouseDown(const juce::MouseEvent& e) override {
         if(!e.mods.isPopupMenu() || e.eventComponent==nullptr || e.eventComponent==this)return;
@@ -1073,7 +1130,8 @@ private:
         lowerView=juce::jlimit(0,2,view);
         fxButton.setToggleState(lowerView==1,juce::dontSendNotification);presetButton.setToggleState(lowerView==2,juce::dontSendNotification);
         for(auto* c:voiceView)c->setVisible(lowerView==0);
-        for(auto& panel:fxPanels){panel.on->setVisible(lowerView==1);for(auto* k:panel.knobs)k->setVisible(lowerView==1);for(auto* b:panel.move)b->setVisible(lowerView==1);}
+        for(auto& panel:fxPanels){panel.on->setVisible(lowerView==1);for(auto* k:panel.knobs)k->setVisible(lowerView==1);for(auto* b:panel.move)b->setVisible(lowerView==1);panel.grip->setVisible(lowerView==1);}
+        dragEffect=dragPlace=-1;   // leaving or entering the rack ends a drag without moving anything
         fxDelaySync->setVisible(lowerView==1);fxDelayPingPong->setVisible(lowerView==1);
         for(auto* c:presetView_)c->setVisible(lowerView==2);
         if(lowerView==0){showModTab(modTab);layoutMatrix();}
@@ -1247,7 +1305,7 @@ private:
     juce::Component matrixHolder;juce::Viewport matrixView;   // after the rows it shows; the page's `owned` controls outlive both
     std::array<juce::TextButton,3> modTabs;int modTab{};StepGraph seqGraph;Knob* seqSteps{};juce::Component* seqRate{};juce::Slider* seqSmooth{};juce::Component* seqRetrigger{};std::array<juce::Slider*,synthMacroCount> macros{};
     Scope scope;std::vector<Knob*> masterKnobs;
-    struct FxPanel {juce::Component* on{};std::vector<Knob*> knobs;std::array<juce::ArrowButton*,2> move{};};
-    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;int shownFxOrder{};juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
+    struct FxPanel {juce::Component* on{};std::vector<Knob*> knobs;std::array<juce::ArrowButton*,2> move{};FxGrip* grip{};};
+    juce::TextButton fxButton;std::array<FxPanel,synthEffectCount> fxPanels;int shownFxOrder{},dragEffect{-1},dragPlace{-1};juce::Component* fxDelaySync{};juce::Component* fxDelayPingPong{};std::vector<juce::Component*> voiceView;
 };
 } // namespace spectralforge::synthUI

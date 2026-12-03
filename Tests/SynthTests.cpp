@@ -1248,6 +1248,48 @@ void processorInsertsAndPage() {
       require(synthFxOrder(order())==std::array<int,synthEffectCount>{1,0,4,2,3} && x("synthFxEqOn")<x("synthFxDelayOn") && x("synthFxChorusOn")<x("synthFxEqOn"),"EARLIER twice does not move the EQ two places");
       {std::vector<juce::Rectangle<int>> taken;for(const char* id:{"synthFxChorusOn","synthFxChorusEarlier","synthFxChorusLater","synthFxDelayOn","synthFxDelayEarlier","synthFxDelayLater","synthFxDelaySync","synthFxDelayPingPong"}){
           auto* c=page.control(id);const auto area=page.getLocalArea(c->getParentComponent(),c->getBounds());for(const auto& t:taken)require(!t.intersects(area),std::string("An effect's arrows overlap another control: ")+id);taken.push_back(area);}}
+      // Dragging a panel by its grip (docs/SYNTH_EFFECT_DRAG.md): the rack is {Phaser, Chorus, EQ, Delay, Reverb} here.
+      {const auto centre=[&](const char* id){auto* c=page.control(id);return page.getLocalArea(c->getParentComponent(),c->getBounds()).getCentre();};
+       const auto now=[&]{return synthFxOrder(order());};
+       require(now()==std::array<int,synthEffectCount>{1,0,4,2,3},"The drag test does not start from the expected order");
+       for(const char* id:{"synthFxChorusGrip","synthFxPhaserGrip","synthFxDelayGrip","synthFxReverbGrip","synthFxEqGrip"}){auto* c=page.control(id);
+           require(c!=nullptr && c->isVisible() && c->getWidth()>=12 && c->getHeight()>=8,std::string("An effect has no usable grip: ")+id);}
+       {std::vector<juce::Rectangle<int>> taken;for(const char* id:{"synthFxDelayOn","synthFxDelayGrip","synthFxDelayEarlier","synthFxDelayLater","synthFxDelaySync","synthFxDelayPingPong","synthFxPhaserOn","synthFxPhaserGrip","synthFxPhaserEarlier"}){
+           auto* c=page.control(id);const auto area=page.getLocalArea(c->getParentComponent(),c->getBounds());for(const auto& t:taken)require(!t.intersects(area),std::string("A grip overlaps another control: ")+id);taken.push_back(area);}}
+       // The place under the pointer.
+       require(page.effectPlaceAt(centre("synthFxPhaserOn"))==0 && page.effectPlaceAt(centre("synthFxEqOn"))==2 && page.effectPlaceAt(centre("synthFxReverbOn"))==4,"A point in a panel does not name its place");
+       require(page.effectPlaceAt({centre("synthFxEqOn").x,2})==-1 && page.effectPlaceAt({-200,centre("synthFxEqOn").y})==-1,"A point away from the rack names a place");
+       // Chorus (place 1) dragged onto the last panel: the effects between move one place earlier. One host gesture.
+       writes.gestures=0;writes.changes.clear();
+       page.beginEffectDrag(synthFxChorus);require(page.draggedEffect()==synthFxChorus && page.dragTargetPlace()==1,"A drag does not start at the effect's own place");
+       page.dragEffectTo(centre("synthFxDelayOn"));require(page.dragTargetPlace()==3 && now()==std::array<int,synthEffectCount>{1,0,4,2,3} && writes.changes.empty(),"Dragging over a panel moves the effect before the release");
+       page.dragEffectTo(centre("synthFxReverbOn"));page.dropEffect(centre("synthFxReverbOn"));pumpNow();
+       require(now()==std::array<int,synthEffectCount>{1,4,2,3,0} && page.draggedEffect()==-1 && writes.gestures==2 && writes.changes.size()==1,"Dropping the chorus on the last place does not move it there as one host gesture");
+       require(x("synthFxReverbOn")<x("synthFxChorusOn") && x("synthFxPhaserOn")<x("synthFxEqOn") && x("synthFxEqOn")<x("synthFxDelayOn"),"The panels do not follow a drop");
+       require(!page.control("synthFxChorusLater")->isEnabled() && page.control("synthFxChorusEarlier")->isEnabled(),"The arrows do not follow a drop");
+       // Reverb (place 3) dragged to the first place: the effects between move one place later.
+       page.beginEffectDrag(synthFxReverb);page.dropEffect(centre("synthFxPhaserOn"));pumpNow();
+       require(now()==std::array<int,synthEffectCount>{3,1,4,2,0},"Dropping the reverb on the first place does not move it there");
+       // Released on its own place, or away from the rack: nothing changes and the host hears nothing.
+       writes.gestures=0;writes.changes.clear();
+       page.beginEffectDrag(synthFxEq);page.dropEffect(centre("synthFxEqOn"));pumpNow();
+       page.beginEffectDrag(synthFxEq);page.dragEffectTo({centre("synthFxEqOn").x,2});require(page.dragTargetPlace()==-1,"Away from the rack a place stays marked");page.dropEffect({centre("synthFxEqOn").x,2});pumpNow();
+       require(now()==std::array<int,synthEffectCount>{3,1,4,2,0} && writes.gestures==0 && writes.changes.empty() && page.draggedEffect()==-1,"A drop on the same place or outside the rack changes the order");
+       // Leaving the rack view ends a drag; a drop after that does nothing.
+       page.beginEffectDrag(synthFxDelay);page.showEffects(false);require(page.draggedEffect()==-1,"Leaving the rack does not end a drag");
+       page.dropEffect({0,0});page.beginEffectDrag(synthFxDelay);require(page.draggedEffect()==-1,"A drag starts while the rack is hidden");
+       page.showEffects(true);pumpNow();require(now()==std::array<int,synthEffectCount>{3,1,4,2,0} && writes.changes.empty(),"An ended drag moved an effect");
+       // The grip itself: a press, a move and a release on the component do the same.
+       {auto* grip=page.control("synthFxPhaserGrip");const auto at=[&](juce::Point<int> pagePoint){return grip->getLocalPoint(&page,pagePoint).toFloat();};
+        const auto event=[&](juce::Point<int> pagePoint,bool down){return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),at(pagePoint),down?juce::ModifierKeys::leftButtonModifier:juce::ModifierKeys(),
+            juce::MouseInputSource::defaultPressure,0,0,0,0,grip,grip,juce::Time::getCurrentTime(),at(centre("synthFxPhaserGrip")),juce::Time::getCurrentTime(),1,true);};
+        const auto target=centre("synthFxChorusOn");
+        grip->mouseDown(event(centre("synthFxPhaserGrip"),true));grip->mouseDrag(event(target,true));require(page.draggedEffect()==synthFxPhaser && page.dragTargetPlace()==4,"The grip does not start a drag");
+        grip->mouseUp(event(target,false));pumpNow();
+        require(now()==std::array<int,synthEffectCount>{3,4,2,0,1},"Dragging the phaser's grip to the last panel does not move it there");}
+       // Back to the order the checks below expect.
+       put("synthFxOrder",float(synthFxOrderIndex({1,0,4,2,3})));pumpNow();page.updateModes();
+       require(now()==std::array<int,synthEffectCount>{1,0,4,2,3},"The order was not restored after the drag test");}
       // Check the unchanged parameter identity through preset, A/B and
       // project state with a non-default permutation, independent of automation.
       const int firstOrder=order();
@@ -1489,12 +1531,15 @@ void processorInsertsAndPage() {
             {auto* q=p->parameters().getParameter("synthResonance");q->setValueNotifyingHost(.4f);}(void)page.currentPresetEdited();}
         page.refreshModulation();
         page.updateModes();page.resized();
+        if(std::getenv("SYNTH_PAGE_DRAG") && page.effectsShown()){   // the chorus held over the reverb's place
+            auto* c=page.control("synthFxReverbOn");page.beginEffectDrag(synthFxChorus);page.dragEffectTo(page.getLocalArea(c->getParentComponent(),c->getBounds()).getCentre());}
         for(const float scale:{1.f,1.5f}){
             juce::Image image(juce::Image::ARGB,int(page.getWidth()*scale),int(page.getHeight()*scale),true);
             {juce::Graphics g(image);g.fillAll(juce::Colour(0xff111616));g.drawImageAt(page.createComponentSnapshot(page.getLocalBounds(),true,scale),0,0);}   // on the editor's dark background
             auto out=juce::File(dir).getChildFile("synth_page_"+juce::String(int(scale*100))+".png");out.deleteFile();
             auto stream=out.createOutputStream();require(stream && juce::PNGImageFormat().writeImageToStream(image,*stream),"Cannot write the SYNTH page snapshot");
         }
+        page.dropEffect({-1000,-1000});   // a snapshot drag moves nothing
         // Capture the same controls at all three engine finishes. Compare a body
         // pixel below the header so a header-only colour change cannot pass.
         if(std::getenv("SYNTH_PAGE_ENGINE_VARIANTS")){
