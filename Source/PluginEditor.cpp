@@ -1086,17 +1086,15 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
             const float y=float(rackRowY(position));const int family=rackOrder[(size_t)position];const auto& effect=effects[(size_t)family];
             if(rowShowsSecond(position) || !g.clipRegionIntersects({20,(int)y,1140,64}))continue;   // the second slot's row draws itself
             g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(20,y,1140,64,4);
-            spectralforge::art::rack(g,{296,y,864,64},family,effect.model.getSelectedId()-1);
+            spectralforge::art::compactRack(g,{296,y,864,64},family,effect.model.getSelectedId()-1);
             g.setColour(juce::Colour(spectralforge::modelInfo(family,effect.model.getSelectedId()-1).colour).withAlpha(.85f));g.fillRect(28.f,y+8,2.f,46.f);
             g.setColour(effect.enabled.getToggleState()?juce::Colour(0xffa5c1a0):line);g.fillEllipse(36,y+26,5,5);
             const float level=processor.postModuleLevel(position);
-            const bool physical=spectralforge::art::rackHasPhysicalHousing(family,effect.model.getSelectedId()-1);
-            const auto meterBox=spectralforge::art::rackMeterWindow(296.f,y,physical);
-            if(physical)spectralforge::art::rackPhysicalMeter(g,meterBox);
-            else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(meterBox,3.f);}
-            text(g,(physical?juce::String{}:juce::String("OUT  "))+juce::String(juce::Decibels::gainToDecibels(level,-60.f),1)+" dBFS",(int)meterBox.getX()+4,(int)y+17,(int)meterBox.getWidth()-8,14,8.5f,ink,juce::Justification::centred);
+            const auto meterBox=spectralforge::art::compactRackMeterWindow(296.f,y);
+            spectralforge::art::rackPhysicalMeter(g,meterBox);
+            text(g,juce::String(juce::Decibels::gainToDecibels(level,-60.f),1)+" dBFS",(int)meterBox.getX()+4,(int)y+17,(int)meterBox.getWidth()-8,14,8.5f,ink,juce::Justification::centred);
             const float amount=juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(level,-60.f)+60.f)/60.f);
-            const float segmentStep=physical?3.4f:6.f;
+            const float segmentStep=spectralforge::art::compactRackMeterSegmentStep;
             for(int segment=0;segment<16;++segment){g.setColour(segment<float(amount*16)?(level>=1?juce::Colour(0xffe49b73):juce::Colour(0xffa5c1a0)):line);g.fillRect(meterBox.getX()+8.f+segment*segmentStep,y+35,segmentStep-2.f,5.f);}
         }
     } else if(page==0 && !(cabRoom && cabRoom->isVisible())) {
@@ -1223,7 +1221,7 @@ void ChimeraEditor::layoutControls()
         int count=0;for(auto& attachment:effect.attachments)if(attachment)++count;const int cell=692/count;
         for(int k=0;k<count;++k){const int controlWidth=juce::jmin(144,cell-7),x=458+k*cell+(cell-controlWidth)/2;effect.labels[(size_t)k].setBounds(x,y+2,controlWidth,16);effect.controls[(size_t)k].setTextBoxStyle(juce::Slider::TextBoxRight,false,68,22);effect.controls[(size_t)k].setBounds(x,y+17,controlWidth,45);}
     }
-    delaySync.setBounds(297,rackRowY(4)+1,47,15);
+    delaySync.setBounds(spectralforge::art::compactRackSyncBounds(296,rackRowY(4)));
     diVoice.setBounds(32,616,60,20);lowAmpMix.setBounds(90,615,158,23);diNote.setVisible(false);
     lowCompLabel.setBounds(253,616,43,20);lowComp.setSliderStyle(juce::Slider::LinearHorizontal);lowComp.setTextBoxStyle(juce::Slider::TextBoxRight,false,37,20);lowComp.setBounds(296,615,82,23);
     const bool matrix=lastMode==2,split=matrix || (lastMode==1 && lastDualCross); const int count=lastMode==0 ? 1 : lastMode==1 ? 2 : 3;

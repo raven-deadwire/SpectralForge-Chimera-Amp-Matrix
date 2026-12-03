@@ -107,24 +107,22 @@ public:
     void paint(juce::Graphics& g) override {
         const float w = float(getWidth());const int m = selectedModel();
         g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(0, 0, w, 64, 4);
-        art::rack(g, {276, 0, w - 276, 64}, family, m);
+        art::compactRack(g, {276, 0, w - 276, 64}, family, m);
         g.setColour(juce::Colour(modelInfo(family, m).colour).withAlpha(.85f));g.fillRect(8.f, 8.f, 2.f, 46.f);
         g.setColour(enabled.getToggleState() ? lit : line);g.fillEllipse(16, 26, 5, 5);
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
-        const bool physical=art::rackHasPhysicalHousing(family,m);
-        const auto meterBox=art::rackMeterWindow(276.f,0.f,physical);
-        if(physical)art::rackPhysicalMeter(g,meterBox);
-        else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(meterBox,3.f);}
+        const auto meterBox=art::compactRackMeterWindow(276.f,0.f);
+        art::rackPhysicalMeter(g,meterBox);
         g.setColour(ink);g.setFont(juce::FontOptions(8.5f));
-        g.drawText((physical?juce::String{}:juce::String("OUT  ")) + juce::String(juce::Decibels::gainToDecibels(level,-60.f),1) + " dBFS",
+        g.drawText(juce::String(juce::Decibels::gainToDecibels(level,-60.f),1) + " dBFS",
                    (int)meterBox.getX()+4,17,(int)meterBox.getWidth()-8,14,juce::Justification::centred);
         const float amount=juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(level,-60.f)+60.f)/60.f);
-        const float segmentStep=physical?3.4f:6.f;
+        const float segmentStep=art::compactRackMeterSegmentStep;
         for(int segment=0;segment<16;++segment){g.setColour(segment<float(amount*16)?(level>=1?juce::Colour(0xffe49b73):lit):line);g.fillRect(meterBox.getX()+8.f+segment*segmentStep,35.f,segmentStep-2.f,5.f);}
     }
     void resized() override {
         header.setBounds(28, 2, 116, 19);model.setBounds(28, 23, 182, 24);scope.setBounds(28, 47, 182, 15);
-        enabled.setBounds(221, 13, 43, 25);expand.setBounds(221, 42, 43, 19);sync.setBounds(277, 1, 47, 15);
+        enabled.setBounds(221, 13, 43, 25);expand.setBounds(221, 42, 43, 19);sync.setBounds(art::compactRackSyncBounds(276,0));
         const int cell = 692 / 3;
         for (int k = 0; k < 3; ++k) {
             const int controlWidth = juce::jmin(144, cell - 7), x = 438 + k * cell + (cell - controlWidth) / 2;

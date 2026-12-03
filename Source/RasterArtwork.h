@@ -278,14 +278,48 @@ inline void head(juce::Graphics& g,juce::Rectangle<float> r,int model) {
 // A compact rack has a much wider aspect ratio than its source render. Keep
 // the meter/handle section and mounting ears proportional; extend only the
 // undecorated centre fascia. This avoids oval screws and flattened VU meters.
-inline void rackSurface(juce::Graphics& g,juce::Rectangle<float> r,Surface surface) {
+// Compact POST lanes use the same destination columns for every model. Older
+// photos have different aspect ratios; cap the left slice before the live meter.
+inline constexpr int compactRackHardwareWidth=83,compactRackMeterX=86,compactRackMeterWidth=70;
+inline constexpr float compactRackMeterSegmentStep=3.4f;
+static_assert(compactRackHardwareWidth+3==compactRackMeterX);
+static_assert(compactRackMeterX+compactRackMeterWidth+3<162);
+inline float rackLeftFraction(Surface surface) noexcept {
+    switch(surface) {
+        case Surface::r2290: return .30f;
+        case Surface::rre201: return .35f;
+        case Surface::rmemory: return .27f;
+        case Surface::remt: return .26f;
+        case Surface::rlex: return .29f;
+        case Surface::rspring: return .23f;
+        case Surface::rsslvca: return .22f;
+        case Surface::r1176: return .35f;
+        case Surface::rla2a: return .28f;
+        case Surface::rn73: return .23f;
+        case Surface::rv5: return .24f;
+        case Surface::risa: return .24f;
+        case Surface::rssleq: return .27f;
+        case Surface::rn73eq: return .24f;
+        case Surface::rpultec: return .27f;
+        case Surface::rce2: return .24f;
+        case Surface::rdimension: return .26f;
+        case Surface::rstone: return .30f;
+        case Surface::rmistress: return .23f;
+        case Surface::reddy: return .24f;
+        case Surface::rpulsar: return .29f;
+        default: return .36f;
+    }
+}
+inline void rackSurface(juce::Graphics& g,juce::Rectangle<float> r,Surface surface,bool compact=false) {
     const juce::SharedResourcePointer<RasterBank> bank;
     const auto& source=bank->images[static_cast<size_t>(surface)];
     if(!source.isValid() || r.isEmpty()) return;
     const int w=source.getWidth(),h=source.getHeight();
-    const int leftEnd=juce::roundToInt(w*.36f),rightStart=juce::roundToInt(w*.92f);
+    const int leftEnd=juce::roundToInt(w*(compact?rackLeftFraction(surface):.36f)),rightStart=juce::roundToInt(w*.92f);
     const float scale=r.getHeight()/static_cast<float>(h);
-    const float leftWidth=leftEnd*scale,rightWidth=(w-rightStart)*scale;
+    const float naturalLeftWidth=leftEnd*scale;
+    const float leftWidth=compact?juce::jmin(float(compactRackHardwareWidth),naturalLeftWidth):naturalLeftWidth;
+    const float rightWidth=(w-rightStart)*scale;
     if(leftWidth+rightWidth>=r.getWidth()) {
         g.drawImage(source,r,juce::RectanglePlacement::centred);
         return;
@@ -299,16 +333,18 @@ inline void rackSurface(juce::Graphics& g,juce::Rectangle<float> r,Surface surfa
     draw(rightStart,w-rightStart,{r.getRight()-rightWidth,r.getY(),rightWidth,r.getHeight()});
 }
 inline void rack(juce::Graphics& g,juce::Rectangle<float> r,int family,int model) {rackSurface(g,r,rackStyle(family,model).surface);}
-inline bool rackHasPhysicalHousing(int family,int model) noexcept {
+inline void compactRack(juce::Graphics& g,juce::Rectangle<float> r,int family,int model) {rackSurface(g,r,rackStyle(family,model).surface,true);}
+inline bool rackHasOriginalArtwork(int family,int model) noexcept {
     const auto face=rackStyle(family,model).surface;
-    // Only the eighteen rebuilt rack fascias use the matching display hardware.
+    // Detail-header shading differs for the eighteen original insert artworks.
     return face>=Surface::rpolar && face<=Surface::rring;
 }
-inline juce::Rectangle<float> rackMeterWindow(float rackX,float rackY,bool physical) noexcept {
-    // Existing assets keep the original meter. New photographic faces retain
-    // a fixed 36%-source left hardware slice (83.2px at 64px rack height).
-    // Its live meter fits beside that slice, before the first live knob.
-    return {rackX+(physical?86.f:22.f),rackY+16.f,physical?70.f:112.f,32.f};
+inline juce::Rectangle<float> compactRackMeterWindow(float rackX,float rackY) noexcept {
+    return {rackX+compactRackMeterX,rackY+16.f,compactRackMeterWidth,32.f};
+}
+inline juce::Rectangle<int> compactRackSyncBounds(int rackX,int rackY) noexcept {
+    // Above the live meter, never on top of the decorative left bay.
+    return {rackX+compactRackMeterX+10,rackY+1,50,12};
 }
 inline void rackPhysicalMeter(juce::Graphics& g,juce::Rectangle<float> glass) {
     // Border is sized from the existing live display, not painted into the
@@ -326,9 +362,9 @@ inline void rackPhysicalMeter(juce::Graphics& g,juce::Rectangle<float> glass) {
     g.drawLine(glass.getX()+5.f,glass.getY()+2.f,glass.getRight()-5.f,glass.getY()+2.f,1.f);
 }
 inline void rackDetailShade(juce::Graphics& g,float width,int family,int model,float originalAlpha) {
-    g.setColour(juce::Colour(0xff0d1010).withAlpha(rackHasPhysicalHousing(family,model)?.60f:originalAlpha));
+    g.setColour(juce::Colour(0xff0d1010).withAlpha(rackHasOriginalArtwork(family,model)?.60f:originalAlpha));
     g.fillRoundedRectangle(8.f,6.f,width-16.f,64.f,4.f);
-    if(rackHasPhysicalHousing(family,model)){
+    if(rackHasOriginalArtwork(family,model)){
         // Darken the small text's strip independently without burying the whole face.
         g.setColour(juce::Colour(0xff0d1010).withAlpha(.68f));
         g.fillRoundedRectangle(12.f,53.f,width-24.f,19.f,3.f);

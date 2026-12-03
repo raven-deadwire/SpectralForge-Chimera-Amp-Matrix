@@ -1,6 +1,7 @@
 // Saves the full editor and Easy mode as PNGs (not part of the test suite):
 //   ChimeraEditorSnapshotProbe <directory>
 #include "PluginEditor.h"
+#include <array>
 #include <iostream>
 namespace {
 void save(juce::Component& c,const juce::File& f){f.deleteFile();juce::FileOutputStream out(f);juce::PNGImageFormat().writeImageToStream(c.createComponentSnapshot(c.getLocalBounds(),true,1.f),out);}
@@ -27,17 +28,26 @@ bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
     auto* post=dynamic_cast<juce::Button*>(componentWithId(editor,"path.post"));
     if(post==nullptr || !post->isShowing() || !post->onClick){std::cerr<<"POST capture: visible navigation control missing\n";return false;}
     post->onClick();pumpPostUi();
-    const char* names[]{"Polar Press","Discrete Lift","Air Band","Spin Cabinet","Tap Cloud","Hall Prime"};
-    for(const auto* name:names){
-        if(!chooseRackDemo(editor,name)){std::cerr<<"POST capture: unable to select "<<name<<"\n";return false;}
-        pumpPostUi();
-    }
-    auto file=dir.getChildFile("post-rack-native.png");
-    file.deleteFile();
-    auto stream=file.createOutputStream();
     const auto pane=juce::Rectangle<int>(20,302,1140,438).getIntersection(editor.getLocalBounds());
-    return pane.getHeight()>=400 && stream
-        && juce::PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(pane,true,1.f),*stream);
+    if(pane.getHeight()<400)return false;
+    const auto capture=[&](const char* file,const auto& names){
+        for(const auto* name:names){
+            if(!chooseRackDemo(editor,name)){std::cerr<<"POST capture: unable to select "<<name<<"\n";return false;}
+            pumpPostUi();
+        }
+        auto png=dir.getChildFile(file);png.deleteFile();
+        auto stream=png.createOutputStream();
+        return stream && juce::PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(pane,true,1.f),*stream);
+    };
+    if(!capture("post-rack-native.png",std::array{"Polar Press","Discrete Lift","Air Band","Spin Cabinet","Tap Cloud","Hall Prime"}))return false;
+    if(!capture("post-rack-legacy.png",std::array{"FET Limiter","Blue Channel","Passive Tube","Spatial Chorus","Tape Echo","Concert Hall"}))return false;
+    for(const auto* id:{"postSlot2.2","postSlot4.4"}){
+        auto* slot=dynamic_cast<juce::Button*>(componentWithId(editor,id));
+        if(slot==nullptr || !slot->isShowing() || !slot->onClick){std::cerr<<"POST capture: slot not reachable: "<<id<<"\n";return false;}
+        slot->onClick();pumpPostUi();
+        if(!slot->getToggleState()){std::cerr<<"POST capture: slot not selected: "<<id<<"\n";return false;}
+    }
+    return capture("post-rack-mixed-slots.png",std::array{"Air Band","Analog Echo"});
 }
 }
 int main(int argc,char** argv){

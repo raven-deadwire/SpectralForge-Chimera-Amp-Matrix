@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'Tools/generate_post_photographic_fascias.py'
+      - 'Assets/Artwork/*.png'
+      - 'Source/RasterArtwork.h'
+      - 'Source/PluginEditor.cpp'
+      - 'Source/PostNativePanel.h'
+      - 'Source/PostSlotRow.h'
+      - 'Tests/EditorSnapshotProbe.cpp'
       - '.github/workflows/post-native-rack-art-preview.yml'
   workflow_dispatch:
 permissions:
@@ -31,8 +37,8 @@ jobs:
           xvfb-run --auto-servernum --server-args="-screen 0 2560x1440x24" sh -c 'openbox >/dev/null 2>&1 & exec "$@"' sh "$PWD/build-post-art/ChimeraEditorSnapshotProbe_artefacts/Release/ChimeraEditorSnapshotProbe" "$PWD/native-post" --post-art
           git rev-parse HEAD > native-post/source-commit.txt
           cd native-post
-          test -s post-rack-native.png
-          sha256sum post-rack-native.png > SHA256SUMS.txt
+          for file in post-rack-native.png post-rack-legacy.png post-rack-mixed-slots.png; do test -s "$file" || exit 1; done
+          sha256sum post-rack-native.png post-rack-legacy.png post-rack-mixed-slots.png > SHA256SUMS.txt
       - uses: actions/upload-artifact@v6
         with:
           name: chimera-post-native-art-preview
