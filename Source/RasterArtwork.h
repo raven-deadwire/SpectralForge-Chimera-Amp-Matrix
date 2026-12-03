@@ -304,6 +304,12 @@ inline bool rackHasPhysicalHousing(int family,int model) noexcept {
     // Only the eighteen rebuilt rack fascias use the matching display hardware.
     return face>=Surface::rpolar && face<=Surface::rring;
 }
+inline juce::Rectangle<float> rackMeterWindow(float rackX,float rackY,bool physical) noexcept {
+    // Existing assets keep the original meter. New photographic faces retain
+    // a fixed 36%-source left hardware slice (83.2px at 64px rack height).
+    // Its live meter fits beside that slice, before the first live knob.
+    return {rackX+(physical?86.f:22.f),rackY+16.f,physical?70.f:112.f,32.f};
+}
 inline void rackPhysicalMeter(juce::Graphics& g,juce::Rectangle<float> glass) {
     // Border is sized from the existing live display, not painted into the
     // stretchable PNG. Level and switch hit targets stay entirely unchanged.

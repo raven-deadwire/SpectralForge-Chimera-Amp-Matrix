@@ -883,7 +883,7 @@ void ChimeraEditor::refreshMeters()
         lanes[0].cabStatus.setText("GR "+juce::String(processor.lowCompMeter(),1)+" dB | DRIVE 0 | "+lanes[0].status,juce::dontSendNotification);
         repaintDesign({37,638,336,5});
     }
-    if(page==2)for(int p=3;p<6;++p)if(postMeterKeys[(size_t)p-3].update(meterKey(processor.postModuleLevel(p))))repaintDesign({318,rackRowY(p)+16,112,32});
+    if(page==2)for(int p=3;p<6;++p)if(postMeterKeys[(size_t)p-3].update(meterKey(processor.postModuleLevel(p))))repaintDesign({315,rackRowY(p)+13,140,38});
 
     const auto cpu="AUDIO "+juce::String(processor.cpuLoad(),1)+"%  |  PEAK "+juce::String(processor.cpuPeakLoad(),1)+"%";
     if(cpuText.update(cpu)){callbackLoad.setText(cpu,juce::dontSendNotification);callbackLoad.setColour(juce::Label::textColourId,processor.cpuPeakLoad()>=100?juce::Colours::salmon:muted);}
@@ -1090,12 +1090,14 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
             g.setColour(juce::Colour(spectralforge::modelInfo(family,effect.model.getSelectedId()-1).colour).withAlpha(.85f));g.fillRect(28.f,y+8,2.f,46.f);
             g.setColour(effect.enabled.getToggleState()?juce::Colour(0xffa5c1a0):line);g.fillEllipse(36,y+26,5,5);
             const float level=processor.postModuleLevel(position);
-            if(spectralforge::art::rackHasPhysicalHousing(family,effect.model.getSelectedId()-1))
-                spectralforge::art::rackPhysicalMeter(g,{318,y+16,112,32});
-            else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(318,y+16,112,32,3);}
-            text(g,"OUT  "+juce::String(juce::Decibels::gainToDecibels(level,-60.f),1)+" dBFS",322,(int)y+17,104,14,8.5f,ink,juce::Justification::centred);
+            const bool physical=spectralforge::art::rackHasPhysicalHousing(family,effect.model.getSelectedId()-1);
+            const auto meterBox=spectralforge::art::rackMeterWindow(296.f,y,physical);
+            if(physical)spectralforge::art::rackPhysicalMeter(g,meterBox);
+            else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(meterBox,3.f);}
+            text(g,(physical?juce::String{}:juce::String("OUT  "))+juce::String(juce::Decibels::gainToDecibels(level,-60.f),1)+" dBFS",(int)meterBox.getX()+4,(int)y+17,(int)meterBox.getWidth()-8,14,8.5f,ink,juce::Justification::centred);
             const float amount=juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(level,-60.f)+60.f)/60.f);
-            for(int segment=0;segment<16;++segment){g.setColour(segment<float(amount*16)?(level>=1?juce::Colour(0xffe49b73):juce::Colour(0xffa5c1a0)):line);g.fillRect(326.f+segment*6,y+35,4.f,5.f);}
+            const float segmentStep=physical?3.4f:6.f;
+            for(int segment=0;segment<16;++segment){g.setColour(segment<float(amount*16)?(level>=1?juce::Colour(0xffe49b73):juce::Colour(0xffa5c1a0)):line);g.fillRect(meterBox.getX()+8.f+segment*segmentStep,y+35,segmentStep-2.f,5.f);}
         }
     } else if(page==0 && !(cabRoom && cabRoom->isVisible())) {
         const int count=lastMode==0 ? 1 : lastMode==1 ? 2 : 3;const int width=(1140-14*(count-1))/count;

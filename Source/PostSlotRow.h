@@ -111,12 +111,16 @@ public:
         g.setColour(juce::Colour(modelInfo(family, m).colour).withAlpha(.85f));g.fillRect(8.f, 8.f, 2.f, 46.f);
         g.setColour(enabled.getToggleState() ? lit : line);g.fillEllipse(16, 26, 5, 5);
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
-        if(art::rackHasPhysicalHousing(family,m))art::rackPhysicalMeter(g,{298,16,112,32});
-        else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(298,16,112,32,3);}
+        const bool physical=art::rackHasPhysicalHousing(family,m);
+        const auto meterBox=art::rackMeterWindow(276.f,0.f,physical);
+        if(physical)art::rackPhysicalMeter(g,meterBox);
+        else {g.setColour(background.withAlpha(.88f));g.fillRoundedRectangle(meterBox,3.f);}
         g.setColour(ink);g.setFont(juce::FontOptions(8.5f));
-        g.drawText("OUT  " + juce::String(juce::Decibels::gainToDecibels(level, -60.f), 1) + " dBFS", 302, 17, 104, 14, juce::Justification::centred);
-        const float amount = juce::jlimit(0.f, 1.f, (juce::Decibels::gainToDecibels(level, -60.f) + 60.f) / 60.f);
-        for (int segment = 0; segment < 16; ++segment) { g.setColour(segment < float(amount * 16) ? (level >= 1 ? juce::Colour(0xffe49b73) : lit) : line);g.fillRect(306.f + segment * 6, 35.f, 4.f, 5.f); }
+        g.drawText((physical?juce::String{}:juce::String("OUT  ")) + juce::String(juce::Decibels::gainToDecibels(level,-60.f),1) + " dBFS",
+                   (int)meterBox.getX()+4,17,(int)meterBox.getWidth()-8,14,juce::Justification::centred);
+        const float amount=juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(level,-60.f)+60.f)/60.f);
+        const float segmentStep=physical?3.4f:6.f;
+        for(int segment=0;segment<16;++segment){g.setColour(segment<float(amount*16)?(level>=1?juce::Colour(0xffe49b73):lit):line);g.fillRect(meterBox.getX()+8.f+segment*segmentStep,35.f,segmentStep-2.f,5.f);}
     }
     void resized() override {
         header.setBounds(28, 2, 116, 19);model.setBounds(28, 23, 182, 24);scope.setBounds(28, 47, 182, 15);
@@ -157,7 +161,7 @@ private:
         if (family == 1) { controls[0].setEnabled(!sync.getToggleState());controls[0].updateText(); }
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
         const float shown = std::round(juce::Decibels::gainToDecibels(level, -60.f) * 10.f);
-        if (shown != shownLevel || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(0, 0, 420, 64); }
+        if (shown != shownLevel || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(0, 0, 437, 64); }
     }
 };
 } // namespace spectralforge::postSlotUI

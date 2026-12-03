@@ -148,9 +148,10 @@ public:
             spectralforge::art::rack(g,{276,0,(float)getWidth()-276,64},section+7,selectedModel());
             g.setColour(juce::Colour(0xffc4a678));g.fillRect(8,8,2,46);
             g.setColour(bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));g.fillEllipse(16,26,5,5);
-            if(spectralforge::art::rackHasPhysicalHousing(section+7,selectedModel()))
-                spectralforge::art::rackPhysicalMeter(g,{298,16,112,32});
-            else {g.setColour(juce::Colour(0xff0d1010).withAlpha(.88f));g.fillRoundedRectangle(298,16,112,32,3);}
+            const bool physical=spectralforge::art::rackHasPhysicalHousing(section+7,selectedModel());
+            const auto meterBox=spectralforge::art::rackMeterWindow(276.f,0.f,physical);
+            if(physical)spectralforge::art::rackPhysicalMeter(g,meterBox);
+            else {g.setColour(juce::Colour(0xff0d1010).withAlpha(.88f));g.fillRoundedRectangle(meterBox,3.f);}
             return;
         }
         g.setColour(juce::Colour(0xff171b1b));g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
@@ -162,7 +163,9 @@ public:
         if(!detailed) {
             // The title leaves x 146-212 to the editor's slot 1-4 switch.
             title.setBounds(28,2,116,19);model.setBounds(28,23,182,24);reference.setBounds(28,47,182,15);
-            bypass.setBounds(221,13,43,25);expand.setBounds(221,42,43,19);meterLabel.setBounds(300,20,108,24);
+            bypass.setBounds(221,13,43,25);expand.setBounds(221,42,43,19);
+            const auto meterBox=spectralforge::art::rackMeterWindow(276.f,0.f,spectralforge::art::rackHasPhysicalHousing(section+7,currentModel));
+            meterLabel.setBounds(meterBox.toNearestInt().reduced(2,4));
             viewport.setBounds(438,1,getWidth()-448,62);viewport.setScrollBarsShown(false,false);
             const auto front=frontControls();const int cell=viewport.getWidth()/juce::jmax(1,(int)front.size());
             for(size_t i=0;i<front.size();++i)if(juce::isPositiveAndBelow(front[i],(int)controls.size()))controls[(size_t)front[i]]->setBounds((int)i*cell,0,cell-6,62);
