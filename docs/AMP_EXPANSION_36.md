@@ -127,14 +127,28 @@ CPU was not measured separately for these heads.
 
 ## Artwork
 
-`head-shell-31.png` to `head-shell-36.png` and the six fascias are **rendered
-drawings**, written by `Tools/generate_expansion_head_shells.py` (a
-deterministic script: surface colour, height and gloss layers lit by one
-light, with cast shadows). They are not photographs and not AI-generated
-images. They show original enclosures with a blank control plate and no
-manufacturer logo or trade dress. They are drafts: beside the photographic
-shells of models 26–30 they still read as drawings, and the owner may
-replace them with supplied photographs as was done for those models.
+`head-shell-31.png` to `head-shell-36.png` and the six fascias are written by
+`Tools/generate_expansion_head_shells.py`, with the method of
+`Tools/generate_pre_pedal_photo_materials.py`: each is one of the
+owner-supplied photographic shells of models 26–29 with its covering, grille
+cloth, control plate and piping given a new colour. Light, shadow and surface
+texture are the photograph's; the silhouette is the donor's, unchanged, so
+each uses its donor's control frame, plate and baseline.
+
+| Model | Donor | Covering | Grille | Plate |
+|---|---|---|---|---|
+| 31 Twinstone | 29 | black (kept) | charcoal | black |
+| 32 Sovereign 20 | 27 | seafoam | cream | ivory |
+| 33 Railspike | 28 | stained wood (grain drawn over the photograph's light) | black (kept) | black |
+| 34 Skybolt | 26 | slate blue | pale blue | silver (kept) |
+| 35 Atelier 100 | 28 | black (kept) | black (kept) | steel |
+| 36 Weald 50 | 27 | oxblood | tan | ivory |
+
+They are not new photographs: two pairs share a silhouette (33 and 35, 32 and
+36), and Railspike's wood grain is drawn, not photographed. They show no
+manufacturer logo or trade dress. An earlier drawn version was rejected by the
+owner as looking flat (2026-12-03). The owner has not yet reviewed this
+version; supplied photographs may replace it as for models 26–30.
 
 ## Not done, not verified
 

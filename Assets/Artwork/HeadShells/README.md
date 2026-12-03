@@ -45,7 +45,8 @@ commit and CI run, including platform and capture context.
 
 ## Appended heads 31-36
 
-`head-shell-31.png` through `head-shell-36.png` are **rendered drawings** written by `Tools/generate_expansion_head_shells.py`, not photographs and not AI-generated images.
-- The script is deterministic: running it again writes the same files. It also prints the control frames, plates and knob rows that `Source/AmpHeadShellMetadata.h`, `Tests/CabHeadAppearanceTests.h` and `Source/AmpHeadLayout.h` hold.
-- They show original Chimera enclosures with a blank control plate and no manufacturer logo or trade dress.
-- They are drafts awaiting the owner's review; supplied photographs may replace them as for models 26-30. `provenance.json` records them as `procedural_rendering`.
+`head-shell-31.png` through `head-shell-36.png` are **recoloured from the owner-supplied photographic shells 26-29** by `Tools/generate_expansion_head_shells.py`. They are not new photographs and not AI-generated images.
+- Covering, grille cloth, control plate and piping take new colours; light, shadow, texture and the silhouette are the donor photograph's. Railspike's wood grain is drawn over the photograph's light.
+- Donors: 31 from 29, 32 from 27, 33 from 28, 34 from 26, 35 from 28, 36 from 27. Each uses its donor's control frame, plate and baseline.
+- The script is deterministic. `provenance.json` records each as `photographic_material_derivation` with its donor's hash.
+- They await the owner's review; supplied photographs may replace them as for models 26-30.

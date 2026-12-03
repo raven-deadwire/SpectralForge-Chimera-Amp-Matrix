@@ -110,13 +110,13 @@ inline constexpr std::array<spectralforge::headShell::PixelRect,37> reviewedHead
     {116,574,1442,206}, // 28
     {104,584,1464,190}, // 29
     {200,478,1272,194}, // 30
-    // 31-36: flat plate interiors written by Tools/generate_expansion_head_shells.py.
-    {120,570,1432,206}, // 31
-    {154,588,1364,188}, // 32
-    {150,544,1372,246}, // 33
-    {128,607,1416,169}, // 34
-    {112,554,1448,222}, // 35
-    {138,572,1396,204}, // 36
+    // 31-36: the plates of the photographic donors (29, 27, 28, 26, 28, 27).
+    {104,584,1464,190}, // 31
+    {118,576,1436,190}, // 32
+    {116,574,1442,206}, // 33
+    {100,588,1472,198}, // 34
+    {116,574,1442,206}, // 35
+    {118,576,1436,190}, // 36
 }};
 inline juce::Rectangle<float> reviewedHeadPlate(int model) {
     return spectralforge::cabHead::pixels(reviewedHeadPlates[static_cast<size_t>(model)]);
