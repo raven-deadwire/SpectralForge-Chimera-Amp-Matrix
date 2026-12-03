@@ -1107,6 +1107,7 @@ void inputCapture() {
      require(raw("synthOscCMode")<.5f && p->synthEngine().sample(2)==nullptr,"Oscillator C starts with a sample");
      require(p->startSynthCapture(2).wasOk() && p->startSynthCapture(0).failed(),"A second recording starts while one runs");
      run(200,.05f);require(!p->settleSynthCapture(),"A running recording counts as finished");
+     require(std::abs(p->synthCaptureEngine().peak()-.05f)<1e-4f,"The recorder does not see the input as the host sends it, before INPUT GAIN");
      p->stopSynthCapture();run(1,.05f);require(p->settleSynthCapture(),"The recording is not finished one block after STOP");
      require(p->finishSynthCapture().wasOk(),"The recording does not become a sample");
      const auto* s=p->synthEngine().sample(2);require(s!=nullptr,"Oscillator C has no sample after the recording");
