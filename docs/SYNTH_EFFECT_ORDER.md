@@ -51,7 +51,7 @@ order be changed.
 
 ## Not done
 
-- No dragging of the panels; the arrows move one place at a time.
+- Dragging was added later: docs/SYNTH_EFFECT_DRAG.md.
 - Still one of each effect.
 - No effect is a target in the modulation matrix.
 
