@@ -40,6 +40,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: OBS shutdown verdict regressions (no OBS process)
+        run: python3 OBS/tests/test_obs_shutdown.py
       - name: Native installer without Python on user PATH, faults and data preservation
         shell: bash
         run: python3 OBS/tests/test_install_module.py 2>&1 | tee installer-safety.txt
@@ -337,10 +339,12 @@ jobs:
           path: |
             ${{ runner.temp }}/obs-app/*.png
             ${{ runner.temp }}/obs-app/*.txt
+            ${{ runner.temp }}/obs-app/*.shutdown.json
             ${{ runner.temp }}/obs-app/obs-logs/
             ${{ runner.temp }}/obs-app/obs-crashes/
             ${{ runner.temp }}/obs-app-32/*.png
             ${{ runner.temp }}/obs-app-32/*.txt
+            ${{ runner.temp }}/obs-app-32/*.shutdown.json
             ${{ runner.temp }}/obs-app-32/obs-logs/
             ${{ runner.temp }}/obs-app-32/obs-crashes/
             ${{ runner.temp }}/obs-instances/*.txt
@@ -550,10 +554,12 @@ jobs:
           path: |
             ${{ runner.temp }}/obs-app/*.png
             ${{ runner.temp }}/obs-app/*.txt
+            ${{ runner.temp }}/obs-app/*.shutdown.json
             ${{ runner.temp }}/obs-app/obs-logs/
             ${{ runner.temp }}/obs-app/obs-crashes/
             ${{ runner.temp }}/obs-app-intel/*.png
             ${{ runner.temp }}/obs-app-intel/*.txt
+            ${{ runner.temp }}/obs-app-intel/*.shutdown.json
             ${{ runner.temp }}/obs-app-intel/obs-logs/
             ${{ runner.temp }}/obs-app-intel/obs-crashes/
             ${{ runner.temp }}/obs-instances/*.txt
