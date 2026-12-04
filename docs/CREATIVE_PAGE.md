@@ -26,7 +26,11 @@ models that are on, or BYPASSED.
   only: it changes no parameter.
 - Nine model tiles on the left select the model.
 - The centre shows the model: the step grid for the slicer, the sweep graph
-  for the Laser, the model's face and description for the others.
+  for the Laser, and parameter-driven setting diagrams for the seven other
+  models. These explain pitch steps, varispeed, stereo frequency shift,
+  freeze capture/decay, repeat/reverse probability, quantization, or grain
+  windows, with the related setting values beneath. The diagrams are
+  illustrative, not live audio traces; the existing knobs remain the controls.
 - The right side has the model's three controls under their real names (RATE,
   DEPTH, DUTY and so on), SYNC, MIX, OUTPUT and ON.
 - PLACEMENT at the bottom chooses where the slot runs.

@@ -19,6 +19,8 @@ on:
       - 'Assets/Artwork/smimirpanel.png'
       - '.github/workflows/synth-creative-native-preview.yml'
       - 'Tools/generate_synth_creative_fascias.py'
+      - 'Source/CreativePage.h'
+      - 'Tests/CreativeTests.cpp'
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,7 +51,7 @@ jobs:
           git rev-parse HEAD > native-preview/source-commit.txt
           echo 'Linux native JUCE test editor, demonstration settings, not DAW captures or public release binaries.' > native-preview/provenance.txt
           cd native-preview
-          for name in synth_page_100 synth_page_150 synth_dvergr_panel synth_seidr_panel synth_mimir_panel creative-slicer creative-laser creative-glitch; do test -s "$name.png"; done
+          for name in synth_page_100 synth_page_150 synth_dvergr_panel synth_seidr_panel synth_mimir_panel creative-slicer creative-harmonizer creative-timebend creative-laser creative-freqshift creative-freeze creative-glitch creative-bitcrush creative-grain; do test -s "$name.png"; done
           sha256sum ./*.png > SHA256SUMS.txt
       - uses: actions/upload-artifact@v6
         with:
