@@ -65,6 +65,14 @@ jobs:
             --baseline-source baseline --baseline-sha "$CHIMERA_BASELINE_SHA" \
             --build-root cab-realtime-build --output cab-realtime-evidence \
             --profile-target ChimeraCabProfiling
+      # CTest prints a passing test's rows only into the evidence files. Show the
+      # measuring thread's scheduling rows in the job log (per file, de-duplicated).
+      - name: Print caller scheduling rows
+        if: always()
+        shell: bash
+        run: |
+          grep -rI --include='LastTest.log' -o 'CALLER_SCHEDULING.*' cab-realtime-evidence \
+            | sort | uniq -c || echo "no CALLER_SCHEDULING rows found"
       # Includes full successful and failed logs, without the Product JUnit cap.
       # No arbitrary user IRs or personal preset/state files are uploaded.
       - name: Upload performance evidence even when a deadline fails
