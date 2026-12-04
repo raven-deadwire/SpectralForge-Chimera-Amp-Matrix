@@ -128,6 +128,7 @@ int main(int argc,char** argv){try {
         <<'\n';
     std::cout<<"CALLER_SCHEDULING phase=entry";
     cabTiming::appendCallerScheduling(std::cout);std::cout<<'\n';
+    cabTiming::raiseCallerForMeasurement(std::cout);
     const char* engineName=layouts ? "array-v3-6x10" : expanded ? "expanded-v2" : "original-v1";
     const auto modelKey=[expanded,layouts](originalCab::Settings p){if(layouts)return cabLayout::key({{p,9,p.mic==1 ? 10 : 20,2},7,p.mic==1 ? 7 : p.unit});return expanded ? cabExpansion::key({p,12,p.mic==1 ? 10 : 20,2}) : originalCab::key(p);};
     if(layouts) {

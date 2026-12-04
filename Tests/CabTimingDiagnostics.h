@@ -15,6 +15,8 @@
  #include <windows.h>
  #include <realtimeapiset.h>
 #elif defined(__APPLE__)
+ #include <pthread.h>
+ #include <pthread/qos.h>
  #include <sys/qos.h>
 #else
  #include <pthread.h>
@@ -67,6 +69,25 @@ inline void appendCallerScheduling(std::ostream& out)
     out << " caller_context=pthread_native caller_policy=" << policy
         << " caller_thread_priority=" << parameters.sched_priority << " caller_query_error=" << error;
 #endif
+}
+
+// The measured thread stands in for a host's audio callback. CI starts the
+// test at the runner's UTILITY QoS, the class of the IR worker it is measured
+// against; a host's callback thread is never that low. On macOS the calling
+// thread asks for USER_INTERACTIVE (below realtime audio) before measuring.
+// Other platforms are untouched. The gate and its budget do not change.
+inline void raiseCallerForMeasurement(std::ostream& out)
+{
+    out << "CALLER_SCHEDULING phase=measurement";
+#if defined(__APPLE__)
+    const int error = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    out << " caller_qos_request=" << static_cast<unsigned>(QOS_CLASS_USER_INTERACTIVE)
+        << " caller_qos_request_error=" << error;
+#else
+    out << " caller_qos_request=none";
+#endif
+    appendCallerScheduling(out);
+    out << '\n';
 }
 
 struct ThreadClock
