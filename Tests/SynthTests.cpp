@@ -1651,6 +1651,32 @@ void processorInsertsAndPage() {
             auto stream=out.createOutputStream();require(stream && juce::PNGImageFormat().writeImageToStream(image,*stream),"Cannot write the SYNTH page snapshot");
         }
         page.dropEffect({-1000,-1000});   // a snapshot drag moves nothing
+        // Capture the same controls at all three engine finishes. Compare a body
+        // pixel below the header so a header-only colour change cannot pass.
+        if(std::getenv("SYNTH_PAGE_ENGINE_VARIANTS")){
+            auto* engine=p->parameters().getParameter("synthType");
+            require(engine!=nullptr,"Snapshot engine selector missing");
+            const auto before=engine->getValue();
+            constexpr const char* names[]{"synth_dvergr_panel.png","synth_seidr_panel.png","synth_mimir_panel.png"};
+            std::array<juce::Colour,3> body{};
+            for(int i=0;i<3;++i){
+                engine->setValueNotifyingHost(engine->convertTo0to1(float(i)));
+                page.updateModes();page.resized();
+                const auto frame=page.createComponentSnapshot(page.getLocalBounds(),true,1.f);
+                require(frame.isValid() && frame.getHeight()>60 && frame.getWidth()>6,"SYNTH panel snapshot invalid");
+                body[size_t(i)]=frame.getPixelAt(3,frame.getHeight()/2);
+                auto out=juce::File(dir).getChildFile(names[i]);out.deleteFile();
+                auto stream=out.createOutputStream();
+                require(stream && juce::PNGImageFormat().writeImageToStream(frame,*stream),"Cannot write engine panel snapshot");
+            }
+            engine->setValueNotifyingHost(before);
+            page.updateModes();page.resized();
+            for(size_t i=0;i<body.size();++i)for(size_t j=0;j<i;++j){
+                const auto a=body[i],b=body[j];
+                require(std::abs(int(a.getRed())-int(b.getRed()))+std::abs(int(a.getGreen())-int(b.getGreen()))
+                        +std::abs(int(a.getBlue())-int(b.getBlue()))>=12,"SYNTH engine colours do not differ below the header");
+            }
+        }
         if(presetDir!=juce::File()){page.setPresetDirectory(juce::File::createTempFile("none"));presetDir.deleteRecursively();}
     }
     // Filters and distortion (docs/SYNTH_FILTERS.md): thirteen parameters at version hint 39, appended last.

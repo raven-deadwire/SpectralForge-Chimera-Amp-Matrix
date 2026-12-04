@@ -24,7 +24,7 @@ inline juce::String noteName(double hz) {
 
 // The page's look: ring knobs that fill their space, value boxes in ink,
 // a dark bar for horizontal bar sliders.
-class SynthLook final : public juce::LookAndFeel_V4 {
+class SynthLook : public juce::LookAndFeel_V4 {
 public:
     void drawRotarySlider(juce::Graphics& g,int x,int y,int width,int height,float position,float start,float end,juce::Slider& slider) override {
         const auto r=juce::Rectangle<int>(x,y,width,height).toFloat().reduced(2);
@@ -859,15 +859,21 @@ public:
     void paint(juce::Graphics& g) override {
         // The engine's strip behind the top bar (Tools/generate_post_rack_faces.py),
         // dimmed under the controls, which name the engine.
-        shownType=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));
-        art::synthStrip(g,{0.f,0.f,float(getWidth()),26.f},shownType,false);
+        const int engineType=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));
+        // One continuous chassis finish; the actual panels, labels and controls remain live.
+        art::synthPanelBody(g,getLocalBounds().withTrimmedTop(26).toFloat(),engineType);
+        art::synthStrip(g,{0.f,0.f,float(getWidth()),26.f},engineType,false);
         g.setColour(juce::Colours::black.withAlpha(.35f));g.fillRect(0,0,getWidth(),26);
         std::vector<std::pair<juce::Rectangle<int>,const char*>> drawn;
         {const auto all=panels();for(size_t i=0;i<all.size();++i)if(!(lowerView!=0 && i>=4 && i<=8))drawn.push_back(all[i]);}
         if(lowerView==1)for(const auto& area:effectPanels())drawn.push_back({area,""});
         if(lowerView==2)drawn.push_back({presetPanel(),"PRESETS"});
         for(const auto& [area,title]:drawn){
-            g.setColour(panelColour);g.fillRoundedRectangle(area.toFloat(),5);g.setColour(edgeColour);g.drawRoundedRectangle(area.toFloat().reduced(.5f),5,1);
+            const auto field=area.toFloat();
+            g.setColour(panelColour.withAlpha(.43f));g.fillRoundedRectangle(field,5);
+            g.setColour(edgeColour);g.drawRoundedRectangle(field.reduced(.5f),5,1);
+            g.setColour(juce::Colours::white.withAlpha(.09f));
+            g.drawHorizontalLine(area.getY()+2,field.getX()+7.f,field.getRight()-7.f);
             g.setColour(mutedColour);g.setFont(juce::FontOptions(10.f,juce::Font::bold));g.drawText(title,area.reduced(8,4).removeFromTop(14),juce::Justification::centredRight);
         }
         // Sample mode: the root note and the pitch found in the sample.
@@ -1278,7 +1284,7 @@ private:
     void timerCallback() override {
         if(!isShowing())return;
         if(effectOrder()!=shownFxOrder){resized();repaint();}   // a preset, the host or A/B changed the rack's order
-        if(const int t=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));t!=shownType){shownType=t;repaint(0,0,getWidth(),28);}
+        if(const int t=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));t!=shownType){shownType=t;repaint();}
         updateModes();
         updateCapture();
         refreshModulation();
@@ -1324,7 +1330,7 @@ private:
     SynthLook look;   // declared first: destroyed after every child that uses it
     ChimeraProcessor& processor;juce::AudioProcessorValueTreeState& state;
     std::vector<std::unique_ptr<juce::Component>> owned;std::vector<juce::Component*> children;std::vector<Knob*> header;
-    int shownType{};   // the engine whose strip is drawn
+    int shownType{};   // the engine whose panel and strip are drawn
     juce::Component* on{};juce::Component* type{};juce::Component* output{};juce::Slider* character{};juce::Component* source{};juce::Component* insert{};
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> characterAttachment;
     std::unique_ptr<juce::FileChooser> chooser;

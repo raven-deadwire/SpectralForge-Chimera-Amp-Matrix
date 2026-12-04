@@ -128,7 +128,8 @@ public:
             }
         }
         if(section==0 && !nativeActive) {
-            if(meterText.update("SOURCE INACTIVE"))meterLabel.setText("SOURCE INACTIVE",juce::dontSendNotification);
+            const juce::String inactive=detailed?"SOURCE INACTIVE":"INACTIVE";
+            if(meterText.update(inactive))meterLabel.setText(inactive,juce::dontSendNotification);
             if(meterUnit.update("inactive"))meterLabel.setTooltip("Stored native compressor controls; the native source is inactive.");
             return;
         }
@@ -145,21 +146,24 @@ public:
     void paint(juce::Graphics& g) override {
         if(!detailed) {
             g.setColour(juce::Colour(0xff171b1b).withAlpha(.9f));g.fillRoundedRectangle(getLocalBounds().toFloat(),4);
-            spectralforge::art::rack(g,{276,0,(float)getWidth()-276,64},section+7,selectedModel());
+            spectralforge::art::compactRack(g,{276,0,(float)getWidth()-276,64},section+7,selectedModel());
             g.setColour(juce::Colour(0xffc4a678));g.fillRect(8,8,2,46);
             g.setColour(bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));g.fillEllipse(16,26,5,5);
-            g.setColour(juce::Colour(0xff0d1010).withAlpha(.88f));g.fillRoundedRectangle(298,16,112,32,3);return;
+            spectralforge::art::rackPhysicalMeter(g,spectralforge::art::compactRackMeterWindow(276.f,0.f));
+            return;
         }
         g.setColour(juce::Colour(0xff171b1b));g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
         spectralforge::art::rack(g,{0,0,(float)getWidth(),79},section+7,selectedModel());
-        g.setColour(juce::Colour(0xff0d1010).withAlpha(.88f));g.fillRoundedRectangle(8,6,(float)getWidth()-16,64,4);
+        spectralforge::art::rackDetailShade(g,float(getWidth()),section+7,selectedModel(),.88f);
         g.setColour(juce::Colour(0xff3a3a34));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
     }
     void resized() override {
         if(!detailed) {
             // The title leaves x 146-212 to the editor's slot 1-4 switch.
             title.setBounds(28,2,116,19);model.setBounds(28,23,182,24);reference.setBounds(28,47,182,15);
-            bypass.setBounds(221,13,43,25);expand.setBounds(221,42,43,19);meterLabel.setBounds(300,20,108,24);
+            bypass.setBounds(221,13,43,25);expand.setBounds(221,42,43,19);
+            const auto meterBox=spectralforge::art::compactRackMeterWindow(276.f,0.f);
+            meterLabel.setBounds(meterBox.toNearestInt().reduced(2,4));
             viewport.setBounds(438,1,getWidth()-448,62);viewport.setScrollBarsShown(false,false);
             const auto front=frontControls();const int cell=viewport.getWidth()/juce::jmax(1,(int)front.size());
             for(size_t i=0;i<front.size();++i)if(juce::isPositiveAndBelow(front[i],(int)controls.size()))controls[(size_t)front[i]]->setBounds((int)i*cell,0,cell-6,62);

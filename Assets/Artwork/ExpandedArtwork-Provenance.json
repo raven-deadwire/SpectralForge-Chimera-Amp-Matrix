@@ -710,7 +710,7 @@
       "name": "pparaeq",
       "model": 40,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "brushed",
       "knobStyle": "black",
       "brightFace": true,
@@ -721,21 +721,59 @@
       "files": [
         {
           "path": "Assets/Artwork/pparaeq.jpg",
-          "bytes": 57233,
-          "sha256": "10457fa5560d7377eff9b156a56d19c776c651ae17183f645a83c670e8e799e2"
+          "bytes": 56975,
+          "sha256": "4fbe4aee084b9d96fbf19acda7d2aeb5debdf7da1150fe17b43947f173a1a6fc"
         },
         {
           "path": "Assets/Artwork/pparaeq-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pflange",
+          "files": [
+            {
+              "path": "Assets/Artwork/pflange.jpg",
+              "bytes": 57952,
+              "sha256": "a00882fe869d75fd95eb180cf9301dfcb31d3d716a5de52527a8dd8d1ed9bcc6"
+            },
+            {
+              "path": "Assets/Artwork/pflange-alpha.png",
+              "bytes": 31239,
+              "sha256": "c44ca022d4ebbe71b8cfb4b627013d233cb7938e2582dfa2b4f8079ff6402652"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        178,
+        184,
+        190
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "pmulticomp",
       "model": 41,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "hammer",
       "knobStyle": "silver",
       "brightFace": false,
@@ -746,21 +784,59 @@
       "files": [
         {
           "path": "Assets/Artwork/pmulticomp.jpg",
-          "bytes": 35113,
-          "sha256": "3a4522d5f3f12251a195cc14083d7c73b87935489ff3227b688c04205b8133b0"
+          "bytes": 49696,
+          "sha256": "52625ae4c536bb37888763737af09e7eb96b5b10c4e0e014827950833d1ba040"
         },
         {
           "path": "Assets/Artwork/pmulticomp-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pdimension",
+          "files": [
+            {
+              "path": "Assets/Artwork/pdimension.jpg",
+              "bytes": 65803,
+              "sha256": "74c9eeefb8a618663e3742e6a5174087df7e8413051c4de4c843e0771b532546"
+            },
+            {
+              "path": "Assets/Artwork/pdimension-alpha.png",
+              "bytes": 27450,
+              "sha256": "df913afd667d52dac097d11e903da41c1f511acd68f2538de6fc89da9c159799"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        34,
+        52,
+        92
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "ptightboost",
       "model": 42,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "flake",
       "knobStyle": "black",
       "brightFace": true,
@@ -771,21 +847,59 @@
       "files": [
         {
           "path": "Assets/Artwork/ptightboost.jpg",
-          "bytes": 68796,
-          "sha256": "6f719e4947cd427d7026180b65ad9fa745d109ffb160b893ac1e3575aa5ecd6a"
+          "bytes": 65563,
+          "sha256": "8b5d0c98c2b4c60883de6ecc0f271bc17b7f179f01bc5fc58d52709dedc2f8d1"
         },
         {
           "path": "Assets/Artwork/ptightboost-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pyellowasym",
+          "files": [
+            {
+              "path": "Assets/Artwork/pyellowasym.jpg",
+              "bytes": 81121,
+              "sha256": "73bb6ea90ee0cec28e8e1c8f522297fe5b03f1e11b9c1f7fc7353c2c20c6a6f6"
+            },
+            {
+              "path": "Assets/Artwork/pyellowasym-alpha.png",
+              "bytes": 48528,
+              "sha256": "15f3c241e2a3702f953d13f69daefba4edea6ddd4ad099d77bb424246400fb98"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        226,
+        112,
+        34
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "ppowerwah",
       "model": 43,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "matte",
       "knobStyle": "silver",
       "brightFace": false,
@@ -796,21 +910,59 @@
       "files": [
         {
           "path": "Assets/Artwork/ppowerwah.jpg",
-          "bytes": 35506,
-          "sha256": "a0f50f45d9a8282e40191fa854c2cfc97f2a1fcb14487b89a9ac253cff3031de"
+          "bytes": 67537,
+          "sha256": "6efadc0f25d12ba659622f8bf743b1eeacfdd2098b7fb8ca498771f640ac4051"
         },
         {
           "path": "Assets/Artwork/ppowerwah-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pmanualwah",
+          "files": [
+            {
+              "path": "Assets/Artwork/pmanualwah.jpg",
+              "bytes": 58605,
+              "sha256": "058c230972f3bc0b7e13730d599d9bf315b4e37022aba3aec3526822590eae4a"
+            },
+            {
+              "path": "Assets/Artwork/pmanualwah-alpha.png",
+              "bytes": 24998,
+              "sha256": "45b72876a78664bc5656c154a3330d0187bbb22bb772007c64f73565c7e8c7b0"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        30,
+        32,
+        34
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "pbasssynth",
       "model": 44,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "flake",
       "knobStyle": "black",
       "brightFace": true,
@@ -821,21 +973,59 @@
       "files": [
         {
           "path": "Assets/Artwork/pbasssynth.jpg",
-          "bytes": 71081,
-          "sha256": "23d88836d9ef6b0dd01df43e85c516f0679e49c410536cf9260e0c96c33bf1f0"
+          "bytes": 67905,
+          "sha256": "084434df493ff38b9a83f7a7535b072d36b9d2529d583068fa1dafc77f0b40be"
         },
         {
           "path": "Assets/Artwork/pbasssynth-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pchorus",
+          "files": [
+            {
+              "path": "Assets/Artwork/pchorus.jpg",
+              "bytes": 77767,
+              "sha256": "fd4395f28d770be8d290fc3195af1cb779f22e9ce31cb721b2d3ba487ca18722"
+            },
+            {
+              "path": "Assets/Artwork/pchorus-alpha.png",
+              "bytes": 39015,
+              "sha256": "8c8cf90926d6da49e28b4f829a4fa76c375c40c7962f009237be2445645b68ff"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        112,
+        176,
+        52
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "pdreadfulperil",
       "model": 45,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "brushed",
       "knobStyle": "silver",
       "brightFace": false,
@@ -846,21 +1036,59 @@
       "files": [
         {
           "path": "Assets/Artwork/pdreadfulperil.jpg",
-          "bytes": 41975,
-          "sha256": "09099b10035ba8296d650d49708bf53c6927a80aed7735bd4d9b4de8a7ff8945"
+          "bytes": 62844,
+          "sha256": "a7dd070b39aa528110a9df1e64efaa0ab126edbd466cf8ef5ba326363f208fdc"
         },
         {
           "path": "Assets/Artwork/pdreadfulperil-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pspectraloctave",
+          "files": [
+            {
+              "path": "Assets/Artwork/pspectraloctave.jpg",
+              "bytes": 67115,
+              "sha256": "7c18cd40028520164bbd5f3bdc6b036b06fd40552e2c4fa50725e370e2da7ee2"
+            },
+            {
+              "path": "Assets/Artwork/pspectraloctave-alpha.png",
+              "bytes": 38472,
+              "sha256": "daa487a95ee23b4c3a045f63f556b8eade5b2a508d127200bd2ba3881273ad08"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        64,
+        66,
+        70
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "pseveneq",
       "model": 46,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "gloss",
       "knobStyle": "black",
       "brightFace": true,
@@ -871,21 +1099,44 @@
       "files": [
         {
           "path": "Assets/Artwork/pseveneq.jpg",
-          "bytes": 42442,
-          "sha256": "a4b44483edd8e042aeb8c69beb40031ad1e6a45d9d540e30731b886c5b9967e1"
+          "bytes": 51436,
+          "sha256": "64afd085e2303f6b4e0cfd832bb75ac0b83fc7ecd2f26d6c6bfc94b24bd70991"
         },
         {
           "path": "Assets/Artwork/pseveneq-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        232,
+        228,
+        214
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "pmultiwah",
       "model": 47,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "brushed",
       "knobStyle": "silver",
       "brightFace": false,
@@ -896,21 +1147,59 @@
       "files": [
         {
           "path": "Assets/Artwork/pmultiwah.jpg",
-          "bytes": 44107,
-          "sha256": "e6539b3b9d3acffef9bda3fd9b7a3a0089796e2743e617368b2a0589da39855d"
+          "bytes": 70298,
+          "sha256": "c0ef8a57795acb45b3d4c345ff9f8ea7bb9b792ce915d69aaf8d4b072930888b"
         },
         {
           "path": "Assets/Artwork/pmultiwah-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pmanualwah",
+          "files": [
+            {
+              "path": "Assets/Artwork/pmanualwah.jpg",
+              "bytes": 58605,
+              "sha256": "058c230972f3bc0b7e13730d599d9bf315b4e37022aba3aec3526822590eae4a"
+            },
+            {
+              "path": "Assets/Artwork/pmanualwah-alpha.png",
+              "bytes": 24998,
+              "sha256": "45b72876a78664bc5656c154a3330d0187bbb22bb772007c64f73565c7e8c7b0"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        104,
+        108,
+        114
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "poctavefuzz",
       "model": 48,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "flake",
       "knobStyle": "cream",
       "brightFace": false,
@@ -921,21 +1210,59 @@
       "files": [
         {
           "path": "Assets/Artwork/poctavefuzz.jpg",
-          "bytes": 58362,
-          "sha256": "ba9f79275fb3f29eb897ac23fe9d71e68d83759da697f2b3a137ad00713da31a"
+          "bytes": 105756,
+          "sha256": "d07ccec68502ac03574564e82bdb314926094bc25428493c97eae6dfcebb0460"
         },
         {
           "path": "Assets/Artwork/poctavefuzz-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pdualcircuit",
+          "files": [
+            {
+              "path": "Assets/Artwork/pdualcircuit.jpg",
+              "bytes": 80038,
+              "sha256": "82e51f7170d464057738bad53efbbfa44f69aed6064c062fc1b37715ce51ea2a"
+            },
+            {
+              "path": "Assets/Artwork/pdualcircuit-alpha.png",
+              "bytes": 27125,
+              "sha256": "1c2ab49f3f9e70da4d9aa8bbb20b9681ef2f6edf5d1bd986645472605aeed35a"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        24,
+        132,
+        142
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "pvioletrage",
       "model": 49,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "hammer",
       "knobStyle": "silver",
       "brightFace": false,
@@ -946,21 +1273,59 @@
       "files": [
         {
           "path": "Assets/Artwork/pvioletrage.jpg",
-          "bytes": 41005,
-          "sha256": "35014ef548b7e81c04d98547b640b0c6689b5b1d05fe210b2e3342a0a67b4428"
+          "bytes": 55834,
+          "sha256": "a893c21cd4f8e8c30e28fb71b38f075339b3a49af329b15acf2f47e8b2330dc0"
         },
         {
           "path": "Assets/Artwork/pvioletrage-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pdimension",
+          "files": [
+            {
+              "path": "Assets/Artwork/pdimension.jpg",
+              "bytes": 65803,
+              "sha256": "74c9eeefb8a618663e3742e6a5174087df7e8413051c4de4c843e0771b532546"
+            },
+            {
+              "path": "Assets/Artwork/pdimension-alpha.png",
+              "bytes": 27450,
+              "sha256": "df913afd667d52dac097d11e903da41c1f511acd68f2538de6fc89da9c159799"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        100,
+        50,
+        146
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "pfiredrake",
       "model": 50,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "matte",
       "knobStyle": "silver",
       "brightFace": false,
@@ -971,21 +1336,59 @@
       "files": [
         {
           "path": "Assets/Artwork/pfiredrake.jpg",
-          "bytes": 28099,
-          "sha256": "d38270ef644040486427036d825be2cdac7f85733c27d201652a2ef83e70ff68"
+          "bytes": 52275,
+          "sha256": "a56773f913cd36fbf6a65f9304affc984b6326d07895016835956069e734eb1c"
         },
         {
           "path": "Assets/Artwork/pfiredrake-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pspectraloctave",
+          "files": [
+            {
+              "path": "Assets/Artwork/pspectraloctave.jpg",
+              "bytes": 67115,
+              "sha256": "7c18cd40028520164bbd5f3bdc6b036b06fd40552e2c4fa50725e370e2da7ee2"
+            },
+            {
+              "path": "Assets/Artwork/pspectraloctave-alpha.png",
+              "bytes": 38472,
+              "sha256": "daa487a95ee23b4c3a045f63f556b8eade5b2a508d127200bd2ba3881273ad08"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        26,
+        24,
+        24
+      ],
+      "alpha_mask_preserved": true
     },
     {
       "name": "ppitchbend",
       "model": 51,
       "kind": "pedal",
-      "generator": "Tools/generate_pedal_skins.py (procedural)",
+      "generator": "Tools/generate_pre_pedal_photo_materials.py (reviewed photographic materials; composited, no live controls)",
       "finish": "gloss",
       "knobStyle": "silver",
       "brightFace": false,
@@ -996,18 +1399,56 @@
       "files": [
         {
           "path": "Assets/Artwork/ppitchbend.jpg",
-          "bytes": 40931,
-          "sha256": "6b7e0e2682fd92de7d57292183d37fc7f1c251c541f57ca1dc41e1ad603679fc"
+          "bytes": 74067,
+          "sha256": "3011936190cc8985aab11ab712181ddbaad3d4a12938a814f3654a7202ee90a7"
         },
         {
           "path": "Assets/Artwork/ppitchbend-alpha.png",
           "bytes": 1775,
           "sha256": "b70d8a1718bf020a5fc010cd8297b809f5992244a3a424385891deaaf865338e"
         }
-      ]
+      ],
+      "photo_material_sources": [
+        {
+          "name": "pmanualwah",
+          "files": [
+            {
+              "path": "Assets/Artwork/pmanualwah.jpg",
+              "bytes": 58605,
+              "sha256": "058c230972f3bc0b7e13730d599d9bf315b4e37022aba3aec3526822590eae4a"
+            },
+            {
+              "path": "Assets/Artwork/pmanualwah-alpha.png",
+              "bytes": 24998,
+              "sha256": "45b72876a78664bc5656c154a3330d0187bbb22bb772007c64f73565c7e8c7b0"
+            }
+          ]
+        },
+        {
+          "name": "pobsession",
+          "files": [
+            {
+              "path": "Assets/Artwork/pobsession.jpg",
+              "bytes": 52666,
+              "sha256": "8f217f650d1cf36b71c0d34b6b7406476b65ae272e93a907fd1a6371966e77df"
+            },
+            {
+              "path": "Assets/Artwork/pobsession-alpha.png",
+              "bytes": 27771,
+              "sha256": "9b55aa435ec18a887dbd6ec9796fb33613b7e74ec0919f2f602c678d4b66c2d5"
+            }
+          ]
+        }
+      ],
+      "finish_palette_rgb": [
+        30,
+        84,
+        180
+      ],
+      "alpha_mask_preserved": true
     }
   ],
   "processing": "ImageMagick resampling to repository skin dimensions; JPEG quality90 plus lossless 8-bit alpha plane. No manual painted graphics; each image generated independently.",
   "visual_qa": "All22 source images inspected: matching front orthographic photoreal hardware materials, distinct model-specific chassis/trim, blank control regions, no baked brand names; true transparency and paired dimensions verified. Runtime screenshots are validated separately.",
-  "total_asset_bytes": 2577134
+  "total_asset_bytes": 3378620
 }

@@ -137,6 +137,14 @@ jobs:
         shell: pwsh
         run: |
           $env:CHIMERA_LIFECYCLE_TRACE = Join-Path (Get-Location) "build/lifecycle-current-trace.log"
+          if (Test-Path Assets/Artwork/sdvergrpanel.png) {
+            $previewDir = Join-Path (Get-Location) "build/native-panel-previews"
+            New-Item -ItemType Directory -Path $previewDir -Force | Out-Null
+            $env:SYNTH_PAGE_SNAPSHOT = $previewDir
+            $env:SYNTH_PAGE_ENGINE_VARIANTS = '1'
+            $env:CHIMERA_CREATIVE_SNAPSHOTS = $previewDir
+            git rev-parse HEAD | Set-Content (Join-Path $previewDir "source-commit.txt")
+          }
           ctest --test-dir build -C Release --show-only=json-v1 > build/ctest-inventory.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # Bound a stalled test without changing any audio callback deadline.
@@ -146,6 +154,13 @@ jobs:
           $ctestExitCode = $LASTEXITCODE
           Set-Content -Path build/ctest-exit-code.txt -Value $ctestExitCode
           exit $ctestExitCode
+      - name: Upload Windows native panel evidence
+        if: ${{ always() && hashFiles('build/native-panel-previews/*.png') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chimera-Windows-native-panel-previews
+          path: build/native-panel-previews/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
