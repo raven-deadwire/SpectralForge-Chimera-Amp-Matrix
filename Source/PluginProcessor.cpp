@@ -173,6 +173,7 @@ void ChimeraProcessor::releaseResources()
 void ChimeraProcessor::prepareToPlay(double sr,int block)
 {
     const spectralforge::lifecycle::Scope trace("processor.prepare", this);
+    synthCapture.abort();   // a recording does not survive a change of the audio settings
     releaseResources(); cpuAverage.store(0);cpuPeak.store(0);rate=sr;preparedRate.store(sr); maximumBlock=juce::jmax(1,block);
     switchFadeLength=juce::jmax(1,int(sr*.005));switchFadePosition=switchFadeLength;switchFade=SwitchFade::idle;processedSincePrepare=holdForSwitch=false;
     lastProcessTicks.store(0);fadedSilent.store(true);
@@ -276,6 +277,7 @@ void ChimeraProcessor::processBlock(juce::AudioBuffer<float>& hostBuffer,juce::M
     const auto keyBus=busBuffer(hostBuffer,true);auto synthBus=busBuffer(hostBuffer,false);
     // Capture before input gain/routing/effects, inside the callback CPU meter.
     hostBypass.process(buffer.getArrayOfWritePointers(),buffer.getNumChannels(),buffer.getNumSamples(),0,false);
+    if(buffer.getNumChannels()>0)synthCapture.push(buffer.getReadPointer(0),buffer.getNumChannels()>1?buffer.getReadPointer(1):nullptr,buffer.getNumSamples());   // docs/SYNTH_INPUT_CAPTURE.md
     for(const auto metadata:midi) {
         const auto message=metadata.getMessage();if(!message.isController())continue;
         const int cc=message.getControllerNumber(),learn=midiLearn.exchange(-1);
@@ -392,6 +394,7 @@ void ChimeraProcessor::processBlockBypassed(juce::AudioBuffer<float>& hostBuffer
     // passes dry audio immediately even though PDC still uses our nonzero delay.
     // Use the currently reported delay; parameter changes take effect when the
     // wet graph next processes (or prepareToPlay is called), as before.
+    if(buffer.getNumChannels()>0)synthCapture.push(buffer.getReadPointer(0),buffer.getNumChannels()>1?buffer.getReadPointer(1):nullptr,buffer.getNumSamples());   // the input is the same when bypassed
     hostBypass.process(buffer.getArrayOfWritePointers(),buffer.getNumChannels(),buffer.getNumSamples(),getLatencySamples(),true);
     loudness.process(buffer.getArrayOfReadPointers(),buffer.getNumChannels(),buffer.getNumSamples());   // bypassed: still what leaves the plugin
 }
@@ -787,10 +790,50 @@ juce::Result ChimeraProcessor::loadSynthSample(int osc,const juce::File& file)
     std::unique_ptr<spectralforge::SynthSample> sample;
     const auto result=spectralforge::synthSample::load(file,sample);
     if(result.failed())return result;
+    adoptSynthSample(osc,std::move(sample));
+    return result;
+}
+void ChimeraProcessor::adoptSynthSample(int osc,std::unique_ptr<spectralforge::SynthSample> sample)
+{
     const int root=spectralforge::synthSample::rootNote(*sample);
     synth.swapSample(osc,std::move(sample));   // the replaced sample is destroyed here, on this thread
     setRawParameter(spectralforge::synthOscID(osc,"On"),1);setRawParameter(spectralforge::synthOscID(osc,"Mode"),1);
     setRawParameter(spectralforge::synthOscID(osc,"Root"),float(root));
+}
+juce::Result ChimeraProcessor::startSynthCapture(int osc)
+{
+    if(osc<0 || osc>=spectralforge::synthOscCount)return juce::Result::fail("Invalid oscillator");
+    const double sampleRate=preparedRate.load();
+    if(sampleRate<8000)return juce::Result::fail("The audio is not running");
+    (void)settleSynthCapture();
+    if(synthCapture.currentState()!=spectralforge::SynthCapture::idle)return juce::Result::fail("A recording is already running");
+    synthCaptureDiscard=false;(void)synthCapture.takeAborted();
+    return synthCapture.start(osc,sampleRate)?juce::Result::ok():juce::Result::fail("The recording could not start");
+}
+void ChimeraProcessor::stopSynthCapture()
+{
+    if(synthCapture.currentState()==spectralforge::SynthCapture::recording){synthCaptureStopAt=juce::Time::getMillisecondCounter();synthCapture.stop();}
+}
+void ChimeraProcessor::cancelSynthCapture()
+{
+    if(synthCapture.currentState()==spectralforge::SynthCapture::idle)return;
+    synthCaptureDiscard=true;stopSynthCapture();(void)settleSynthCapture();
+}
+bool ChimeraProcessor::settleSynthCapture()
+{
+    // The audio thread ends a stopped recording at its next block. Without callbacks nothing would: after 250 ms it is ended here.
+    if(synthCapture.currentState()==spectralforge::SynthCapture::stopping && juce::Time::getMillisecondCounter()-synthCaptureStopAt>250)synthCapture.endStopped();
+    if(synthCapture.currentState()==spectralforge::SynthCapture::done && synthCaptureDiscard){synthCaptureDiscard=false;synthCapture.discard();}
+    return synthCapture.currentState()==spectralforge::SynthCapture::done;
+}
+juce::Result ChimeraProcessor::finishSynthCapture()
+{
+    if(synthCapture.currentState()!=spectralforge::SynthCapture::done)return juce::Result::fail("No finished recording");
+    const int osc=synthCapture.oscillator();
+    std::unique_ptr<spectralforge::SynthSample> sample;
+    const auto result=synthCapture.finish("Capture "+juce::Time::getCurrentTime().formatted("%H.%M.%S"),sample);
+    if(result.failed())return result;
+    adoptSynthSample(osc,std::move(sample));
     return result;
 }
 void ChimeraProcessor::clearSynthSample(int osc)

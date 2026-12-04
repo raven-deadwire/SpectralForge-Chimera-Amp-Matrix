@@ -1060,6 +1060,117 @@ void presetFiles() {
      require(holding==41 && size<sp::maxFileBytes/3,"The listing does not count the wavetables, or three full tables do not fit a preset file");}
     std::cout<<"PASS preset names, file round trip, refusals, list order, replace and delete, wavetables in presets\n";
 }
+// Input capture (docs/SYNTH_INPUT_CAPTURE.md): the plugin's input recorded into a sample oscillator.
+void inputCapture() {
+    using spectralforge::SynthCapture;
+    const double rate=48000;const int block=256;
+    // The recorder alone.
+    {SynthCapture c;std::vector<float> l(size_t(block),0.f),r(size_t(block),0.f);
+     require(c.currentState()==SynthCapture::idle && !c.start(0,4000) && c.start(2,rate) && !c.start(1,rate) && c.oscillator()==2,"The recorder does not start once, at a usable rate");
+     // 0.5 s of silence, then 1 s of a 196 Hz tone at 0.1, the same on both sides.
+     int at=0;const auto feed=[&](int samples,bool stereo){for(int done=0;done<samples;done+=block){for(int n=0;n<block;++n,++at){const float x=at>=24000?float(.1*std::sin(2*pi*196.0*(at-24000)/rate)):0.f;l[size_t(n)]=x;r[size_t(n)]=stereo?.5f*x:x;}c.push(l.data(),r.data(),block);}};
+     feed(72000,false);
+     require(c.currentState()==SynthCapture::recording && std::abs(c.seconds()-72192/rate)<1e-9 && std::abs(c.peak()-.1f)<1e-4f,"The recorder does not report its time and peak");
+     c.stop();require(c.currentState()==SynthCapture::stopping,"Stop does not wait for the audio thread");
+     std::unique_ptr<spectralforge::SynthSample> s;require(c.finish("x",s).failed() && s==nullptr,"An unfinished recording makes a sample");
+     const double before=c.seconds();feed(block,false);require(c.currentState()==SynthCapture::done && c.seconds()==before,"The block after a stop is recorded, or does not end the recording");
+     require(c.finish("Take",s).wasOk() && s!=nullptr && c.currentState()==SynthCapture::idle,"A finished recording makes no sample");
+     float peak=0;for(const float x:s->data[0])peak=std::max(peak,std::abs(x));
+     const double kept=s->length/rate;
+     std::cout<<"MEASURE capture: 1.504 s recorded with 0.5 s of silence first -> "<<kept<<" s kept, peak "<<db(peak)<<" dBFS, found "<<s->detectedHz<<" Hz, "<<(s->stereo()?"stereo":"mono")<<"\n";
+     require(!s->stereo() && std::abs(kept-(1.004+.01))<.002 && std::abs(peak-SynthCapture::normalizedPeak)<1e-3f && std::abs(s->detectedHz-196.0)<1.0 && s->name=="Take","The recording is not cut, raised to -1 dBFS and tracked");
+     require(std::abs(s->data[0][0])<1e-4f && std::abs(s->data[0][size_t(.008*rate)])<1e-4f && std::abs(s->data[0][size_t(.03*rate)])>.05f,"The 10 ms before the first note are not kept");
+     // Two different sides: a stereo sample.
+     at=24000;require(c.start(0,rate),"The recorder does not start again");feed(24000,true);c.stop();feed(block,true);
+     require(c.finish("Wide",s).wasOk() && s->stereo() && std::abs(std::abs(s->data[1][2400])-.5f*std::abs(s->data[0][2400]))<1e-4f,"Different sides do not make a stereo sample with their balance kept");
+     // Silence only, and a recording too short: no sample, and the recorder is free again.
+     at=0;require(c.start(0,rate),"restart");feed(12000,false);c.stop();feed(block,false);s.reset();
+     require(c.finish("Silent",s).failed() && s==nullptr && c.currentState()==SynthCapture::idle,"Silence makes a sample");
+     at=24000;require(c.start(0,rate),"restart");for(int n=0;n<block;++n)l[size_t(n)]=r[size_t(n)]=.2f;c.push(l.data(),r.data(),block);c.stop();c.push(l.data(),r.data(),block);
+     require(c.finish("Short",s).failed() && s==nullptr,"5 ms make a sample");
+     // The 20 s limit ends the recording by itself.
+     at=24000;require(c.start(1,rate),"restart");feed(int(21*rate),false);
+     require(c.currentState()==SynthCapture::done && std::abs(c.seconds()-20.0)<1e-9,"The recording does not end at 20 s");
+     require(c.finish("Long",s).wasOk() && std::abs(s->length/rate-20.0)<1e-6,"A full recording is not 20 s long");
+     // Not a number: recorded as silence. No audio thread: endStopped ends it. Abort drops it.
+     require(c.start(0,rate),"restart");for(int n=0;n<block;++n)l[size_t(n)]=r[size_t(n)]=std::numeric_limits<float>::quiet_NaN();c.push(l.data(),r.data(),block);
+     require(c.peak()==0,"A value that is not a number is recorded");c.stop();c.endStopped();require(c.currentState()==SynthCapture::done,"endStopped does not end a stopped recording");
+     c.discard();require(c.currentState()==SynthCapture::idle && !c.takeAborted(),"Discard does not free the recorder");
+     require(c.start(0,rate),"restart");c.abort();require(c.currentState()==SynthCapture::idle && c.takeAborted() && !c.takeAborted(),"Abort does not drop the recording and say so once");}
+    // In the processor: the input as the host sends it, before input gain and effects; then the oscillator plays it.
+    {auto p=std::make_unique<ChimeraProcessor>();p->setRateAndBufferSizeDetails(rate,block);p->prepareToPlay(rate,block);
+     const auto raw=[&](const juce::String& id){return p->parameters().getRawParameterValue(id)->load();};
+     const auto put=[&](const char* id,float v){auto* q=p->parameters().getParameter(id);require(q!=nullptr,std::string("no parameter ")+id);q->setValueNotifyingHost(q->convertTo0to1(v));};
+     put("input",-18.f);
+     int at=0;const auto run=[&](int blocks,float level){for(int k=0;k<blocks;++k){juce::AudioBuffer<float> b(2,block);juce::MidiBuffer midi;for(int n=0;n<block;++n,++at){const float x=float(level*std::sin(2*pi*110.0*at/rate));b.setSample(0,n,x);b.setSample(1,n,x);}p->processBlock(b,midi);}};
+     require(p->startSynthCapture(7).failed() && p->finishSynthCapture().failed(),"An invalid oscillator records, or nothing finishes");
+     require(raw("synthOscCMode")<.5f && p->synthEngine().sample(2)==nullptr,"Oscillator C starts with a sample");
+     require(p->startSynthCapture(2).wasOk() && p->startSynthCapture(0).failed(),"A second recording starts while one runs");
+     run(200,.05f);require(!p->settleSynthCapture(),"A running recording counts as finished");
+     require(std::abs(p->synthCaptureEngine().peak()-.05f)<1e-4f,"The recorder does not see the input as the host sends it, before INPUT GAIN");
+     p->stopSynthCapture();run(1,.05f);require(p->settleSynthCapture(),"The recording is not finished one block after STOP");
+     require(p->finishSynthCapture().wasOk(),"The recording does not become a sample");
+     const auto* s=p->synthEngine().sample(2);require(s!=nullptr,"Oscillator C has no sample after the recording");
+     float peak=0;for(const float x:s->data[0])peak=std::max(peak,std::abs(x));
+     std::cout<<"MEASURE capture in the processor: 110 Hz at -26 dBFS, INPUT GAIN -18 dB -> "<<s->length/rate<<" s, peak "<<db(peak)<<" dBFS, found "<<s->detectedHz<<" Hz, root "<<raw("synthOscCRoot")<<", name "<<s->name<<"\n";
+     require(std::abs(s->length/rate-200*block/rate)<.012 && std::abs(peak-SynthCapture::normalizedPeak)<1e-3f && std::abs(s->detectedHz-110.0)<1.0 && !s->stereo(),"The recorded sample is not the input before the input gain");
+     require(raw("synthOscCOn")>.5f && raw("synthOscCMode")>.5f && juce::roundToInt(raw("synthOscCRoot"))==45 && s->name.startsWith("Capture "),"The oscillator is not switched to its recorded sample at its found pitch");
+     // Bypassed, the input is still recorded.
+     require(p->startSynthCapture(0).wasOk(),"A second recording does not start");
+     for(int k=0;k<100;++k){juce::AudioBuffer<float> b(2,block);juce::MidiBuffer midi;for(int n=0;n<block;++n,++at){const float x=float(.05*std::sin(2*pi*110.0*at/rate));b.setSample(0,n,x);b.setSample(1,n,x);}p->processBlockBypassed(b,midi);}
+     p->stopSynthCapture();{juce::AudioBuffer<float> b(2,block);juce::MidiBuffer midi;b.clear();p->processBlockBypassed(b,midi);}
+     require(p->settleSynthCapture() && p->finishSynthCapture().wasOk() && p->synthEngine().sample(0)!=nullptr,"The bypassed plugin does not record its input");
+     // Cancel: nothing changes. New audio settings: the recording is dropped.
+     require(p->startSynthCapture(1).wasOk(),"restart");run(20,.05f);p->cancelSynthCapture();run(1,.05f);
+     require(!p->settleSynthCapture() && p->synthCaptureEngine().currentState()==SynthCapture::idle && p->synthEngine().sample(1)==nullptr && raw("synthOscBMode")<.5f,"A cancelled recording changes oscillator B");
+     require(p->startSynthCapture(1).wasOk(),"restart");run(20,.05f);p->prepareToPlay(44100,block);
+     require(p->synthCaptureEngine().currentState()==SynthCapture::idle && p->synthEngine().sample(1)==nullptr,"A recording survives new audio settings");
+     // The recorded sample is saved with the project like a loaded one.
+     juce::MemoryBlock saved;p->getStateInformation(saved);
+     auto q=std::make_unique<ChimeraProcessor>();q->setRateAndBufferSizeDetails(rate,block);q->prepareToPlay(rate,block);q->setStateInformation(saved.getData(),int(saved.getSize()));
+     const auto* restored=q->synthEngine().sample(2);
+     require(restored!=nullptr && restored->length==s->length && restored->name==s->name,"The recorded sample is not saved with the project");}
+    // On the page: REC in Sample mode, STOP while recording, the other oscillators' REC dimmed.
+    {auto p=std::make_unique<ChimeraProcessor>();p->setRateAndBufferSizeDetails(rate,block);p->prepareToPlay(rate,block);
+     spectralforge::synthUI::SynthPage page(*p);page.setSize(1140,438);
+     const auto pumpNow=[]{juce::MessageManager::getInstance()->runDispatchLoopUntil(20);};
+     const auto button=[&](const char* id){return static_cast<juce::TextButton*>(page.control(id));};
+     int at=0;const auto run=[&](int blocks,float level){for(int k=0;k<blocks;++k){juce::AudioBuffer<float> b(2,block);juce::MidiBuffer midi;for(int n=0;n<block;++n,++at){const float x=float(level*std::sin(2*pi*196.0*at/rate));b.setSample(0,n,x);b.setSample(1,n,x);}p->processBlock(b,midi);}};
+     page.updateModes();require(button("synthOscACapture")!=nullptr && !button("synthOscACapture")->isVisible(),"REC shows in Wave mode");
+     static_cast<juce::Button*>(page.control("synthOscAMode1"))->triggerClick();pumpNow();page.updateModes();page.updateCapture();
+     require(button("synthOscACapture")->isVisible() && button("synthOscACapture")->getButtonText()=="REC" && button("synthOscACapture")->isEnabled(),"Sample mode does not offer REC");
+     {const auto rec=page.getLocalArea(button("synthOscACapture")->getParentComponent(),button("synthOscACapture")->getBounds()),display=page.getLocalArea(page.control("synthOscADisplay")->getParentComponent(),page.control("synthOscADisplay")->getBounds());
+      require(display.contains(rec) && rec.getWidth()>=30 && rec.getHeight()>=14,"REC is not inside the oscillator's display, or is too small");
+      for(const char* id:{"synthOscALoad","synthOscAClear","synthOscALoop","synthOscARoot","synthOscAStart"}){auto* c=page.control(id);require(!page.getLocalArea(c->getParentComponent(),c->getBounds()).intersects(rec),std::string("REC overlaps ")+id);}}
+     button("synthOscACapture")->triggerClick();pumpNow();
+     require(p->synthCaptureEngine().currentState()==SynthCapture::recording && button("synthOscACapture")->getButtonText()=="STOP" && button("synthOscACapture")->getToggleState() && !button("synthOscBCapture")->isEnabled(),"REC does not start a recording shown as STOP, with the other RECs dimmed");
+     run(120,.1f);page.updateCapture();
+     button("synthOscACapture")->triggerClick();pumpNow();require(!button("synthOscACapture")->isEnabled(),"STOP can be pressed twice");
+     run(1,.1f);page.updateCapture();
+     require(p->synthEngine().sample(0)!=nullptr && page.captureStatus().isEmpty() && button("synthOscACapture")->getButtonText()=="REC" && button("synthOscACapture")->isEnabled() && button("synthOscBCapture")->isEnabled(),"STOP does not turn the recording into oscillator A's sample");
+     // A silent take: the sample stays and the display says why.
+     const auto* kept=p->synthEngine().sample(0);
+     button("synthOscACapture")->triggerClick();pumpNow();run(40,0.f);button("synthOscACapture")->triggerClick();pumpNow();run(1,0.f);page.updateCapture();
+     require(p->synthEngine().sample(0)==kept && page.captureStatus().contains("below -50 dBFS") && page.waveDisplay(0).notice==page.captureStatus(),"A silent recording replaces the sample or gives no reason");
+     // No audio callback after STOP: the recording still ends, 250 ms later.
+     button("synthOscACapture")->triggerClick();pumpNow();require(page.captureStatus().isEmpty(),"A new recording keeps the old message");
+     run(60,.1f);button("synthOscACapture")->triggerClick();pumpNow();page.updateCapture();
+     require(p->synthCaptureEngine().currentState()==SynthCapture::stopping,"Without a callback the recording ended at once");
+     juce::Thread::sleep(300);page.updateCapture();
+     require(p->synthCaptureEngine().currentState()==SynthCapture::idle && p->synthEngine().sample(0)!=kept,"A recording does not end without audio callbacks");
+     if(const char* dir=std::getenv("SYNTH_CAPTURE_SNAPSHOT")){
+        button("synthOscACapture")->triggerClick();pumpNow();run(430,.1f);page.updateCapture();
+        juce::Image image(juce::Image::ARGB,int(page.getWidth()*1.5f),int(page.getHeight()*1.5f),true);
+        {juce::Graphics g(image);g.fillAll(juce::Colour(0xff111616));g.drawImageAt(page.createComponentSnapshot(page.getLocalBounds(),true,1.5f),0,0);}
+        auto out=juce::File(dir).getChildFile("synth_capture_150.png");out.deleteFile();auto stream=out.createOutputStream();require(stream && juce::PNGImageFormat().writeImageToStream(image,*stream),"Cannot write the capture snapshot");
+        button("synthOscACapture")->triggerClick();pumpNow();run(1,.1f);page.updateCapture();
+        juce::Image after(juce::Image::ARGB,int(page.getWidth()*1.5f),int(page.getHeight()*1.5f),true);
+        {juce::Graphics g(after);g.fillAll(juce::Colour(0xff111616));g.drawImageAt(page.createComponentSnapshot(page.getLocalBounds(),true,1.5f),0,0);}
+        out=juce::File(dir).getChildFile("synth_captured_150.png");out.deleteFile();stream=out.createOutputStream();require(stream && juce::PNGImageFormat().writeImageToStream(after,*stream),"Cannot write the captured snapshot");}
+     // Closing the page while it records cancels the recording.
+     button("synthOscBCapture")->triggerClick();pumpNow();require(p->synthCaptureEngine().currentState()==SynthCapture::recording,"REC on B does not start");}
+    std::cout<<"PASS input capture: cut, level, pitch, stereo, limits, the processor's input tap, project state, the page's REC / STOP\n";
+}
 void processorInsertsAndPage() {
     // Each insert point: silent input + MIDI A3 -> the synth reaches the output.
     std::array<std::vector<float>,4> outputs;std::string line;
@@ -1573,7 +1684,7 @@ void processorInsertsAndPage() {
 
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
-    try {tracker();tuningTest();waveMorph();unisonSubNoise();wavetables();wavetableImport();filterResponse();filtersAndDistortion();envelopes();lfoAndMatrix();sequencerAndMacros();effects();fmAndVoices();guitarAndMidi();oscillatorC();engineTypes();sampleOscillator();sampleState();reviewFixes();contractAndPatches();presetFiles();processorInsertsAndPage();}
+    try {tracker();tuningTest();waveMorph();unisonSubNoise();wavetables();wavetableImport();filterResponse();filtersAndDistortion();envelopes();lfoAndMatrix();sequencerAndMacros();effects();fmAndVoices();guitarAndMidi();oscillatorC();engineTypes();sampleOscillator();sampleState();reviewFixes();contractAndPatches();presetFiles();inputCapture();processorInsertsAndPage();}
     catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<"\n";return 1;}
     return 0;
 }
