@@ -41,7 +41,7 @@ void catalogAndMenu() {
     std::cout<<"PASS Para EQ catalog: model 40, 11 controls, Equalizer menu, starts flat\n";
 }
 void parametersAppend() {
-    auto p=std::make_unique<ChimeraProcessor>();const int total=p->getParameters().size();
+    auto p=std::make_unique<ChimeraProcessor>();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();
     // The banks need not be last: later releases append after them.
     int first=-1;for(auto* raw:p->getParameters())if(const auto* q=dynamic_cast<juce::AudioProcessorParameterWithID*>(raw);q && expansionID(q->paramID)){first=raw->getParameterIndex();break;}
     require(first>=0,"No expansion parameter found");

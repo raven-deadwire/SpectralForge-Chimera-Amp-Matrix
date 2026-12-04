@@ -114,6 +114,42 @@ this environment, so this fixture is a local run, not a CI receipt. Like the
 other excerpts it is a regression input only and certifies no source.
 `e1-ctest-1.4.log` stays as the input that must no longer certify the live map.
 
+## 36 amps (E1 coverage totals)
+
+Six amp heads (models 31-36, `docs/AMP_EXPANSION_36.md`) are appended after
+1.6.0-beta.1. The owner approved on 2026-12-03 that the catalogue grows to 36
+active amps and that the E1 totals change with it. The map now requires the
+totals the tests print on the `claude/amp-expansion-36` source:
+
+- `ChimeraAmpNativeTests`: 37 serialized / 36 active models (was 31 / 30),
+  517 controls and `CONTROL_RESPONSE count=517` (was 455), 228
+  sample-rate/channel routes (was 204), 496 isolated inactive controls
+  (was 477) and 148 oversampling paths (was 124);
+- `ChimeraUITests`: 37 serialized panels (was 31), 152 channel cases (was 136)
+  and 2586 channel/control visibility cases (was 2410). Unchanged: 9 POST
+  models / 306 controls.
+
+The legacy parameter contract marker is unchanged (3686 entries, the same
+SHA-256). Check ownership, producers, platforms, control failures, allocation,
+gain/default, isolation, completion and legacy compatibility requirements are
+unchanged. The live map digest in `Tools/weekly_publication.py` is now
+`29dc3d45744d63fb99f5e08e97b52f012a5ac72066c1916a84c75bc5cc715bfa`.
+`Validation/weekly-publication-policy.json` is not changed: it is the
+1.6.0-beta.1 receipt and approved the previous map (`75d0a3af…`). A later
+version needs its own approval of the new map before publication.
+
+`e1-ctest-36.log` holds the `ChimeraUITests`, `ChimeraAmpNativeTests` and
+`ChimeraGateProcessorTests` sections of `LastTest.log`, unmodified, from local
+Linux Release runs (`CHIMERA_UI_PROBES=ON`, Xvfb with Openbox) of that branch.
+The two DSP sections come from a full run of 119 tests; in that run
+`ChimeraUITests` failed once ("Shift-Tab does not reverse signal path order")
+and passed when run again with two other tests, and the UI section is from
+that second run, after a change to the Easy view mapping only. Excerpt SHA-256
+`cceef850fa240e519a69ab0d6dea57a8d356d5181e582a09a01bda1f35966af3`. It is a
+local run, not a CI receipt, and like the other excerpts a regression input
+only that certifies no source. `e1-ctest-1.5.log` stays as the input that must
+no longer certify the live map.
+
 `ci-check-map-1.3.json` freezes the map the 1.3.x publishers approved
 (`d59f7e55…20f`). Historical publishers and the preset-maintenance check of the
 published 1.3.2-beta.1 receipt validate against it. The weekly publisher pins the

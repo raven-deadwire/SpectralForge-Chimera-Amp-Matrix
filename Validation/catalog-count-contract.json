@@ -3,12 +3,12 @@
   "schema_version": 1,
   "version": "1.10",
   "model_counts": {
-    "amp": 30,
+    "amp": 36,
     "pre": 51,
     "post": 39,
     "creative": 9,
     "synth": 3,
-    "total": 132
+    "total": 138
   },
   "preset_counts": {
     "factory": 31,
@@ -301,12 +301,18 @@
   },
   "reference_manifest_contract": "Validation/reference-manifest-contract.json",
   "serialized_model_counts": {
-    "amp": 31,
+    "amp": 37,
     "pre": 51,
     "post": 39,
     "creative": 9,
     "synth": 3,
-    "total": 133
+    "total": 139
+  },
+  "amp_expansion": {
+    "decided": "2026-12-03",
+    "decision": "The product owner extended the catalogue beyond the 132-model roadmap total by six heads (two clean, two crunch, two lead): models 31-36, AMP 36, total 138.",
+    "document": "docs/AMP_EXPANSION_36.md",
+    "roadmap_note": "The roadmap block below keeps the earlier 132-model plan as written; this block records the later extension."
   },
   "legacy_amp_indices": [
     16

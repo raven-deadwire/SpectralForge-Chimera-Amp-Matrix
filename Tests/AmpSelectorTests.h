@@ -65,6 +65,6 @@ inline void run() {
         check(!popup.isPopupActive(),"Amp popup cancellation left the base menu-active flag stuck");
     }
     popup.removeFromDesktop();
-    std::cout<<"PASS: 30 active amps exactly once, Chimera names only, new choices selectable; pending asynchronous amp/channel selection retained; popup cancellation and reopening\n";
+    std::cout<<"PASS: 36 active amps exactly once, Chimera names only, new choices selectable; pending asynchronous amp/channel selection retained; popup cancellation and reopening\n";
 }
 }

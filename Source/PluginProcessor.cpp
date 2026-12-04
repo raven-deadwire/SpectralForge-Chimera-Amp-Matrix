@@ -949,7 +949,7 @@ spectralforge::appendPedalExpansionParameters(p);
 spectralforge::appendMultibandStereoParameters(p);
 spectralforge::appendSaturationParameters(p);
 // 1.6 reference heads (models 26-30), version hint 20.
-spectralforge::appendNewAmpNativeParameters(p,spectralforge::firstReferenceAmpModel,spectralforge::ampModelCount,spectralforge::referenceAmpParameterVersion);
+spectralforge::appendNewAmpNativeParameters(p,spectralforge::firstReferenceAmpModel,spectralforge::firstExpansionAmpModel,spectralforge::referenceAmpParameterVersion);
 // 1.7 two-filter modulation, version hint 21.
 spectralforge::appendFilterModulationParameters(p);
 // 1.7 POST expansion, version hint 22.
@@ -1009,6 +1009,8 @@ spectralforge::appendSynthFxOrderParameter(p);
 spectralforge::appendPostReverbDrawParameters(p);
 spectralforge::appendPostReverbKeyMidiParameters(p);
 spectralforge::appendPostReverbKeyAutoParameters(p);
+// Six heads (models 31-36), version hint 54: appended last (docs/AMP_EXPANSION_36.md).
+spectralforge::appendNewAmpNativeParameters(p,spectralforge::firstExpansionAmpModel,spectralforge::ampModelCount,spectralforge::expansionAmpParameterVersion);
 return p;
 }
 

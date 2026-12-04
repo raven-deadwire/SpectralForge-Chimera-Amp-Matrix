@@ -46,6 +46,19 @@ inline int explicitAmpControl(int model,int route,Role role) noexcept {
         case 29: // Fortress 103: NORMAL jacks 0-1, BRIGHT jacks 2-3, JUMPED 4 plays both.
             if(role==Role::gain)return route<2 ? key("hw.normal") : key("hw.bright");
             break;
+        case 31: // Twinstone: GAIN is the preamp volume after the tone stack.
+            if(role==Role::gain)return key("hw.gain");
+            break;
+        case 33: // Railspike has no master: GAIN edits Volume.
+            if(role==Role::gain)return key("hw.volume");
+            break;
+        case 34: // Skybolt has Volume and Tone only: GAIN edits Volume, TREBLE edits Tone, there is no BASS.
+            if(role==Role::gain)return key("hw.volume");
+            if(role==Role::treble)return key("hw.tone");
+            break;
+        case 36: // Weald 50: GAIN is the first gain control; Overdrive stays in the full editor.
+            if(role==Role::gain)return key("hw.gain");
+            break;
         case 30: // Northlight has no gain stage: GAIN edits its Master.
             if(role==Role::gain)return key("hw.master");
             break;
@@ -74,6 +87,9 @@ inline int ampControl(int model,int channel,int route,Role role) noexcept {
             if(control.kind==AmpNativeControlKind::knob && ampNativeControlVisible(model,c,channel)
                && juce::String::fromUTF8(control.label).upToFirstOccurrenceOf(" / ",false,false)==wanted)return c;
         }
+    // Sovereign 20's Lead channel has one Tone control and no Treble: TREBLE edits it.
+    if(model==32 && role==Role::treble)
+        if(const int tone=ampNativeControlIndex(model,"hw.lead.tone");tone>=0 && ampNativeControlVisible(model,tone,channel))return tone;
     return -1;
 }
 // Legacy-engine projects (native panel off) keep the original lane knobs.

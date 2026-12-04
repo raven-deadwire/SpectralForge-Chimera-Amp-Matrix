@@ -5,8 +5,8 @@
   "developmentPullRequest": "https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/pull/44",
   "supersededCompositionSource": "9995669df7a0058497f214d7380534cd80ebadcb",
   "supersessionReason": "The prior composition was rejected in visual review for missing upper-corner volume and artificial rear extensions on bass heads.",
-  "assetCount": 31,
-  "activeCatalogCount": 30,
+  "assetCount": 37,
+  "activeCatalogCount": 36,
   "legacyRecallModelIndex": 16,
   "coordinateConventions": {
     "pixelSize": "[width, height]",
@@ -945,6 +945,210 @@
         }
       },
       "postGenerationProcessing": "Lossless format conversion only: the decoded WebP RGBA pixels are written unchanged as PNG; no cropping, resizing, repainting or alpha processing."
+    },
+    {
+      "modelIndex": 31,
+      "modelName": "Twinstone",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-31.png",
+      "identityReference": "Assets/Artwork/atwinstone.png",
+      "sha256": "965897d8cbb380b9a325645831f32124d1eebaee6b7f72cd6440bd41a688fc88",
+      "byteLength": 1714874,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        42,
+        72,
+        1589,
+        812
+      ],
+      "runtimeMetadataIndex": 31,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "photographic_material_derivation",
+          "text": "Recoloured from an owner-supplied photographic shell: covering, grille cloth, control plate and piping take new colours while light, shadow and texture stay the photograph's. The silhouette is the donor's. Blank control plate, no manufacturer logo or trade dress."
+        },
+        "donor": {
+          "asset": "Assets/Artwork/HeadShells/head-shell-29.png",
+          "modelIndex": 29,
+          "sha256": "10f501d0d35da3028d0c4d2939cc3beec22cc5386fdca86485ca2b2963332085"
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 32,
+      "modelName": "Sovereign 20",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-32.png",
+      "identityReference": "Assets/Artwork/asovereign.png",
+      "sha256": "0a1349dc8db75db44183ca21eeed327fb5e250121ad065ee000683b7ab71cfc2",
+      "byteLength": 2136004,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        49,
+        68,
+        1574,
+        808
+      ],
+      "runtimeMetadataIndex": 32,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "photographic_material_derivation",
+          "text": "Recoloured from an owner-supplied photographic shell: covering, grille cloth, control plate and piping take new colours while light, shadow and texture stay the photograph's. The silhouette is the donor's. Blank control plate, no manufacturer logo or trade dress."
+        },
+        "donor": {
+          "asset": "Assets/Artwork/HeadShells/head-shell-27.png",
+          "modelIndex": 27,
+          "sha256": "f8689411b53f66223e748eefc1f61b6221f6ad11c409b14a738c685cd9a43776"
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 33,
+      "modelName": "Railspike",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-33.png",
+      "identityReference": "Assets/Artwork/arailspike.png",
+      "sha256": "39593477914d5f7cc4fba62dde6de74bbfcbffbd6f87240c9a311d8058ac1846",
+      "byteLength": 1597171,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        48,
+        74,
+        1577,
+        810
+      ],
+      "runtimeMetadataIndex": 33,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "photographic_material_derivation",
+          "text": "Recoloured from an owner-supplied photographic shell: covering, grille cloth, control plate and piping take new colours while light, shadow and texture stay the photograph's. The silhouette is the donor's. Blank control plate, no manufacturer logo or trade dress."
+        },
+        "donor": {
+          "asset": "Assets/Artwork/HeadShells/head-shell-28.png",
+          "modelIndex": 28,
+          "sha256": "2ace54bb4472808a82a8318bc52904a82845bd647caf72857e5e78dbc9c1d066"
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 34,
+      "modelName": "Skybolt",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-34.png",
+      "identityReference": "Assets/Artwork/askybolt.png",
+      "sha256": "e8ae88523fada34a88a3c2b2aed6f7a50bd26be3cf3fdd605d85ce7300e79641",
+      "byteLength": 2227863,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        43,
+        85,
+        1586,
+        796
+      ],
+      "runtimeMetadataIndex": 34,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "photographic_material_derivation",
+          "text": "Recoloured from an owner-supplied photographic shell: covering, grille cloth, control plate and piping take new colours while light, shadow and texture stay the photograph's. The silhouette is the donor's. Blank control plate, no manufacturer logo or trade dress."
+        },
+        "donor": {
+          "asset": "Assets/Artwork/HeadShells/head-shell-26.png",
+          "modelIndex": 26,
+          "sha256": "bde8dee0878e6abe92d7be01a931bb1f5ec08a4ce4090272295e96de3bf8e34f"
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 35,
+      "modelName": "Atelier 100",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-35.png",
+      "identityReference": "Assets/Artwork/aatelier.png",
+      "sha256": "968675ec19e16b8ee50900ebb7c0f0f6666541774d898f3f1ab0ed9cef854ca6",
+      "byteLength": 1853091,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        48,
+        74,
+        1577,
+        810
+      ],
+      "runtimeMetadataIndex": 35,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "photographic_material_derivation",
+          "text": "Recoloured from an owner-supplied photographic shell: covering, grille cloth, control plate and piping take new colours while light, shadow and texture stay the photograph's. The silhouette is the donor's. Blank control plate, no manufacturer logo or trade dress."
+        },
+        "donor": {
+          "asset": "Assets/Artwork/HeadShells/head-shell-28.png",
+          "modelIndex": 28,
+          "sha256": "2ace54bb4472808a82a8318bc52904a82845bd647caf72857e5e78dbc9c1d066"
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
+    },
+    {
+      "modelIndex": 36,
+      "modelName": "Weald 50",
+      "catalogStatus": "active",
+      "asset": "Assets/Artwork/HeadShells/head-shell-36.png",
+      "identityReference": "Assets/Artwork/aweald.png",
+      "sha256": "e650fa5433812333fcf36f4588a283ab3c2b2d2c84caa608c9081d606dee2ecf",
+      "byteLength": 2060577,
+      "pixelSize": [
+        1672,
+        941
+      ],
+      "pixelMode": "RGBA",
+      "alphaBounds": [
+        49,
+        68,
+        1574,
+        808
+      ],
+      "runtimeMetadataIndex": 36,
+      "generation": {
+        "tool": "Tools/generate_expansion_head_shells.py",
+        "instructionRecord": {
+          "kind": "photographic_material_derivation",
+          "text": "Recoloured from an owner-supplied photographic shell: covering, grille cloth, control plate and piping take new colours while light, shadow and texture stay the photograph's. The silhouette is the donor's. Blank control plate, no manufacturer logo or trade dress."
+        },
+        "donor": {
+          "asset": "Assets/Artwork/HeadShells/head-shell-27.png",
+          "modelIndex": 27,
+          "sha256": "f8689411b53f66223e748eefc1f61b6221f6ad11c409b14a738c685cd9a43776"
+        }
+      },
+      "postGenerationProcessing": "None. The script writes the production PNG directly."
     }
   ]
 }

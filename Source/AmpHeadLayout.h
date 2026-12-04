@@ -471,6 +471,71 @@ inline constexpr Knob model30[]{
     {"hw.damping","DAMPING",0.7600f,0.6350f},
     {"hw.master","MASTER",0.8800f,0.6350f},
 };
+// 31 — Twinstone
+inline constexpr Knob model31[]{
+    {"hw.fet_gain","FET GAIN",0.0800f,0.7600f},
+    {"hw.treble","TREBLE",0.1850f,0.7600f},
+    {"hw.middle","MIDDLE",0.2900f,0.7600f},
+    {"hw.bass","BASS",0.3950f,0.7600f},
+    {"hw.gain","GAIN",0.5000f,0.7600f},
+    {"hw.master","MASTER",0.6050f,0.7600f},
+    {"hw.reverb_send","SEND",0.7100f,0.7600f},
+    {"hw.reverb_return","RETURN",0.8150f,0.7600f},
+    {"hw.contour","CONTOUR",0.9200f,0.7600f},
+};
+// 32 — Sovereign 20 (both channels share the first three positions)
+inline constexpr Knob model32[]{
+    {"hw.rhythm.volume","VOLUME",0.1000f,0.7600f},
+    {"hw.rhythm.treble","TREBLE",0.2200f,0.7600f},
+    {"hw.rhythm.bass","BASS",0.3400f,0.7600f},
+    {"hw.lead.volume","VOLUME",0.1000f,0.7600f},
+    {"hw.lead.tone","TONE",0.2200f,0.7600f},
+    {"hw.lead.mid_bite","MID-BITE",0.3400f,0.7600f},
+    {"hw.reverb","REVERB",0.4800f,0.7600f},
+    {"hw.speed","SPEED",0.6000f,0.7600f},
+    {"hw.depth","DEPTH",0.7200f,0.7600f},
+    {"hw.attenuation","ATTENUATION",0.8800f,0.7600f},
+};
+// 33 — Railspike
+inline constexpr Knob model33[]{
+    {"hw.volume","VOLUME",0.1600f,0.7600f},
+    {"hw.treble","TREBLE",0.3300f,0.7600f},
+    {"hw.middle","MIDDLE",0.5000f,0.7600f},
+    {"hw.bass","BASS",0.6700f,0.7600f},
+    {"hw.presence","PRESENCE",0.8400f,0.7600f},
+};
+// 34 — Skybolt
+inline constexpr Knob model34[]{
+    {"hw.volume","VOLUME",0.3600f,0.7700f},
+    {"hw.tone","TONE",0.6400f,0.7700f},
+};
+// 35 — Atelier 100 (both channels share the five channel positions)
+inline constexpr Knob model35[]{
+    {"hw.ch1.gain","GAIN",0.1100f,0.7600f},
+    {"hw.ch1.bass","BASS",0.2450f,0.7600f},
+    {"hw.ch1.middle","MIDDLE",0.3800f,0.7600f},
+    {"hw.ch1.treble","TREBLE",0.5150f,0.7600f},
+    {"hw.ch1.level","LEVEL",0.6500f,0.7600f},
+    {"hw.ch2.gain","GAIN",0.1100f,0.7600f},
+    {"hw.ch2.bass","BASS",0.2450f,0.7600f},
+    {"hw.ch2.middle","MIDDLE",0.3800f,0.7600f},
+    {"hw.ch2.treble","TREBLE",0.5150f,0.7600f},
+    {"hw.ch2.level","LEVEL",0.6500f,0.7600f},
+    {"hw.presence","PRESENCE",0.8600f,0.7600f},
+};
+// 36 — Weald 50
+inline constexpr Knob model36[]{
+    {"hw.gain","GAIN",0.0750f,0.7600f},
+    {"hw.overdrive","OVERDRIVE",0.1700f,0.7600f},
+    {"hw.bass","BASS",0.2650f,0.7600f},
+    {"hw.middle","MIDDLE",0.3600f,0.7600f},
+    {"hw.treble","TREBLE",0.4550f,0.7600f},
+    {"hw.volume","VOLUME",0.5500f,0.7600f},
+    {"hw.master1","MASTER 1",0.6450f,0.7600f},
+    {"hw.master2","MASTER 2",0.7400f,0.7600f},
+    {"hw.presence","PRESENCE",0.8350f,0.7600f},
+    {"hw.resonance","RESONANCE",0.9300f,0.7600f},
+};
 inline constexpr std::array<std::span<const Knob>,ampModelCount> modelKnobs{{
     model0, // Glass
     model1, // Brit Edge
@@ -502,7 +567,13 @@ inline constexpr std::array<std::span<const Knob>,ampModelCount> modelKnobs{{
     model27, // Bluestack 100
     model28, // Eightyfire
     model29, // Fortress 103
-    model30 // Northlight
+    model30, // Northlight
+    model31, // Twinstone
+    model32, // Sovereign 20
+    model33, // Railspike
+    model34, // Skybolt
+    model35, // Atelier 100
+    model36 // Weald 50
 }};
 // Dial sizes are fitted per reviewed production plate. Tall single-row panels
 // and compact two-row panels have independent diameters and row spacing; keep
@@ -542,6 +613,13 @@ inline const std::array<FaceStyle,ampModelCount> faceStyles{{
     {0.0480f,0.1300f,0xff191b18,{0.0300f,0.6000f,0.9400f,0.3600f},{},{}}, // Eightyfire
     {0.0450f,0.1150f,0xff191b18,{0.0300f,0.5800f,0.9400f,0.3800f},{},{}}, // Fortress 103
     {0.0550f,0.1100f,0xfff1ece0,{0.0400f,0.3300f,0.9200f,0.6100f},{},{}}, // Northlight
+    // Rendered shells 31-36: one knob row on the lower plate.
+    {0.0440f,0.1000f,0xfff1ece0,{0.0150f,0.6200f,0.9700f,0.3600f},{},{}}, // Twinstone
+    {0.0460f,0.1150f,0xff191b18,{0.0150f,0.6400f,0.9700f,0.3400f},{},{}}, // Sovereign 20
+    {0.0560f,0.1600f,0xfff1ece0,{0.0150f,0.5400f,0.9700f,0.4400f},{},{}}, // Railspike
+    {0.0560f,0.2400f,0xff191b18,{0.0150f,0.6800f,0.9700f,0.3000f},{},{}}, // Skybolt
+    {0.0480f,0.1250f,0xff191b18,{0.0150f,0.6000f,0.9700f,0.3800f},{},{}}, // Atelier 100
+    {0.0420f,0.0920f,0xff191b18,{0.0150f,0.6200f,0.9700f,0.3600f},{},{}}, // Weald 50
 }};
 static_assert(modelKnobs.size()==ampModelCount && faceStyles.size()==ampModelCount);
 inline bool supported(int model) noexcept {return model>=0 && model<ampModelCount;}
