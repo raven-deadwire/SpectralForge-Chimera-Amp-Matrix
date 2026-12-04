@@ -87,3 +87,30 @@ now records the classification of every failed measurement.
 The Windows and macOS thread clocks are exercised only by the self-test in CI,
 not locally. Whether the rule removes the flake can only be judged over
 further runner executions.
+
+## 2026-12-04: macOS measuring thread asks for USER_INTERACTIVE
+
+`ChimeraCabExtendedTimingTests` failed twice on `macos-15` for PR #392 (Open
+Beta run 47137365337, attempts 2 and 3) and passed on attempt 4; the PR did
+not touch CAB code. Attempt 3 failed one route, 96 kHz / 32 / stereo: p99
+419 us against 333 us, 22 misses of 1600, none classified as descheduled
+(thread CPU of the slowest callback 4.1 ms), so the retry rule did not apply.
+
+That route has the least headroom of the thirty: its median callback is 65 us
+(macOS) to 75 us (Linux) against a 333 us period. Six local Linux runs of the
+unchanged test passed with p99 172-311 us and 0-12 misses on it (16 fail).
+
+The log row `CALLER_SCHEDULING` recorded the measuring thread at QoS 17
+(UTILITY), the class JUCE gives the IR worker (`Thread::Priority::low`). A
+host's callback thread does not run at the worker's class, so the test now
+asks for `QOS_CLASS_USER_INTERACTIVE` on the calling thread before measuring
+(macOS only) and prints a second row, `CALLER_SCHEDULING phase=measurement`,
+with the request's error code and the QoS observed afterwards. The wall p99
+gate, its budget, the retry rule and the worker's priority are unchanged.
+
+Not established: why the macOS misses carried thread CPU time, and whether the
+raised QoS removes the failures. The second can only be judged over further
+`macos-15` executions; one passing run does not show it. Earlier macOS
+evidence (for example `Validation/cab-residue-bank-native-8fa4e85b.json`) was
+measured at QoS 17 and is not comparable in that respect.
+
