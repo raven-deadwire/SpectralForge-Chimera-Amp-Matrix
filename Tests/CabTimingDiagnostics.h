@@ -219,8 +219,15 @@ inline void reportPairs(std::ostream& out, const Configuration& config, const ch
 // "descheduled" when that estimate fits in half the block period: the rest of
 // its wall time went to the thread waiting for a CPU. A route whose misses are
 // all descheduled, and whose median callback is itself within half the
-// budget, may measure once more; a miss with heavy work (real CAB cost) or
-// without thread clocks never qualifies.
+// budget, is recorded as reason=descheduled.
+//
+// Since 2026-12-05 the classification no longer decides whether a route
+// measures again: any route whose first p99 failed measures once more, as long
+// as its median callback is within half the budget (mayMeasureAgain), and the
+// second measurement's verdict stands. On macos-15 runners stalls of several
+// milliseconds are charged to the thread's CPU clock, so they cannot be told
+// from real work; a real CAB cost fails both measurements. The classification
+// stays in the log as the reason for the retry.
 inline constexpr double deschedulingWorkShare = .5;
 
 struct MissClassification
@@ -234,6 +241,10 @@ struct MissClassification
     bool onlyDescheduling(double budget) const noexcept
     {
         return misses > 0 && clocksValid && descheduled == misses && wallP50 < budget * deschedulingWorkShare;
+    }
+    bool mayMeasureAgain(double budget) const noexcept
+    {
+        return !withinBudget(budget) && wallP50 < budget * deschedulingWorkShare;
     }
 };
 

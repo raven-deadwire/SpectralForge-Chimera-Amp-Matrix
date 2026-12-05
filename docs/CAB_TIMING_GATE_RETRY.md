@@ -114,3 +114,49 @@ raised QoS removes the failures. The second can only be judged over further
 evidence (for example `Validation/cab-residue-bank-native-8fa4e85b.json`) was
 measured at QoS 17 and is not comparable in that respect.
 
+## 2026-12-05: any failed route measures once more (owner decision)
+
+**This section supersedes the rule above where they differ.**
+
+The QoS change did not remove the failures. An A/B probe on one `macos-15`
+runner (run 47505167685, branch `claude/cab-qos-ab-probe`, 20 alternating
+pairs of the extended test) gave:
+
+| Arm | Caller QoS | Passed | 96 kHz / 32 / stereo misses, mean |
+|---|---|---|---|
+| A, inherited | 17 | 20 / 20 | 2.7 |
+| B, requested | 33 | 19 / 20 | 4.75 (2.8 without the failed run) |
+
+The one failure was in arm B: 96 kHz / 32 / stereo (p99 860 us of 333 us, 41
+misses) and 96 kHz / 128 / stereo (p99 2145 us of 1333 us, 21 misses) in the
+same run, every miss charged to the thread's CPU clock (`descheduled_misses=0`),
+so the rule above did not measure again. A stall the runner charges to the
+thread's CPU clock cannot be told from CAB work by that clock.
+
+Told this, the owner chose to widen the rule ("재측정 규칙 넓히는 쪽으로
+진행해"). The rule is now:
+
+- A route whose first p99 fails measures once more when its median callback is
+  within half the block period (`MissClassification::mayMeasureAgain`). The
+  second measurement's verdict stands. At most one extra measurement per route.
+- A route whose median callback is over half the block period fails at once.
+- The wall p99 gate and its budget are unchanged.
+- The miss classification no longer decides the retry. It is still printed
+  (`GATE_CLASSIFICATION`), and `TIMING_RETRY` carries `reason=descheduled` or
+  `reason=work`.
+
+What this gives up: a route that fails a single measurement with probability
+p now fails the test with about p squared. A real CAB cost that puts p99 over
+the period every time still fails both measurements; a cost that does so only
+sometimes is now less likely to be caught by one run. `reason=work` retries
+in the logs are the place to look for that.
+
+Self-test, changed to match: the sleeping pass (first attempt only) must
+measure again with `reason=descheduled` and then pass; the spinning pass now
+overruns in both attempts and must measure again once (`reason=work`) and
+still fail.
+
+Verified on Linux only (all four test configurations pass). On Windows and
+macOS the changed self-test first runs in CI. Whether the failure rate on
+`macos-15` drops can only be judged over further runs.
+
