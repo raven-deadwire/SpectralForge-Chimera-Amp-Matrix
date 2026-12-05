@@ -1,3 +1,51 @@
+# SpectralForge Chimera 1.7.0-beta.1 (open beta)
+
+**1.7.0-beta.1** collects what was integrated on main after the public
+1.6.0-beta.1. The catalogue grows to 36 amps and 138 models (was 30 and
+132); every new parameter is appended, so released parameter IDs, order and
+defaults are unchanged. This beta expires on **2027-08-31 23:59 KST**, the
+same date as 1.6.0-beta.1.
+
+No change alters the sound of a saved project. The panels look different:
+the PRE, POST, CREATIVE and SYNTH artwork is new.
+
+Highlights:
+
+- **Six amp heads, models 31–36:** Twinstone and Sovereign 20 (clean),
+  Railspike and Skybolt (crunch), Atelier 100 and Weald 50 (lead). Original
+  designs on the shared native engine; no circuit was measured and no
+  equivalence with hardware is claimed. 444 appended parameters.
+- **SYNTH effect rack:** an effect can be dragged to its place by the grip
+  in its panel header.
+- **SYNTH input recording:** REC in a Sample oscillator records the plugin's
+  input (up to 20 s), trims and levels it, and loads it as that oscillator's
+  sample.
+- **Artwork:** new pictures for 12 PRE pedals and 18 POST rack units, a
+  finish per CREATIVE model and a full panel per SYNTH engine. Controls,
+  displays and meters are still drawn live.
+- **Manual:** an illustrated quick start, interface examples and a preset
+  walkthrough. Its captures predate the new artwork.
+
+Known limits:
+
+- No real guitar or bass DI listening and no real DAW or audio-device
+  acceptance test.
+- No publisher signing or macOS notarization; AAX is not included.
+- **Nobody has listened to the six new amp heads.** Every result is a number
+  from a generated tone. Only the Twinstone panel review is complete, and
+  the owner has not reviewed the new head pictures.
+- **Nobody has recorded a guitar with REC**, and nobody has dragged an
+  effect with a mouse in a DAW: automated tests only.
+- The owner reported that a Windows test build with the new artwork
+  (8aa58d52) passed on a real Windows machine. The published packages are
+  built from a later commit and were not installed on a real machine.
+- The limits stated for 1.6.0-beta.1 still apply.
+
+Full notes (Korean): `docs/OPEN_BETA_1_7_RELEASE_NOTES.md`. An unexecuted
+check is never reported as passed.
+
+---
+
 # SpectralForge Chimera 1.6.0-beta.1 (open beta)
 
 **1.6.0-beta.1** collects what was integrated on main after the public
