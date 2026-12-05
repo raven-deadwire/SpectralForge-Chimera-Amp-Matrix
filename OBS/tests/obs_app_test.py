@@ -444,23 +444,60 @@ class Obs:
             raise RuntimeError("OBS did not shut down within 60 s of the close request")
         finally:
             self.output.close()
+        # Keep the real process outcome even when a legacy caller continues to
+        # gather audio/state evidence after a shutdown crash.
+        self.shutdown_result = {"pid": self.process.pid, "returncode": code,
+                                "report": None, "shutdown_signature": False}
+        evidence = Path(self.output.name).with_suffix(".shutdown.json")
+        evidence.write_text(json.dumps(self.shutdown_result, indent=2), encoding="utf-8")
         if code != 0 and MACOS:
             report = macos_crash_report(self.process.pid)
+            self.shutdown_result["report"] = report
             print(report, file=sys.stderr, flush=True)
             log = "".join(p.read_text(encoding="utf-8", errors="replace")
                           for p in sorted(set(self.logs.glob("*.txt")) - self.earlier_logs))
             if known_macos_shutdown_crash(code, report, log):
-                print("WARNING OBS crashed at quit after sources outlived clearing the scene, a known OBS 31.1.2 "
-                      "shutdown crash on the macOS CI runner (Chimera is not in the crashed thread, or no crash "
-                      "report was written). Counted as a clean exit.", file=sys.stderr, flush=True)
-                code = 0
+                self.shutdown_result["shutdown_signature"] = True
+                evidence.write_text(json.dumps(self.shutdown_result, indent=2), encoding="utf-8")
+                print(f"WARNING OBS shutdown failed (code {code}); leftover-source signature. "
+                      "Continuing only to collect state/audio evidence; this is not a clean exit. "
+                      "Without a crash report the cause remains unknown.", file=sys.stderr, flush=True)
                 global tolerated_shutdown_crashes
                 tolerated_shutdown_crashes += 1
+                return
+            evidence.write_text(json.dumps(self.shutdown_result, indent=2), encoding="utf-8")
         check(code == 0, f"OBS exited cleanly (code {code})")
 
 
-# OBS runs of this process that ended in the known macOS shutdown crash (counted as clean exits).
+# Legacy probes use this counter to continue after a shutdown signature.
+# The basic restore test independently requires the original exit code to be zero.
 tolerated_shutdown_crashes = 0
+
+
+def check_basic_sessions(sessions: list[tuple[dict, str]]) -> None:
+    """Require two independently clean sessions; never borrow another run's logs.
+
+    A recognized crash may let the restore probe finish, but cannot certify the
+    basic test. Missing statistics after a crash are missing coverage, not proof
+    of an audio-processing failure or permission to synthesize a zero count.
+    """
+    problems = []
+    for index, (outcome, log) in enumerate(sessions, 1):
+        totals = log.count(f"[chimera-obs] '{FILTER}': session total")
+        unloads = log.count("[chimera-obs] unloaded Chimera filter instance")
+        if outcome["returncode"] != 0:
+            problems.append(f"run {index}: shutdown failed (code {outcome['returncode']}); "
+                            f"session totals {totals}/1, unloads {unloads}/1; "
+                            "shutdown cause not established by this test")
+        else:
+            if totals != 1 or unloads != 1:
+                problems.append(f"run {index}: incomplete shutdown evidence: "
+                                f"session totals {totals}/1, unloads {unloads}/1")
+        if log.count("[chimera-obs] module ") != 1:
+            problems.append(f"run {index}: expected one module log")
+    if len(sessions) != 2:
+        problems.append(f"expected two OBS sessions, got {len(sessions)}")
+    check(not problems, "; ".join(problems) if problems else "both OBS sessions exited cleanly with statistics and unload evidence")
 
 
 def check_unloaded(log: str, expected: int, message: str) -> None:
@@ -708,6 +745,7 @@ def run(args: argparse.Namespace) -> None:
     di = work / "di-loop.wav"
     write_di(di)
     logs = layout.config / "logs"
+    sessions = []
 
     preset = json.loads(subprocess.run([args.state_tool, str(Path(args.vst3).resolve()), PRESET_PARAMETER,
                                         str(PRESET_VALUE)], check=True, capture_output=True, text=True).stdout)
@@ -744,6 +782,7 @@ def run(args: argparse.Namespace) -> None:
         pushed = decode(obs.record("preset", args.seconds))
     finally:
         obs.quit()
+        sessions.append((obs.shutdown_result, obs.log_text()))
 
     levels = {name: rms(x) for name, x in (("dry", dry), ("default", default), ("preset", pushed))}
     profiles = {name: band_profile(x) for name, x in (("dry", dry), ("default", default), ("preset", pushed))}
@@ -781,16 +820,14 @@ def run(args: argparse.Namespace) -> None:
         restored = decode(obs.record("restored", args.seconds))
     finally:
         obs.quit()
+        sessions.append((obs.shutdown_result, obs.log_text()))
     restored_db = 20 * math.log10(rms(restored) / levels["default"])
     print(f"     restored RMS {rms(restored):.4f}  bands {[round(v, 3) for v in band_profile(restored)]}")
     check(abs(restored_db - preset_db) < 1.0,
           f"after the restart the filter sounds like the preset ({restored_db:+.1f} dB against the default, "
           f"preset {preset_db:+.1f} dB)")
 
-    log = log_text()
-    check(log.count("[chimera-obs] module ") == 2, "both runs log the Chimera module")
-    check(log.count(f"[chimera-obs] '{FILTER}': session total") == 2, "both runs log the filter's session statistics")
-    check_unloaded(log, 2, "both runs unload the filter")
+    check_basic_sessions(sessions)
     print(f"PASS real OBS Studio {version['obsVersion']}: Chimera found and loaded by the filter, filtered and preset recordings differ, "
           "the pushed state is saved in the scene and restored after a restart, clean shutdowns")
 
