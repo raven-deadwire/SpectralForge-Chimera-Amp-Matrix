@@ -82,14 +82,16 @@ void deschedulingSelfCheck() {
     c=cabTiming::classifyMisses(samples(60,100,16,5000,1000),1000);
     require(!c.withinBudget(1000) && c.descheduled==0 && !c.onlyDescheduling(1000),"heavy-work misses treated as descheduling");
     require(c.mayMeasureAgain(1000),"heavy-work misses may not measure again");
-    // One heavy miss among descheduled ones: no retry.
+    // One heavy miss among descheduled ones: not classified as descheduling
+    // (the route still measures again under the median rule).
     auto mixed=samples(60,100,16,5000,120);mixed[7].end.cpuUs=mixed[7].begin.cpuUs+1000;
     c=cabTiming::classifyMisses(mixed,1000);
     require(c.descheduled==15 && !c.onlyDescheduling(1000),"a heavy miss was hidden by descheduled ones");
     // A median callback over half the budget: no retry.
     c=cabTiming::classifyMisses(samples(600,100,16,5000,120),1000);
     require(!c.onlyDescheduling(1000) && !c.mayMeasureAgain(1000),"a slow route qualified for a retry");
-    // No thread clock: no retry.
+    // No thread clock: not classified as descheduling (the route still
+    // measures again under the median rule; the clock only labels the reason).
     auto blind=samples(60,100,16,5000,120);for(auto& s:blind){s.begin.cpuUs=-1;s.end.cpuUs=-1;}
     c=cabTiming::classifyMisses(blind,1000);
     require(!c.clocksValid && !c.onlyDescheduling(1000),"a route without thread clocks was classified as descheduled");
