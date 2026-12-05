@@ -161,8 +161,8 @@ class BetaLifecycleTests(unittest.TestCase):
         self.assertEqual(beta_lifecycle.expiry_kst(metadata), "2027-08-31 23:59:00")
         self.assertIn("2027-08-31T14:59:00Z", beta_lifecycle.notice(metadata))
         # The published 1.6.0-beta.1 policy cannot configure the 1.7.0-beta.1 source.
-        (self.root / "VERSION").write_text("1.7.0\n")
-        (self.root / "RELEASE_CHANNEL").write_text("beta.1\n")
+        (self.root / "VERSION").write_text("1.7.0\n", encoding="utf-8")
+        (self.root / "RELEASE_CHANNEL").write_text("beta.1\n", encoding="utf-8")
         self.policy(version="1.6.0-beta.1", expires_at_utc="2027-08-31T14:59:00Z", expiry_approved=True)
         with self.assertRaisesRegex(ValueError, "version differs"):
             beta_lifecycle.configure_metadata(self.root, SHA, now=self.now)
