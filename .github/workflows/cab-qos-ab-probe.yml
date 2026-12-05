@@ -1,0 +1,52 @@
+name: CAB caller QoS A/B probe (temporary)
+# Diagnostic only, not a gate and not for main: runs the extended CAB timing
+# test repeatedly on one macOS runner, alternating the inherited QoS (A) with
+# the USER_INTERACTIVE request (B). Test failures do not fail the job.
+on:
+  push:
+    branches: [claude/cab-qos-ab-probe]
+permissions:
+  contents: read
+concurrency:
+  group: cab-qos-ab-probe
+  cancel-in-progress: true
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure as Open Beta does
+        run: cmake -S . -B build -DCHIMERA_REQUIRE_TESTER_SECRET=false -DCHIMERA_BETA_QUALIFICATION_ONLY=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+      - run: cmake --build build --config Release --target ChimeraOriginalCabIntegrationTests --parallel 2
+      - name: Alternate A (inherit) and B (USER_INTERACTIVE), 20 pairs
+        shell: bash
+        run: |
+          bin=$(find "$PWD/build" -type f -name ChimeraOriginalCabIntegrationTests -perm -u+x | head -1)
+          echo "binary: $bin"; sysctl -n hw.ncpu machdep.cpu.brand_string || true
+          mkdir -p probe
+          for i in $(seq 1 20); do
+            for arm in A B; do
+              d="probe/$arm-$i"; mkdir -p "$d"
+              if [ "$arm" = A ]; then mode=inherit; else mode=raise; fi
+              set +e
+              (cd "$d" && CHIMERA_CAB_CALLER_QOS=$mode "$bin" --expanded --extended-buffers > out.txt 2>&1)
+              code=$?
+              set -e
+              rm -rf "$d/cab-timing-diagnostics"
+              qos=$(grep -m1 'CALLER_SCHEDULING phase=measurement' "$d/out.txt" | sed 's/.*caller_thread_qos=//' || true)
+              tight=$(grep -E '^TIMING engine=expanded-v2 sr=96000 block=32 channels=2' "$d/out.txt" | sed -E 's/.*(p50_us=[^ ]+) (p99_us=[^ ]+) .*(misses=[^ ]+).*/\1 \2 \3/' || true)
+              retries=$(grep -c '^TIMING_RETRY' "$d/out.txt" || true)
+              failed=$(grep -E '^GATE_CLASSIFICATION' "$d/out.txt" | grep -c 'measure_again=0' || true)
+              echo "RESULT arm=$arm run=$i exit=$code qos=$qos retries=$retries routes_failed_first=$failed tight[$tight]"
+              grep -E '^GATE_CLASSIFICATION' "$d/out.txt" | sed "s/^/  $arm-$i /" | cut -c1-330 || true
+            done
+          done
+          echo "SUMMARY A exit0=$(grep -l 'PASS original CAB integration and runner CPU gate' probe/A-*/out.txt | wc -l | tr -d ' ' || true)/20"
+          echo "SUMMARY B exit0=$(grep -l 'PASS original CAB integration and runner CPU gate' probe/B-*/out.txt | wc -l | tr -d ' ' || true)/20"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cab-qos-ab-probe
+          path: probe/
+          retention-days: 14

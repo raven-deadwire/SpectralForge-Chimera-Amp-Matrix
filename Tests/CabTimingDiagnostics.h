@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -80,9 +81,17 @@ inline void raiseCallerForMeasurement(std::ostream& out)
 {
     out << "CALLER_SCHEDULING phase=measurement";
 #if defined(__APPLE__)
-    const int error = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-    out << " caller_qos_request=" << static_cast<unsigned>(QOS_CLASS_USER_INTERACTIVE)
-        << " caller_qos_request_error=" << error;
+    // Probe control: CHIMERA_CAB_CALLER_QOS=inherit measures at the QoS the
+    // process was started with, for an A/B comparison on the same runner.
+    const char* mode = std::getenv("CHIMERA_CAB_CALLER_QOS");
+    if (mode != nullptr && std::string(mode) == "inherit")
+        out << " caller_qos_request=inherit";
+    else
+    {
+        const int error = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        out << " caller_qos_request=" << static_cast<unsigned>(QOS_CLASS_USER_INTERACTIVE)
+            << " caller_qos_request_error=" << error;
+    }
 #else
     out << " caller_qos_request=none";
 #endif
