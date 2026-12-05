@@ -76,24 +76,29 @@ void deschedulingSelfCheck() {
     // Sixteen 5 ms misses with near-typical work (72 us): descheduled, may measure again.
     auto c=cabTiming::classifyMisses(samples(60,100,16,5000,120),1000);
     require(!c.withinBudget(1000) && c.misses==16 && c.descheduled==16 && c.onlyDescheduling(1000),"descheduled misses not recognised");
-    // The same misses with ten times the work (600 us): real CAB cost, no retry.
+    require(c.mayMeasureAgain(1000),"descheduled misses may not measure again");
+    // The same misses with ten times the work (600 us): not descheduling, but
+    // the route still measures once more; a real cost fails the second time too.
     c=cabTiming::classifyMisses(samples(60,100,16,5000,1000),1000);
     require(!c.withinBudget(1000) && c.descheduled==0 && !c.onlyDescheduling(1000),"heavy-work misses treated as descheduling");
-    // One heavy miss among descheduled ones: no retry.
+    require(c.mayMeasureAgain(1000),"heavy-work misses may not measure again");
+    // One heavy miss among descheduled ones: not classified as descheduling
+    // (the route still measures again under the median rule).
     auto mixed=samples(60,100,16,5000,120);mixed[7].end.cpuUs=mixed[7].begin.cpuUs+1000;
     c=cabTiming::classifyMisses(mixed,1000);
     require(c.descheduled==15 && !c.onlyDescheduling(1000),"a heavy miss was hidden by descheduled ones");
     // A median callback over half the budget: no retry.
     c=cabTiming::classifyMisses(samples(600,100,16,5000,120),1000);
-    require(!c.onlyDescheduling(1000),"a slow route qualified for a retry");
-    // No thread clock: no retry.
+    require(!c.onlyDescheduling(1000) && !c.mayMeasureAgain(1000),"a slow route qualified for a retry");
+    // No thread clock: not classified as descheduling (the route still
+    // measures again under the median rule; the clock only labels the reason).
     auto blind=samples(60,100,16,5000,120);for(auto& s:blind){s.begin.cpuUs=-1;s.end.cpuUs=-1;}
     c=cabTiming::classifyMisses(blind,1000);
-    require(!c.clocksValid && !c.onlyDescheduling(1000),"a route without thread clocks qualified for a retry");
+    require(!c.clocksValid && !c.onlyDescheduling(1000),"a route without thread clocks was classified as descheduled");
     // Within budget: nothing to retry.
     c=cabTiming::classifyMisses(samples(60,100,8,5000,120),1000);
-    require(c.withinBudget(1000),"budget verdict");
-    std::cout<<"PASS descheduling classifier: descheduled misses retried; heavy, mixed, slow-route and clockless misses not\n";
+    require(c.withinBudget(1000) && !c.mayMeasureAgain(1000),"budget verdict");
+    std::cout<<"PASS retry rule: a failed route measures again unless its median is over half the budget; descheduled, heavy, mixed and clockless misses classified\n";
 }
 int main(int argc,char** argv){try {
     std::cout<<std::setprecision(12);
@@ -115,7 +120,7 @@ int main(int argc,char** argv){try {
     std::cout<<"PROFILE_PROTOCOL diagnostic_only=1 stage_clocks_add_overhead=1 parameter_refresh_per_callback=1 nested_stage_times=1\n";
 #endif
     // The verdict is still wall p99 against one block period. The thread clock
-    // only decides whether a failed route may measure once more (classifyMisses).
+    // only labels the reason a failed route measured once more (classifyMisses).
     std::cout<<"PAIRED_TIMING_PROTOCOL thread_clock_use=retry_eligibility_only retry_limit=1 wall_gate_unchanged=1 thread_clocks_outside_wall=1 "
         "thread_clock_reads_per_callback=2 extra_measurement_overhead=1 "
         "cycles_to_time=disabled cycles_compared_with=route_median thread_cpu_p99_is_independent=1 raw_samples=csv "
@@ -142,14 +147,16 @@ int main(int argc,char** argv){try {
     const std::vector<int> blocks=extendedBuffers ? std::vector<int>{32,64,128,256,512} : std::vector<int>{64,256};
     // Passes 0 and 1 check the retry rule end to end on one route, with this
     // platform's thread clock, before the measurement that counts (pass 2):
-    // twenty steady callbacks of the first attempt (every 50th from 200, after
-    // the warm-up and the automation storm) overrun by three block periods,
-    // asleep (no CPU work: must measure again) or spinning (CPU work: must fail
-    // without a retry). A wake-up on a busy runner can itself cost real work
-    // (cold caches), so the sleeping pass measures again when at least 18 of
-    // its misses are descheduled; the strict all-misses rule of pass 2 is
-    // covered by deschedulingSelfCheck. Their rows and CSVs carry their own names.
-    int selfTestRetries[2]{};bool selfTestWithin[2]{true,true};
+    // twenty steady callbacks (every 50th from 200, after the warm-up and the
+    // automation storm) overrun by three block periods. Pass 0 sleeps in the
+    // first attempt only (no CPU work): it must measure again with
+    // reason=descheduled and then pass. Pass 1 spins in both attempts (CPU
+    // work that does not go away): it must measure again once and still fail.
+    // A wake-up on a busy runner can itself cost real work (cold caches), so
+    // the sleeping pass counts as descheduled when at least 18 of its misses
+    // are; the strict classification is covered by deschedulingSelfCheck.
+    // Their rows and CSVs carry their own names.
+    int selfTestRetries[2]{};bool selfTestWithin[2]{true,true},selfTestDescheduled[2]{};
     for(int pass=0;pass<3;++pass) {
     const bool selfTest=pass<2;
     const std::string passSuite=selfTest ? std::string(timingSuite)+(pass==0 ? "-selftest-descheduled" : "-selftest-work") : std::string(timingSuite);
@@ -157,8 +164,8 @@ int main(int argc,char** argv){try {
     const std::vector<int> passBlocks=selfTest ? std::vector<int>{64} : blocks;
     const std::vector<int> passChannels=selfTest ? std::vector<int>{1} : std::vector<int>{1,2};
     for(double sr:passRates)for(int block:passBlocks)for(int channels:passChannels)
-    // A route measures once more only when its first p99 failure was the
-    // thread not running (classifyMisses); the second attempt's verdict stands.
+    // A route whose first p99 failed measures once more unless its median is
+    // over half the budget (mayMeasureAgain); the second attempt's verdict stands.
     for(int attempt=1;;++attempt) {
         std::ostringstream out;out<<std::setprecision(12);
         try {
@@ -205,7 +212,7 @@ int main(int argc,char** argv){try {
 #endif
             // Independent lane inputs; copying is outside this CAB-only measurement.
             for(int lane=0;lane<3;++lane)process(cabs[lane],laneAudio[lane]);
-            if(selfTest && attempt==1 && n>=200 && n%50==0) {
+            if(selfTest && (pass==1 || attempt==1) && n>=200 && n%50==0) {
                 const auto until=std::chrono::steady_clock::now()+std::chrono::microseconds(int64_t(3e6*block/sr));
                 if(pass==0)std::this_thread::sleep_until(until);else while(std::chrono::steady_clock::now()<until){}
             }
@@ -291,9 +298,9 @@ int main(int argc,char** argv){try {
         // one TIMING / PHASE / PAIRED_TIMING row set and one CSV at its usual path.
         const double budgetUs=1e6*block/sr;
         const auto missClasses=cabTiming::classifyMisses(timingSamples,budgetUs);
-        const bool retry=attempt==1 && !missClasses.withinBudget(budgetUs)
-            && (pass==0 ? missClasses.clocksValid && missClasses.misses>=20 && missClasses.descheduled+2>=missClasses.misses
-                        : missClasses.onlyDescheduling(budgetUs));
+        const bool retry=attempt==1 && missClasses.mayMeasureAgain(budgetUs);
+        const bool descheduled=pass==0 ? missClasses.clocksValid && missClasses.misses>=20 && missClasses.descheduled+2>=missClasses.misses
+                                       : missClasses.onlyDescheduling(budgetUs);
         // Every failed measurement says how its misses were classified.
         if(!missClasses.withinBudget(budgetUs))
             out<<"GATE_CLASSIFICATION engine="<<engineName<<" sr="<<sr<<" block="<<block<<" channels="<<channels<<" attempt="<<attempt
@@ -330,11 +337,11 @@ int main(int argc,char** argv){try {
         if(retry) {
             for(std::string line;std::getline(lines,line);)std::cout<<prefix<<"DISCARDED_ATTEMPT "<<line<<'\n';
             std::cout<<prefix<<"TIMING_RETRY engine="<<engineName<<" sr="<<sr<<" block="<<block<<" channels="<<channels
-                <<" reason=descheduled first_p99_us="<<missClasses.wallP99<<" first_p50_us="<<missClasses.wallP50<<" budget_us="<<budgetUs
+                <<" reason="<<(descheduled ? "descheduled" : "work")<<" first_p99_us="<<missClasses.wallP99<<" first_p50_us="<<missClasses.wallP50<<" budget_us="<<budgetUs
                 <<" misses="<<missClasses.misses<<" descheduled_misses="<<missClasses.descheduled
                 <<" work_clock="<<missClasses.workClock<<" max_miss_estimated_work_us="<<missClasses.maxMissWorkUs
                 <<" work_limit_us="<<budgetUs*cabTiming::deschedulingWorkShare<<" discarded_csv_suite="<<suite<<'\n';
-            if(selfTest)++selfTestRetries[pass];
+            if(selfTest){++selfTestRetries[pass];selfTestDescheduled[pass]=descheduled;}
             continue;
         }
         for(std::string line;std::getline(lines,line);)std::cout<<prefix<<line<<'\n';
@@ -344,9 +351,9 @@ int main(int argc,char** argv){try {
         } catch(...) {std::cout<<out.str();throw;}
     }
     }
-    require(selfTestRetries[0]==1,"gate self-test: sleeping callbacks were not measured again as descheduling");
-    require(selfTestRetries[1]==0 && !selfTestWithin[1],"gate self-test: spinning callbacks passed the gate or were measured again");
-    std::cout<<"PASS gate self-test: sleeping overruns measured again once; spinning overruns failed without a retry\n";
+    require(selfTestRetries[0]==1 && selfTestDescheduled[0] && selfTestWithin[0],"gate self-test: sleeping callbacks were not measured again as descheduling, or the second measurement failed");
+    require(selfTestRetries[1]==1 && !selfTestDescheduled[1] && !selfTestWithin[1],"gate self-test: persistent spinning passed the gate, was not measured again exactly once, or was classified as descheduling");
+    std::cout<<"PASS gate self-test: sleeping overruns measured again once and passed; persistent spinning overruns measured again once and failed\n";
     require(allocations==0 && deletions==0,"callback new/delete observed");
     std::cout<<"CALLBACK callback_new="<<allocations<<" callback_delete="<<deletions<<" (thread-local C++ operators only; not a universal malloc/lock tracer)\n";
     require(workerSchedulingValid,"IR worker did not start/run with the low priority request/observation");
