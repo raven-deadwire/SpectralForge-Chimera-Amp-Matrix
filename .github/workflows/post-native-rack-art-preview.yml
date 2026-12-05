@@ -1,0 +1,46 @@
+name: POST native rack artwork preview
+on:
+  pull_request:
+    paths:
+      - 'Tools/generate_post_photographic_fascias.py'
+      - 'Assets/Artwork/*.png'
+      - 'Source/RasterArtwork.h'
+      - 'Source/PluginEditor.cpp'
+      - 'Source/PostNativePanel.h'
+      - 'Source/PostSlotRow.h'
+      - 'Tests/EditorSnapshotProbe.cpp'
+      - '.github/workflows/post-native-rack-art-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: post-native-art-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-rack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev xvfb xauth openbox
+      - name: Build native rack capture program
+        run: |
+          cmake -S . -B build-post-art -G Ninja -DCMAKE_BUILD_TYPE=Release -DCHIMERA_BETA_QUALIFICATION_ONLY=ON
+          cmake --build build-post-art --target ChimeraEditorSnapshotProbe --parallel 2
+      - name: Capture the live POST rack controls
+        run: |
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/post-art-config" XDG_DATA_HOME="$RUNNER_TEMP/post-art-data"
+          mkdir -p native-post "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+          xvfb-run --auto-servernum --server-args="-screen 0 2560x1440x24" sh -c 'openbox >/dev/null 2>&1 & exec "$@"' sh "$PWD/build-post-art/ChimeraEditorSnapshotProbe_artefacts/Release/ChimeraEditorSnapshotProbe" "$PWD/native-post" --post-art
+          git rev-parse HEAD > native-post/source-commit.txt
+          cd native-post
+          for file in post-rack-native.png post-rack-legacy.png post-rack-mixed-slots.png; do test -s "$file" || exit 1; done
+          sha256sum post-rack-native.png post-rack-legacy.png post-rack-mixed-slots.png > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v6
+        with:
+          name: chimera-post-native-art-preview
+          path: native-post/
+          if-no-files-found: error

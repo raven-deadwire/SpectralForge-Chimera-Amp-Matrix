@@ -460,12 +460,56 @@ void pageInEditor() {
     all->onClick();pump();
     auto* creative=dynamic_cast<spectralforge::creativeUI::CreativePage*>(page);
     require(page->isShowing() && creative!=nullptr && creative->shownSlot()==0 && stage->getToggleState(),"ALL does not open the CREATIVE page on its slot");
+    // The seven new visual windows must occupy the display, not obscure controls,
+    // respond to the real parameters, and never write anything to the project.
+    for(int m=0;m<creativeModelCount;++m){
+        set("creativeModel",float(m));set("creativeA",20);set("creativeB",20);set("creativeC",20);
+        creative->view(0).refresh();pump();
+        auto* diagram=find(*page,postSlotID(0,"creativeModelDiagram"));
+        auto* grid=find(*page,postSlotID(0,"creativeStepGrid"));
+        auto* laser=find(*page,postSlotID(0,"creativeLaserGraph"));
+        require(diagram!=nullptr && grid!=nullptr && laser!=nullptr,"CREATIVE visual component is missing");
+        require(diagram->isShowing()==(m!=0 && m!=3) && grid->isShowing()==(m==0) && laser->isShowing()==(m==3),
+                "CREATIVE model visual is not exclusive");
+        if(m==0 || m==3)continue;
+        require(diagram->getWidth()>240 && diagram->getHeight()>120 && creative->view(0).getLocalBounds().contains(diagram->getBounds()),
+                "CREATIVE diagram does not fill a usable in-bounds display");
+        for(const char* key:{"creativeA","creativeB","creativeC","creativeMix","creativeOutput","creativeSync"}){
+            auto* control=find(*page,postSlotID(0,key));
+            require(control!=nullptr && control->isShowing(),"A CREATIVE knob/control was hidden");
+            require(!diagram->getScreenBounds().intersects(control->getScreenBounds()),"CREATIVE diagram covers a live control");
+        }
+        juce::MemoryBlock renderBefore,renderAfter;p->getStateInformation(renderBefore);
+        const auto first=diagram->createComponentSnapshot(diagram->getLocalBounds(),true,1.f);
+        p->getStateInformation(renderAfter);require(renderBefore==renderAfter,"Rendering the CREATIVE diagram wrote state");
+        set("creativeA",80);set("creativeB",80);set("creativeC",80);pump();
+        const auto second=diagram->createComponentSnapshot(diagram->getLocalBounds(),true,1.f);
+        require(first.isValid() && second.isValid() && first.getBounds()==second.getBounds(),"CREATIVE diagram capture is empty");
+        int different=0;
+        for(int y=0;y<first.getHeight();y+=4)for(int x=0;x<first.getWidth();x+=4)
+            if(first.getPixelAt(x,y)!=second.getPixelAt(x,y))++different;
+        require(different>30,"CREATIVE diagram does not respond visibly to settings");
+    }
     if(const auto directory=juce::SystemStats::getEnvironmentVariable("CHIMERA_CREATIVE_SNAPSHOTS",{});directory.isNotEmpty()){
         const auto save=[&](const juce::String& name){pump();const auto image=editor->createComponentSnapshot(editor->getLocalBounds(),true,2.f);
             juce::File file=juce::File(directory).getChildFile(name);file.getParentDirectory().createDirectory();file.deleteFile();juce::FileOutputStream out(file);juce::PNGImageFormat png;require(out.openedOk() && png.writeImageToStream(image,out),"Snapshot not written");};
+        const auto rightRailPixel=[&]{
+            const auto panel=page->createComponentSnapshot(page->getLocalBounds(),true,1.f);
+            require(panel.isValid() && panel.getWidth()>60 && panel.getHeight()>90,"CREATIVE panel capture is empty");
+            return panel.getPixelAt(panel.getWidth()-20,panel.getHeight()-62);
+        };
         set("creativeOn",1);set("creativeModel",0);set("creativePattern",2);set("creativeB",100);set("creativeSync",4);creative->view(0).refresh();save("creative-slicer.png");
+        const auto gateFinish=rightRailPixel();
         set("creativeModel",3);set("creativeInsert",float(creativeAtAmpInput));creative->view(0).refresh();save("creative-laser.png");
-        set("creativeModel",6);creative->view(0).refresh();save("creative-glitch.png");
+        const auto laserFinish=rightRailPixel();
+        require(gateFinish!=laserFinish,"CREATIVE model change did not repaint the control-side chassis");
+        static constexpr const char* filenames[]{"creative-slicer.png","creative-harmonizer.png","creative-timebend.png",
+            "creative-laser.png","creative-freqshift.png","creative-freeze.png","creative-glitch.png","creative-bitcrush.png","creative-grain.png"};
+        for(int m=0;m<creativeModelCount;++m){
+            if(m==0 || m==3)continue;
+            set("creativeModel",float(m));set("creativeA",m==4?74.f:60.f);set("creativeB",65);set("creativeC",45);
+            creative->view(0).refresh();save(filenames[m]);
+        }
     }
     editor->removeFromDesktop();editor.reset();
     std::cout<<"PASS editor: CREATIVE stage button and POST strip ALL open the page; opening changes no parameter\n";

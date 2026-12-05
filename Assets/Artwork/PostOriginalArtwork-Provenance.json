@@ -1,0 +1,301 @@
+{
+  "description": "New model-specific modules made with built-in image generation; new procedural sheet metal complements them. Existing rack faces were layout references only. No older face pixels are inputs.",
+  "native_geometry": {
+    "size": [
+      1300,
+      360
+    ],
+    "left_non_stretched_fraction": 0.36,
+    "controls_baked": false
+  },
+  "assets": {
+    "rpolar": {
+      "source": "post-original-polar.png",
+      "cell": null,
+      "source_sha256": "b6538525f738cde6ca27c76d47d362109a579633e36cde0621dcb25af58f0b65",
+      "module_bounds": [
+        65,
+        75,
+        444,
+        285
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "5756b491dd0705ec72516b7ec47458355ca28feac6478888f2f352ffcff479eb"
+    },
+    "rthrust": {
+      "source": "post-original-atlas-0.png",
+      "cell": 2,
+      "source_sha256": "3cc16ef44790c1f5e1a0b4b3ecf8e999b94954296cd82ada863ad8347140a75f",
+      "module_bounds": [
+        81,
+        44,
+        413,
+        302
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "5c8f41a4ba6d726d8725710e1ea518c909bd3d176be593d462fc617d62945d48"
+    },
+    "rdiode": {
+      "source": "post-original-atlas-0.png",
+      "cell": 3,
+      "source_sha256": "3cc16ef44790c1f5e1a0b4b3ecf8e999b94954296cd82ada863ad8347140a75f",
+      "module_bounds": [
+        68,
+        55,
+        395,
+        313
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "48e68ce7d6bc8e13999b8194b033bdbb2cf6064e9412994ad671b541a67bd281"
+    },
+    "rdiscrete": {
+      "source": "post-original-atlas-0.png",
+      "cell": 4,
+      "source_sha256": "3cc16ef44790c1f5e1a0b4b3ecf8e999b94954296cd82ada863ad8347140a75f",
+      "module_bounds": [
+        75,
+        48,
+        417,
+        306
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "2c4f763253389d466ca13f1eca88b9afb684f3469816628bdf157d2a6fa2e207"
+    },
+    "rdesk": {
+      "source": "post-original-atlas-0.png",
+      "cell": 5,
+      "source_sha256": "3cc16ef44790c1f5e1a0b4b3ecf8e999b94954296cd82ada863ad8347140a75f",
+      "module_bounds": [
+        88,
+        63,
+        409,
+        303
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "7b595073939c6fc94e1afddd2be2354892f75967ff915f275583452fd6008a6d"
+    },
+    "rclear": {
+      "source": "post-original-atlas-0.png",
+      "cell": 6,
+      "source_sha256": "3cc16ef44790c1f5e1a0b4b3ecf8e999b94954296cd82ada863ad8347140a75f",
+      "module_bounds": [
+        71,
+        61,
+        436,
+        291
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "6c9a91cf420eda44ea0c1694fd44b99a993187111e43cea452c4eabc16f6b311"
+    },
+    "rstepped": {
+      "source": "post-original-atlas-1.png",
+      "cell": 1,
+      "source_sha256": "345533a28fe976678bbe6732ceb9f0dc20e8eb6e2ee488a88c011522383e0a69",
+      "module_bounds": [
+        64,
+        55,
+        430,
+        313
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "e263ae5f0140953b6f5d38f6caeabe52aa20718b516e1b35226cc1dea72f1ab2"
+    },
+    "rair": {
+      "source": "post-original-atlas-1.png",
+      "cell": 2,
+      "source_sha256": "345533a28fe976678bbe6732ceb9f0dc20e8eb6e2ee488a88c011522383e0a69",
+      "module_bounds": [
+        86,
+        63,
+        427,
+        303
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "1ee6c4a51bd3522f11065b938f83794c15b93140f4821fcd4611cd69af2616d4"
+    },
+    "rcurve": {
+      "source": "post-original-atlas-1.png",
+      "cell": 3,
+      "source_sha256": "345533a28fe976678bbe6732ceb9f0dc20e8eb6e2ee488a88c011522383e0a69",
+      "module_bounds": [
+        77,
+        44,
+        442,
+        302
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "0f9dddc03cdaaba76d99cd86ccd93a2dea9c70baab6145b120f34c05efdfbfed"
+    },
+    "rtapcloud": {
+      "source": "post-original-atlas-1.png",
+      "cell": 4,
+      "source_sha256": "345533a28fe976678bbe6732ceb9f0dc20e8eb6e2ee488a88c011522383e0a69",
+      "module_bounds": [
+        71,
+        48,
+        450,
+        306
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "be51f6b4873fa4a42ab911bf853d9f9c355b8a34e1e7da2b635ffa792a15b684"
+    },
+    "rbloom": {
+      "source": "post-original-atlas-1.png",
+      "cell": 5,
+      "source_sha256": "345533a28fe976678bbe6732ceb9f0dc20e8eb6e2ee488a88c011522383e0a69",
+      "module_bounds": [
+        68,
+        53,
+        427,
+        306
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "7ef5e650f7108c4d68740af544e5a4ece45e8fe3c3d40fd80d2ad8473d35fa3b"
+    },
+    "rdualdig": {
+      "source": "post-original-atlas-1.png",
+      "cell": 6,
+      "source_sha256": "345533a28fe976678bbe6732ceb9f0dc20e8eb6e2ee488a88c011522383e0a69",
+      "module_bounds": [
+        71,
+        47,
+        438,
+        305
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "996fae9635ccfca75af0ee3a6e73dd7ddcd927cfe0c2b5edd2472c787edd5138"
+    },
+    "rhallprime": {
+      "source": "post-original-atlas-2.png",
+      "cell": 1,
+      "source_sha256": "405059694d403f3805b3a296ed27b472a42c31314f0664a726e40eb6f837a6df",
+      "module_bounds": [
+        75,
+        55,
+        336,
+        313
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "4377fea6e754b53c5c1a1bffe997ce708d2a919187062f6abc20f0ed3aa2668c"
+    },
+    "rvoid": {
+      "source": "post-original-atlas-2.png",
+      "cell": 2,
+      "source_sha256": "405059694d403f3805b3a296ed27b472a42c31314f0664a726e40eb6f837a6df",
+      "module_bounds": [
+        75,
+        69,
+        425,
+        284
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "381f242ce97c1e56c4f58d24c5f1651fe9e5957417bf5f92b37c342a4caedf73"
+    },
+    "rgated": {
+      "source": "post-original-atlas-2.png",
+      "cell": 3,
+      "source_sha256": "405059694d403f3805b3a296ed27b472a42c31314f0664a726e40eb6f837a6df",
+      "module_bounds": [
+        84,
+        72,
+        440,
+        293
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "f5e0067b8a27b789ec8a7d904d82a2a85a0ac1a43f98412d25bdd3fdb6a1a2fa"
+    },
+    "rspin": {
+      "source": "post-original-atlas-2.png",
+      "cell": 4,
+      "source_sha256": "405059694d403f3805b3a296ed27b472a42c31314f0664a726e40eb6f837a6df",
+      "module_bounds": [
+        75,
+        54,
+        458,
+        291
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "29ec78f726e55fa34949d8dbd12c85d97e8cce35e87858709e748cdd0443a200"
+    },
+    "rthrob": {
+      "source": "post-original-atlas-2.png",
+      "cell": 5,
+      "source_sha256": "405059694d403f3805b3a296ed27b472a42c31314f0664a726e40eb6f837a6df",
+      "module_bounds": [
+        71,
+        51,
+        435,
+        301
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "77aa8a65afadd19954e7462017d139ff4c73c79733c27fcc0199756e12e4661f"
+    },
+    "rring": {
+      "source": "post-original-atlas-2.png",
+      "cell": 6,
+      "source_sha256": "405059694d403f3805b3a296ed27b472a42c31314f0664a726e40eb6f837a6df",
+      "module_bounds": [
+        67,
+        51,
+        430,
+        309
+      ],
+      "size": [
+        1300,
+        360
+      ],
+      "sha256": "89fdfe7a03f06d3afc0876efd647b105437efe0981e3c0fe3608f0e380ba72a2"
+    }
+  }
+}

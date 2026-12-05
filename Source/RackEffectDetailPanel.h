@@ -184,7 +184,7 @@ public:
     ~RackEffectDetailPanel() override {stopTimer();setLookAndFeel(nullptr);}
     void paint(juce::Graphics& g) override {
         g.fillAll(juce::Colour(0xff171b1b));spectralforge::art::rack(g,{0,0,(float)getWidth(),78},family,juce::jmax(0,model.getSelectedId()-1));
-        g.setColour(juce::Colour(0xff0d1010).withAlpha(.9f));g.fillRoundedRectangle(8,6,(float)getWidth()-16,64,4);
+        spectralforge::art::rackDetailShade(g,float(getWidth()),family,juce::jmax(0,model.getSelectedId()-1),.9f);
     }
     // The reverb's tabs (docs/POST_REVERB_TABS.md).
     enum ReverbTab {shapeTab=0,characterTab,keyTab,reverbTabCount};
