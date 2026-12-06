@@ -1,7 +1,7 @@
 # 1.7.0-beta.1 candidate
 
-> **Not published.** This record is the state at preparation. It is completed
-> after publication.
+> **Published** on 2026-12-05 at 21:31 UTC (2026-12-06 06:31 KST). The
+> sections before "After publication" are the state at preparation.
 
 ## Owner instructions (Asia/Seoul)
 
@@ -110,6 +110,55 @@ Selectable models: 36 amp, 51 PRE, 39 POST, 9 CREATIVE, 3 SYNTH (138; was
 
 ## After publication
 
-To be filled in: product source SHA, the seven run IDs, the receipt PR, the
-publisher runs, the release URL and time, the homepage commit and the
-download checks.
+Published on 2026-12-05 at 21:31 UTC (2026-12-06 06:31 KST) as a prerelease:
+<https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.7.0-beta.1>.
+The tag `v1.7.0-beta.1` points at the product source
+`6cc51ec2fc415d9a4349d0a6a2161414a0221826` (main after #395, #400 and #401).
+
+Required workflows on the product source, all passed on the first attempt:
+
+| Workflow | Run |
+| --- | --- |
+| build | 47548999371 |
+| update-candidate | 47549002163 |
+| cab-panel | 47549003749 |
+| cab-realtime | 47549005804 |
+| amp-head-controls | 47549008574 |
+| signal-path | 47549010948 |
+| graphical-eq | 47549012709 |
+
+- **Strict report** (build run 47548999371, read from the
+  `consolidate-release-gate` job log): 21 PASS / 107 BLOCKED / 0
+  NOT_APPLICABLE; hard gates 21 / 63 PASS. The 107 blocked checks were not
+  run and are not counted as passed.
+- **Receipt:** PR #402, merged as `905e8846a52bc1916c3762789b467cbd49b37f81`
+  without waiting for its own build, as the owner chose. It changes only
+  `Validation/weekly-publication-policy.json`
+  (`OWNER_ACCEPTED_BETA_WITH_VALIDATION_GAPS`).
+- **Publisher** (`publish-beta131.yml`, run from main `905e884`): review run
+  47571056372 passed. Publication run 47571161471: the release gate passed;
+  on the first attempt the publish job uploaded and verified the 30 assets
+  and made the release public, then stopped in the unauthenticated public
+  check with "HTTP Error 403: rate limit exceeded" and was marked failed.
+  The publish job was run again (attempt 2): it found the published release
+  matching exactly, changed nothing, and the public check passed
+  ("unauthenticated release, assets, channel discovery, and downloaded
+  update manifests").
+- **Release assets:** the five packages (Windows Setup.exe and zip, macOS
+  universal pkg, Linux deb and tar.gz), `MANUAL.html`, `SHA256SUMS.txt`,
+  `update-beta.json` and the evidence and notice files. No OBS packages.
+- **Homepage:** raven-deadwire.github.io commit
+  `f472758f258c7e27fbc6e61a72c9985a7b4afedd`: version, the five download
+  links, the manual and release-notes links, and the model count line
+  (138 models, 36 amps) in the English, Korean and German pages and the
+  front page. The license date was already 2027-08-31 23:59 KST. The OBS
+  links stay on the 1.4.1-beta.1 packages. The screenshots are unchanged in
+  that commit; the owner asked for them to be replaced with captures of the
+  new artwork after publication, which is separate work.
+- **Download checks from the publishing session:** the release page answered
+  200 without credentials, and each of the six asset links on the homepage
+  answered with GitHub's redirect (302) without credentials. The files
+  behind the redirect were not fetched from that session, so the downloads
+  themselves were checked only by the publisher run.
+- **Not done:** no installer was run and nothing was listened to after
+  publication. Signing, notarization and AAX are not part of this release.
