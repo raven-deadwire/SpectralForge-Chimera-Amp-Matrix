@@ -75,6 +75,24 @@ class PublishAaxDevTests(unittest.TestCase):
         with self.assertRaises(pad.CheckError):
             pad.verify(self.root, VERSION, SHA)
 
+    def test_rejects_malformed_receipt_and_sidecar(self):
+        path = make_package(self.root, "windows")
+        make_package(self.root, "macos")
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(pad.RECEIPT, b"\xff not json")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        sidecar = path.with_name(path.name + ".sha256")
+        sidecar.write_text(f"{digest}  {path.name}\n", encoding="utf-8")
+        with self.assertRaisesRegex(pad.CheckError, "malformed"):
+            pad.verify(self.root, VERSION, SHA)
+        sidecar.write_bytes(b"\xff\xfe")
+        with self.assertRaisesRegex(pad.CheckError, "malformed"):
+            pad.verify(self.root, VERSION, SHA)
+        path.write_bytes(b"not a zip")
+        sidecar.write_text(f"{hashlib.sha256(b'not a zip').hexdigest()}  {path.name}\n", encoding="utf-8")
+        with self.assertRaisesRegex(pad.CheckError, "readable zip"):
+            pad.verify(self.root, VERSION, SHA)
+
     def test_rejects_missing_platform(self):
         make_package(self.root, "windows")
         with self.assertRaises(pad.CheckError):

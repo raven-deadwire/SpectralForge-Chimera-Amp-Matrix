@@ -54,16 +54,27 @@ def verify_package(zip_path: Path, platform: str, version: str, source_sha: str)
     sidecar = zip_path.with_name(zip_path.name + ".sha256")
     if not sidecar.is_file():
         raise CheckError(f"missing {sidecar.name}")
-    fields = sidecar.read_text(encoding="utf-8").split()
+    try:
+        fields = sidecar.read_text(encoding="utf-8").split()
+    except UnicodeDecodeError as exc:
+        raise CheckError(f"malformed {sidecar.name}") from exc
     if len(fields) != 2 or fields[1].lstrip("*") != zip_path.name:
         raise CheckError(f"malformed {sidecar.name}")
     if fields[0].lower() != sha256(zip_path):
         raise CheckError(f"checksum mismatch for {zip_path.name}")
-    with zipfile.ZipFile(zip_path) as archive:
-        try:
-            receipt = json.loads(archive.read(RECEIPT).decode("utf-8"))
-        except KeyError as exc:
-            raise CheckError(f"{zip_path.name} has no {RECEIPT}") from exc
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            content = archive.read(RECEIPT)
+    except KeyError as exc:
+        raise CheckError(f"{zip_path.name} has no {RECEIPT}") from exc
+    except zipfile.BadZipFile as exc:
+        raise CheckError(f"{zip_path.name} is not a readable zip") from exc
+    try:
+        receipt = json.loads(content.decode("utf-8"))
+    except ValueError as exc:  # includes UnicodeDecodeError and JSONDecodeError
+        raise CheckError(f"{zip_path.name} has a malformed {RECEIPT}") from exc
+    if not isinstance(receipt, dict):
+        raise CheckError(f"{zip_path.name} has a malformed {RECEIPT}")
     expected = {
         "schema": "spectralforge.chimera.aax-development.v1",
         "platform": platform,
