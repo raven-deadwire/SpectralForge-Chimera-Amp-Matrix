@@ -112,6 +112,13 @@ or macOS `Contents/MacOS/SpectralForge Chimera` Universal Mach-O and plist.
 It binds SHA-256 payloads to the configured source/version/beta metadata and
 produces an `AAX-UNSIGNED-DEVELOPMENT.zip` plus SHA-256. It has no signed mode.
 The existing public VST3/AU publisher is not changed to ship AAX implicitly.
+Those packages can be attached, unchanged, to a separate pre-release
+`v<version>-aax-dev` with the manual `publish-aax-dev.yml` workflow. It takes
+the successful AAX run of the published `v<version>` source, requires each
+receipt to say unsigned, not host-accepted and not approved
+(`Tools/publish_aax_dev.py`), never marks the pre-release latest and leaves
+the version's own release unchanged. It is a Pro Tools Developer test build,
+not a signed AAX release.
 
 The extracted archive includes a standard-library Python 3.9+ development
 installer. Close all hosts, then run its README commands in an administrator

@@ -29,3 +29,4 @@ jobs:
           python Tools/test_publish_beta131.py
           python Tools/test_beta_publication131.py
           python Tools/test_release_consolidator.py
+          python Tools/test_publish_aax_dev.py
