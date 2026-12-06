@@ -1,0 +1,91 @@
+name: Publish unsigned AAX development pre-release
+# Attaches the CI-built AAX-UNSIGNED-DEVELOPMENT packages of an already
+# published version to a separate pre-release (v<version>-aax-dev). It never
+# signs, never touches the version's own release and is never marked latest.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version whose AAX packages are attached, for example 1.7.0-beta.1
+        required: true
+        type: string
+      confirm:
+        description: 'Type publish-aax-dev-v<VERSION>'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: publish-aax-dev
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'raven-deadwire/SpectralForge-Chimera-Amp-Matrix' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check inputs and the publisher
+        env:
+          VERSION: ${{ inputs.version }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          test "$CONFIRM" = "publish-aax-dev-v$VERSION"
+          python Tools/test_publish_aax_dev.py
+      - name: Find the published source and its AAX build
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$REPO/releases/tags/v$VERSION")
+          test "$(jq -r .draft <<<"$release")" = false
+          sha=$(gh api "repos/$REPO/commits/v$VERSION" --jq .sha)
+          echo "Published v$VERSION is $sha"
+          if gh api "repos/$REPO/releases/tags/v$VERSION-aax-dev" >/dev/null 2>&1; then
+            echo "v$VERSION-aax-dev already exists" >&2; exit 1
+          fi
+          run=$(gh api "repos/$REPO/actions/workflows/aax-native.yml/runs?head_sha=$sha&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          test -n "$run" || { echo "No successful AAX Native Development run for $sha" >&2; exit 1; }
+          echo "AAX run $run"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Download the AAX packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ steps.source.outputs.run }}
+          SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          gh run download "$RUN" --repo "$REPO" --dir aax-dev \
+            --name "AAX-UNSIGNED-DEVELOPMENT-windows-$SHA" \
+            --name "AAX-UNSIGNED-DEVELOPMENT-macos-$SHA"
+      - name: Verify packages and create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          mapfile -t zips < <(python Tools/publish_aax_dev.py verify --dir aax-dev --version "$VERSION" --source-sha "$SHA")
+          files=()
+          for z in "${zips[@]}"; do files+=("$z" "$z.sha256"); done
+          python Tools/publish_aax_dev.py notes --version "$VERSION" --source-sha "$SHA" > notes.md
+          gh release create "v$VERSION-aax-dev" "${files[@]}" --repo "$REPO" \
+            --target "$SHA" --prerelease --latest=false \
+            --title "SpectralForge Chimera $VERSION — AAX test build (unsigned, Pro Tools Developer only)" \
+            --notes-file notes.md
+          gh release view "v$VERSION-aax-dev" --repo "$REPO" --json tagName,isPrerelease,assets \
+            --jq '"\(.tagName) prerelease=\(.isPrerelease) assets=\([.assets[].name]|join(", "))"'
