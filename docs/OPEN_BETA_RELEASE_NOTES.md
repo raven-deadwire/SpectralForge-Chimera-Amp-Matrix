@@ -31,9 +31,6 @@ Known limits:
 - No real guitar or bass DI listening and no real DAW or audio-device
   acceptance test.
 - No publisher signing or macOS notarization; AAX is not included.
-- **Nobody has listened to the six new amp heads.** Every result is a number
-  from a generated tone. Only the Twinstone panel review is complete, and
-  the owner has not reviewed the new head pictures.
 - **Nobody has recorded a guitar with REC**, and nobody has dragged an
   effect with a mouse in a DAW: automated tests only.
 - The owner reported that a Windows test build with the new artwork
