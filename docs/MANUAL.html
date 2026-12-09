@@ -2028,9 +2028,9 @@ function screenCaption(capture,t,lang){
  if (!capture) return t.old;
  if (capture===true) return t.beta;
  const {version,platform}=capture;
- if (lang==='en') return version+' screen · '+platform+' build';
- if (lang==='de') return version+'-Ansicht · '+platform+'-Build';
- return version+' 화면 · '+platform+' 빌드';
+ if (lang==='en') return version+' screen · captured from a '+platform+' build';
+ if (lang==='de') return version+'-Bildschirm · aus einem '+platform+'-Build aufgenommen';
+ return version+' 화면 · '+platform+' 빌드에서 캡처';
 }
 function renderManualExamples(lang, t, frame, openZoom) {
  const labels={
