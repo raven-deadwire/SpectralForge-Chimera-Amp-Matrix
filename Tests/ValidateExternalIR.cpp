@@ -110,7 +110,7 @@ int main(int argc,char** argv) {
             std::cout<<"PASS "<<source.getFileName()<<": 12 import/kernel/engine/embedded restore cases; SHA256 "<<originalHash<<'\n';
         }
         put(report,"schema_version",1);put(report,"scope","Private local synthetic IR load/convolution/embedded-state validation. No Windows DAW or listening validation.");
-        put(report,"cabinet_processing","JUCE Convolution Normalise::yes, Trim::no; Engine cabinet filters 70 Hz / 9 kHz; source bytes preserved independently.");
+        put(report,"cabinet_processing","JUCE Convolution, level set from the 48 kHz form (CabIRLevel.h), Trim::no; Engine cabinet filters 70 Hz / 9 kHz; source bytes preserved independently.");
         put(report,"juce_version",juce::SystemStats::getJUCEVersion());put(report,"files",results);put(report,"verdict","PASS");
         require(output.getChildFile("results.json").replaceWithText(juce::JSON::toString(report)),"Cannot save result JSON");return 0;
     } catch(const std::exception& error) {

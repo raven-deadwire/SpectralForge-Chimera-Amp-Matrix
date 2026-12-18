@@ -21,9 +21,12 @@ struct UniformReference {
     UniformReference(const juce::AudioBuffer<float>& samples,double rate,
                      const juce::dsp::ProcessSpec& spec,bool modeled) {
         juce::AudioBuffer<float> copy;copy.makeCopyOf(samples);
+        // A file IR's level is the production rule (CabIRLevel.h); the
+        // convolution under test is still JUCE's own uniform one.
+        if(!modeled)copy.applyGain(spectralforge::cabIRScale(copy,rate));
         convolution.loadImpulseResponse(std::move(copy),rate,
             juce::dsp::Convolution::Stereo::yes,juce::dsp::Convolution::Trim::no,
-            modeled ? juce::dsp::Convolution::Normalise::no : juce::dsp::Convolution::Normalise::yes);
+            juce::dsp::Convolution::Normalise::no);
         convolution.prepare(spec);
     }
     void process(juce::AudioBuffer<float>& samples) {

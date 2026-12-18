@@ -1,5 +1,6 @@
 #pragma once
 #include "AutoSetCab.h"
+#include "CabIRLevel.h"
 #include <complex>
 
 namespace spectralforge::autoset {
@@ -36,16 +37,16 @@ struct CabIRResult {
 inline constexpr float cabIRMinGainDb=.5f,cabIRMaxLowLossDb=3.f,cabIRLowRangeDb=30.f;
 inline constexpr bool cabIRLowBand(int band) noexcept {return toneBandCentres[size_t(band)]<70.f;}
 inline const char* cabIRName(int source) noexcept {return source==1?"V30 / SM57":source==2?"Jensen / SM57":source==3?"User IR":"Filters only";}
-// Third-octave band power of an IR scaled as juce::dsp::Convolution's
-// Normalise::yes loads it (0.125 / sqrt of its loudest channel's energy),
-// from its first channel at its own rate.
+// Third-octave band power of an IR scaled as the cabinet loads it
+// (CabIRLevel.h: the level of its 48 kHz form, the same at every session
+// rate), from its first channel at its own rate.
 inline std::array<float,toneBandCount> cabIRBandsDb(const juce::AudioBuffer<float>& ir,double irRate) {
     std::array<float,toneBandCount> bands{};bands.fill(-300.f);
     if(ir.getNumChannels()<1 || ir.getNumSamples()<1 || !std::isfinite(irRate) || irRate<8000)return bands;
     double loudest=0;
     for(int c=0;c<ir.getNumChannels();++c){double e=0;for(int n=0;n<ir.getNumSamples();++n)e+=double(ir.getSample(c,n))*ir.getSample(c,n);loudest=std::max(loudest,e);}
     if(loudest<=0)return bands;
-    const double scale=.125/std::sqrt(loudest);
+    const double scale=cabIRScale(ir,irRate);
     int order=12;while((1<<order)<std::max(ir.getNumSamples(),int(irRate)) && order<18)++order;
     const int size=1<<order;
     juce::dsp::FFT fft(order);
@@ -72,7 +73,7 @@ inline CabIRLow cabIRLowResponse(const juce::AudioBuffer<float>& ir,double irRat
     double loudest=0;
     for(int c=0;c<ir.getNumChannels();++c){double e=0;for(int n=0;n<ir.getNumSamples();++n)e+=double(ir.getSample(c,n))*ir.getSample(c,n);loudest=std::max(loudest,e);}
     if(loudest<=0)return out;
-    const double scale=.125/std::sqrt(loudest);
+    const double scale=cabIRScale(ir,irRate);
     for(double f=cabIRLowFrom;f<=cabIRLowTo+1e-9;f+=cabIRLowStep) {
         std::complex<double> h{};const double w=2*juce::MathConstants<double>::pi*f/irRate;
         for(int n=0;n<ir.getNumSamples();++n)h+=double(ir.getSample(0,n))*std::polar(1.,-w*n);
