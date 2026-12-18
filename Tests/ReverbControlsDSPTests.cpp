@@ -457,6 +457,17 @@ void keyFromMidi() {
      notes.noteOn(60);require(notes.mask==1,"A note with none held does not start the set again");notes.noteOn(72);require(notes.mask==1 && notes.holding==2,"An octave of a held note changes the set");
      notes.noteOff(60);notes.noteOn(67);require(notes.mask==(1|(1<<7)),"A note added while one is held does not join the set");notes.noteOn(67);notes.noteOff(67);notes.noteOff(72);require(notes.holding==0,"A note counted twice is still held");
      notes.noteOn(200);notes.noteOff(-1);notes.allOff();require(notes.holding==0 && notes.mask==(1|(1<<7)),"Notes out of range or all-notes-off change the set");}
+    // Each MIDI channel holds its own notes.
+    {ReverbKeyNotes notes;notes.noteOn(60,1);notes.noteOn(60,2);require(notes.holding==2 && notes.mask==1,"The same note on two channels is not held twice");
+     notes.noteOff(60,1);require(notes.holding==1,"A note let go on one channel is let go on the other");
+     notes.noteOn(64,1);require(notes.mask==(1|(1<<4)),"A note played while another channel still holds one starts the set again");
+     notes.noteOff(60,3);notes.noteOff(64,2);require(notes.holding==2,"A note-off on a channel that does not hold the note lets it go");
+     notes.noteOn(67,5);notes.allOff(1);require(notes.holding==2 && notes.mask==(1|(1<<4)|(1<<7)),"All-notes-off on one channel lets go another channel's notes, or changes the set");
+     notes.noteOn(62,1);require(notes.mask==(1|(1<<4)|(1<<7)|(1<<2)),"A note played after one channel's all-notes-off starts the set again while others are held");
+     notes.allOff(2);notes.allOff(5);notes.noteOff(62,1);require(notes.holding==0,"The channels' notes are not all let go");
+     notes.noteOn(69,16);require(notes.mask==(1<<9) && notes.holding==1,"A note with none held on any channel does not start the set again");
+     notes.noteOn(70,0);notes.noteOn(70,17);notes.noteOff(69,0);notes.allOff(0);notes.allOff(17);require(notes.holding==1 && notes.mask==(1<<9),"A channel out of range changes the notes");
+     notes.clear();require(notes.holding==0 && notes.mask==0,"Clear does not forget the notes");}
     // The level's allowance for overlap is what it was for scales of seven and five, falls with RING, and grows with the notes to the octave.
     {const double seven[6]{6.5,5.1,3.67,2.3,1.15,.4},five[6]{5.07,3.73,2.35,1.16,.35,0.};
      for(int i=0;i<6;++i)require(std::abs(reverbKeyOverlap(7,float(i)/10)-seven[i])<1e-6 && std::abs(reverbKeyOverlap(5,float(i)/10)-five[i])<1e-6,"The overlap allowance for a scale changed");

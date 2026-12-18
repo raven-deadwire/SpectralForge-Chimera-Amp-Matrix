@@ -943,6 +943,13 @@ void reverbKeyMidi() {
     play(*p,{juce::MidiMessage::noteOff(1,57),juce::MidiMessage::noteOff(1,61),juce::MidiMessage::noteOff(1,64)});require(p->reverbKeyNotesPlayed()==((1<<9)|(1<<1)|(1<<4)),"The notes played are forgotten when they are let go");
     play(*p,{juce::MidiMessage::noteOn(1,60,.8f)});require(p->reverbKeyNotesPlayed()==1,"A note played with none held does not start the set again");
     play(*p,{juce::MidiMessage::noteOn(1,79,.8f)});require(p->reverbKeyNotesPlayed()==(1|(1<<7)),"A note added while one is held does not join the set");
+    // Each MIDI channel holds its own notes: channel 2 still holds C when channel 1 lets its C go, and all-notes-off on channel 1 leaves it held.
+    play(*p,{juce::MidiMessage::noteOff(1,60),juce::MidiMessage::noteOff(1,79)});
+    play(*p,{juce::MidiMessage::noteOn(1,60,.8f),juce::MidiMessage::noteOn(2,60,.8f)});play(*p,{juce::MidiMessage::noteOff(1,60)});
+    play(*p,{juce::MidiMessage::noteOn(1,64,.8f)});require(p->reverbKeyNotesPlayed()==(1|(1<<4)),"A note let go on one MIDI channel is let go on another that still holds it");
+    play(*p,{juce::MidiMessage::allNotesOff(1)});play(*p,{juce::MidiMessage::noteOn(3,67,.8f)});require(p->reverbKeyNotesPlayed()==(1|(1<<4)|(1<<7)),"All-notes-off on one MIDI channel lets go another channel's notes");
+    play(*p,{juce::MidiMessage::allNotesOff(2),juce::MidiMessage::noteOff(3,67)});play(*p,{juce::MidiMessage::noteOn(4,69,.8f)});require(p->reverbKeyNotesPlayed()==(1<<9),"With every channel's notes let go, a note does not start the set again");
+    play(*p,{juce::MidiMessage::noteOff(4,69)});
     // Through the processor, with noise: the key on A, C sharp and E from MIDI is not the key on C major, and is the same whichever root and scale are set;
     // with the switch off, or before any note was played, the notes change nothing.
     const auto render=[&](bool notes,const std::function<void(ChimeraProcessor&)>& edit){auto q=make();set(*q,"reverbon",1);set(*q,"reverbmix",.5f);set(*q,"reverbsize",.5f);set(*q,"reverbkey",1);set(*q,"reverbkeyring",.8f);if(edit)edit(*q);

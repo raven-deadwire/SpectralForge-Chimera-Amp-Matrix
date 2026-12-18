@@ -287,7 +287,7 @@ void ChimeraProcessor::processBlock(juce::AudioBuffer<float>& hostBuffer,juce::M
     }
     synth.handleMidi(midi);   // 1.10 SYNTH notes, applied at the block start
     // The reverb's key from MIDI: the notes of this block, taken at its start as the SYNTH's are.
-    for(const auto metadata:midi){const auto message=metadata.getMessage();if(message.isNoteOn())reverbKeyNotes.noteOn(message.getNoteNumber());else if(message.isNoteOff())reverbKeyNotes.noteOff(message.getNoteNumber());else if(message.isAllNotesOff() || message.isAllSoundOff())reverbKeyNotes.allOff();}
+    for(const auto metadata:midi){const auto message=metadata.getMessage();if(message.isNoteOn())reverbKeyNotes.noteOn(message.getNoteNumber(),message.getChannel());else if(message.isNoteOff())reverbKeyNotes.noteOff(message.getNoteNumber(),message.getChannel());else if(message.isAllNotesOff() || message.isAllSoundOff())reverbKeyNotes.allOff(message.getChannel());}
     reverbKeyMask.store(reverbKeyNotes.mask);
     float bpm=extras[tempo]->load();
     float suppliedHostTempo=0;
