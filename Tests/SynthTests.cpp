@@ -1124,13 +1124,14 @@ void inputCapture() {
       int made=0;
       for(int round=0;round<400;++round){
         while(!c.start(round%3,rate))std::this_thread::yield();
-        const int from=pushed.load();while(pushed.load()<from+3)std::this_thread::yield();
+        // Even rounds are finished into a sample: they record past the 50 ms a sample needs, however slowly the other thread runs.
+        const int from=pushed.load();while(pushed.load()<from+3 || (round%2==0 && c.seconds()<.1))std::this_thread::yield();
         c.stop();while(!c.finished()){(void)c.endStopped();std::this_thread::yield();}
         if(round%2){c.discard();while(c.currentState()!=SynthCapture::idle){std::this_thread::yield();c.discard();}}
         else{std::unique_ptr<spectralforge::SynthSample> take;juce::Result made_=c.finish("Round",take);while(c.currentState()!=SynthCapture::idle){std::this_thread::yield();made_=c.finish("Round",take);}made+=take!=nullptr;}
       }
       go.store(false);audio.join();
-      require(c.currentState()==SynthCapture::idle && made>0,"Recording against a running callback does not finish");}}
+      require(c.currentState()==SynthCapture::idle && made==200,"Recording against a running callback finished "+std::to_string(made)+" of 200 takes");}}
     // In the processor: the input as the host sends it, before input gain and effects; then the oscillator plays it.
     {auto p=std::make_unique<ChimeraProcessor>();p->setRateAndBufferSizeDetails(rate,block);p->prepareToPlay(rate,block);
      const auto raw=[&](const juce::String& id){return p->parameters().getRawParameterValue(id)->load();};
