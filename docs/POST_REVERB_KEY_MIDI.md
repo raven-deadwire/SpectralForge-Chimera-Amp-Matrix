@@ -79,7 +79,9 @@ against the plain reverb):
 
 - Finding the key from the playing itself.
 - A MIDI channel filter: notes on every channel count, and they also play
-  the SYNTH when it is on.
+  the SYNTH when it is on. Each channel holds its own notes: the same note
+  on two channels is held until both let it go, and all-notes-off or
+  all-sound-off on one channel lets go that channel's notes only.
 - A picture of the notes that ring.
 
 ## Not yet validated

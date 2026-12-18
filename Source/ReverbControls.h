@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -77,11 +78,16 @@ inline double reverbKeyOverlap(int notesToTheOctave,float ring) noexcept {
 }
 // The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): the notes last played, as a mask of the twelve pitch classes (bit 0 = C).
 // A note played with none held starts the set again; notes added while one is held join it; it stays when all are let go.
+// A note is held on each MIDI channel (1 to 16) by itself: the same note on two channels is held until both let it go,
+// and all-notes-off on one channel lets go that channel's notes only.
 struct ReverbKeyNotes {
-    bool held[128]{};int holding{};int mask{};
-    void noteOn(int note) noexcept {if(note<0 || note>127)return;if(holding==0)mask=0;if(!held[note]){held[note]=true;++holding;}mask|=1<<(note%12);}
-    void noteOff(int note) noexcept {if(note<0 || note>127 || !held[note])return;held[note]=false;--holding;}
-    void allOff() noexcept {for(bool& h:held)h=false;holding=0;}
+    std::uint16_t held[128]{};int holding{};int mask{};   // held: one bit for each channel; holding: the notes held, counted by channel
+    static constexpr bool valid(int note,int channel) noexcept {return note>=0 && note<=127 && channel>=1 && channel<=16;}
+    void noteOn(int note,int channel=1) noexcept {if(!valid(note,channel))return;if(holding==0)mask=0;const auto bit=std::uint16_t(1u<<(channel-1));if(!(held[note]&bit)){held[note]=std::uint16_t(held[note]|bit);++holding;}mask|=1<<(note%12);}
+    void noteOff(int note,int channel=1) noexcept {if(!valid(note,channel))return;const auto bit=std::uint16_t(1u<<(channel-1));if(!(held[note]&bit))return;held[note]=std::uint16_t(held[note]&~bit);--holding;}
+    // All notes off, or all sound off, on one channel.
+    void allOff(int channel) noexcept {if(channel<1 || channel>16)return;const auto bit=std::uint16_t(1u<<(channel-1));for(auto& h:held)if(h&bit){h=std::uint16_t(h&~bit);--holding;}}
+    void allOff() noexcept {for(auto& h:held)h=0;holding=0;}
     void clear() noexcept {allOff();mask=0;}
 };
 // Finding the key from the playing (docs/POST_REVERB_KEY_AUTO.md). The input, taken down to about 11 kHz, goes through one
