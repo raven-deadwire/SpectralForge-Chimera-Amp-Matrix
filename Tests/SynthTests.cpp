@@ -1096,7 +1096,42 @@ void inputCapture() {
      require(c.start(0,rate),"restart");for(int n=0;n<block;++n)l[size_t(n)]=r[size_t(n)]=std::numeric_limits<float>::quiet_NaN();c.push(l.data(),r.data(),block);
      require(c.peak()==0,"A value that is not a number is recorded");c.stop();c.endStopped();require(c.currentState()==SynthCapture::done,"endStopped does not end a stopped recording");
      c.discard();require(c.currentState()==SynthCapture::idle && !c.takeAborted(),"Discard does not free the recorder");
-     require(c.start(0,rate),"restart");c.abort();require(c.currentState()==SynthCapture::idle && c.takeAborted() && !c.takeAborted(),"Abort does not drop the recording and say so once");}
+     require(c.start(0,rate),"restart");c.abort();require(c.currentState()==SynthCapture::idle && c.takeAborted() && !c.takeAborted(),"Abort does not drop the recording and say so once");
+     // A callback caught inside push (a Writing held here stands for it): nothing ends, frees or
+     // reallocates the recording, however long ago STOP was; once the callback has left, all of it does.
+     for(int n=0;n<block;++n)l[size_t(n)]=r[size_t(n)]=.25f;
+     require(c.start(1,rate),"restart");c.push(l.data(),r.data(),block);c.stop();
+     {const SynthCapture::Writing inside(c);
+      require(!c.endStopped() && c.currentState()==SynthCapture::stopping && !c.finished(),"A stopped recording is ended while a callback is still writing it");}
+     require(c.endStopped() && c.finished(),"A stopped recording does not end once the callback has left");
+     {const SynthCapture::Writing inside(c);std::unique_ptr<spectralforge::SynthSample> none;
+      require(!c.finished() && c.finish("Busy",none).failed() && none==nullptr && c.currentState()==SynthCapture::done,"A recording is finished while a callback is still inside the recorder");
+      c.discard();require(c.currentState()==SynthCapture::done,"A recording is discarded while a callback is still inside the recorder");}
+     c.discard();require(c.currentState()==SynthCapture::idle,"Discard does not free the recorder once the callback has left");
+     require(c.start(0,rate),"restart");c.push(l.data(),r.data(),block);
+     {const SynthCapture::Writing inside(c);c.abort();
+      require(c.currentState()==SynthCapture::idle && c.takeAborted() && !c.start(1,rate),"A new recording reallocates the buffers while a callback is still writing the aborted one");}
+     require(c.start(1,rate) && c.seconds()==0,"A new recording does not start once the callback has left");
+     // A callback that read "stopping" and is then overtaken by the message thread must not end the next recording.
+     c.push(l.data(),r.data(),block);c.stop();require(c.endStopped(),"endStopped");c.discard();require(c.start(0,rate),"restart");
+     c.push(l.data(),r.data(),block);require(c.currentState()==SynthCapture::recording && std::abs(c.seconds()-block/rate)<1e-9,"A new recording is ended by the previous one's stop");
+     c.abort();(void)c.takeAborted();
+     // A rate that is not a usable number never sizes the buffers.
+     require(!c.start(0,std::numeric_limits<double>::quiet_NaN()) && !c.start(0,std::numeric_limits<double>::infinity()) && !c.start(0,-48000.0) && !c.start(0,1.0e9) && c.currentState()==SynthCapture::idle,"The recorder starts at a rate that is not a usable number");
+     // Two threads: a callback pushing all the time while the message thread stops, ends, finishes, discards and restarts.
+     {std::atomic<bool> go{true};std::atomic<int> pushed{0};
+      std::thread audio([&]{std::vector<float> a(256,.2f),b(256,.2f);while(go.load()){c.push(a.data(),b.data(),256);pushed.fetch_add(1);}});
+      int made=0;
+      for(int round=0;round<400;++round){
+        while(!c.start(round%3,rate))std::this_thread::yield();
+        // Even rounds are finished into a sample: they record past the 50 ms a sample needs, however slowly the other thread runs.
+        const int from=pushed.load();while(pushed.load()<from+3 || (round%2==0 && c.seconds()<.1))std::this_thread::yield();
+        c.stop();while(!c.finished()){(void)c.endStopped();std::this_thread::yield();}
+        if(round%2){c.discard();while(c.currentState()!=SynthCapture::idle){std::this_thread::yield();c.discard();}}
+        else{std::unique_ptr<spectralforge::SynthSample> take;juce::Result made_=c.finish("Round",take);while(c.currentState()!=SynthCapture::idle){std::this_thread::yield();made_=c.finish("Round",take);}made+=take!=nullptr;}
+      }
+      go.store(false);audio.join();
+      require(c.currentState()==SynthCapture::idle && made==200,"Recording against a running callback finished "+std::to_string(made)+" of 200 takes");}}
     // In the processor: the input as the host sends it, before input gain and effects; then the oscillator plays it.
     {auto p=std::make_unique<ChimeraProcessor>();p->setRateAndBufferSizeDetails(rate,block);p->prepareToPlay(rate,block);
      const auto raw=[&](const juce::String& id){return p->parameters().getRawParameterValue(id)->load();};
