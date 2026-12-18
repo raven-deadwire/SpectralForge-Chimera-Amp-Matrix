@@ -512,6 +512,20 @@ void keyAuto() {
         const int found=findKey(x);if(found==root+12*minor)++right;else wrong+=std::string(wrong.empty()?"":", ")+names[root]+(minor?" minor":" major")+" as "+(found<0?std::string("none"):std::string(names[found%12])+(found>=12?" minor":" major"));
     }
     require(right==24,"The key was found in "+std::to_string(right)+" of 24 progressions ("+wrong+")");
+    // The lowest octave of a bass, A0 to G sharp 1, by its fundamentals alone (sines, no overtones): the tonic, the fourth and
+    // the fifth of every key, eight seconds; the finder hears them and names a key with those three notes in it.
+    {int heard=0;std::string missed;
+     for(int root=0;root<12;++root){
+        std::vector<float> x(size_t(rate*8),0.f);const size_t each=size_t(rate*.5);const int degrees[4]{0,5,7,0};
+        for(size_t step=0;step*each<x.size();++step){const int note=21+(root+degrees[step%4]+3)%12;   // 21 is A: pitch class 9
+            const double hz=440.*std::pow(2.,(note-69)/12.);for(size_t n=0;n<each;++n){const double t=double(n)/rate;x[step*each+n]=float(.2*std::sin(2*pi*hz*t)*std::min(1.,t/.01)*std::min(1.,(double(each-n)/rate)/.01));}}
+        const int found=findKey(x);
+        // The key found holds the three notes played: its tonic is the root, the fourth or the fifth.
+        const bool ok=found>=0 && (found%12==root || found%12==(root+5)%12 || found%12==(root+7)%12);
+        if(ok)++heard;else missed+=std::string(missed.empty()?"":", ")+names[root]+" as "+(found<0?std::string("none"):std::string(names[found%12])+(found>=12?" minor":" major"));
+     }
+     require(heard==12,"Low bass fundamentals gave a key in "+std::to_string(heard)+" of 12 roots ("+missed+")");
+     std::cout<<"MEASURE reverb key found from fundamentals between A0 and G sharp 1 alone: "<<heard<<" of 12 roots\n";}
     // Nothing is found from silence, from under a second of playing, or from noise that favours no note; and silence after playing keeps the key.
     require(findKey(std::vector<float>(size_t(rate*6),0.f))<0,"A key was found in silence");
     {const auto brief=chords({{{57,61,64}}},1);require(findKey(brief)<0,"A key was found from half a second of playing");}

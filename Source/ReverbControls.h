@@ -85,11 +85,12 @@ struct ReverbKeyNotes {
     void clear() noexcept {allOff();mask=0;}
 };
 // Finding the key from the playing (docs/POST_REVERB_KEY_AUTO.md). The input, taken down to about 11 kHz, goes through one
-// resonator for each semitone from A1 to G sharp 5; their energies, summed by pitch class and let fall over a few
+// resonator for each semitone from A0 to G sharp 5 (from A0, so that the lowest octave of a bass, down to a
+// low A, is heard by its fundamentals and not only by its overtones); their energies, summed by pitch class and let fall over a few
 // seconds, are matched four times a second against the twelve major and twelve minor key profiles of Krumhansl and
 // Kessler. A new key is taken when it has led for three matches running.
 struct ReverbKeyFinder {
-    static constexpr int notes=48,lowest=33;
+    static constexpr int notes=60,lowest=21;
     static constexpr double major[12]{6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88},minor[12]{6.33,2.68,3.52,5.38,2.60,3.53,2.54,4.75,3.98,2.69,3.34,3.17};
     struct Note {float b0{},a1{},a2{};};Note bank[notes]{};float state[notes][2]{},before[2]{};   // every resonator hears the same input: its last two samples are kept once
     double chroma[12]{},block[12]{},sum{};int every{1},count{},hop{},hopLength{1},leading{-1},led{},found{-1};double fall{.9},heard{};

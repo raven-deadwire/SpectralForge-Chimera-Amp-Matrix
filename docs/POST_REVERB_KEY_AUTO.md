@@ -25,7 +25,9 @@ Slots 2 to 4 have the same one under `slot2_`, `slot3_` and `slot4_`.
 ## How it works
 
 What the slot's reverb hears is brought down to about 11 kHz and passed
-through 48 resonators, one for each semitone from A1 to G sharp 5. Their
+through 60 resonators, one for each semitone from A0 (27.5 Hz) to G sharp 5.
+The lowest octave, A0 to G sharp 1, is there for a bass: its low E, a
+five-string's low B and a low A are heard by their fundamentals. Their
 energies are summed by note name and fall off over four seconds, so the last
 few seconds of playing count most.
 
@@ -91,5 +93,5 @@ No listening test, and no test on a recording of an instrument: every check
 is on synthetic notes. A key and its relative (C major and A minor) share
 their notes, and which of the two is found depends on which notes are played
 most; that was not judged by ear. How it follows a real change of key in a
-song was not checked. The cost of the 48 resonators was not measured. Not
+song was not checked. The cost of the 60 resonators was not measured. Not
 run on macOS or Windows yet.
