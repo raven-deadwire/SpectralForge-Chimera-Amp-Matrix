@@ -1,6 +1,7 @@
 #pragma once
 #include "AutoSetCabIR.h"
 #include "AutoSetLaneCuts.h"
+#include "CabIRLevel.h"
 #include <complex>
 #include <optional>
 #include <vector>
@@ -38,8 +39,8 @@ struct LaneIRResult {
 inline constexpr double laneIRBinLimit=31.6,laneIRBandLimitDb=24.;
 
 // An IR's first channel as the cabinet plays it at `rate`: resampled when its
-// own rate differs, then scaled as juce::dsp::Convolution's Normalise::yes
-// (0.125 / sqrt of its energy). Trim::no: its delay is kept.
+// own rate differs, then scaled as the cabinet scales a file IR (CabIRLevel.h:
+// the level of its 48 kHz form, the same at every rate). Trim::no: its delay is kept.
 inline std::vector<float> laneIRLoaded(const juce::AudioBuffer<float>& ir,double irRate,double rate) {
     std::vector<float> out;
     if(ir.getNumChannels()<1 || ir.getNumSamples()<1 || !std::isfinite(irRate) || irRate<8000 || rate<8000)return out;
@@ -54,7 +55,7 @@ inline std::vector<float> laneIRLoaded(const juce::AudioBuffer<float>& ir,double
     }
     double energy=0;for(const float v:out)energy+=double(v)*v;
     if(energy<=0){out.clear();return out;}
-    const float scale=float(.125/std::sqrt(energy));
+    const float scale=float(double(cabIRScale(ir,irRate))*irRate/rate); // The convolution's own IR rate / session rate.
     for(auto& v:out)v*=scale;
     return out;
 }

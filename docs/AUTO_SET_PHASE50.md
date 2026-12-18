@@ -62,6 +62,10 @@ in every session, except Matrix's HIGH lane (0.25 at 48 kHz / 256, 0.27 or
 None is changed here. The level difference between rates is the one to look
 at first: a session moved from 48 to 96 kHz would play louder.
 
+**Later:** the level difference was the cabinet's file IR, normalised on its
+resampled form, and is removed (`CAB_IR_RATE_LEVEL.md`). The lane levels in
+the table above at 44.1 and 96 kHz are from before that change.
+
 ## Not yet validated
 
 No real DI or listening test: the signal is synthetic. 88.2 and 192 kHz and

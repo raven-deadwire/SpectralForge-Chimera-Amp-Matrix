@@ -688,6 +688,12 @@ target_include_directories(ChimeraOriginalCabIntegrationTests PRIVATE Source)
 target_compile_definitions(ChimeraOriginalCabIntegrationTests PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
 target_link_libraries(ChimeraOriginalCabIntegrationTests PRIVATE ChimeraIRs juce::juce_data_structures juce::juce_dsp juce::juce_audio_formats PUBLIC juce::juce_recommended_config_flags)
 add_test(NAME ChimeraOriginalCabIntegrationTests COMMAND ChimeraOriginalCabIntegrationTests)
+juce_add_console_app(ChimeraCabIRLevelTests PRODUCT_NAME "Chimera CAB IR Level Tests")
+target_sources(ChimeraCabIRLevelTests PRIVATE Tests/CabIRLevelTests.cpp Source/IRLibrary.cpp)
+target_include_directories(ChimeraCabIRLevelTests PRIVATE Source)
+target_compile_definitions(ChimeraCabIRLevelTests PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+target_link_libraries(ChimeraCabIRLevelTests PRIVATE ChimeraIRs juce::juce_data_structures juce::juce_dsp juce::juce_audio_formats PUBLIC juce::juce_recommended_config_flags)
+add_test(NAME ChimeraCabIRLevelTests COMMAND ChimeraCabIRLevelTests)
 
 # Optional stage clocks use a separate executable. The shipped plugin and all
 # deadline acceptance suites keep the hooks compiled out.
