@@ -57,6 +57,13 @@ played back by the synth, without leaving the plugin.
 - STOP asks the audio callback to end the recording at its next block. When
   no callback runs (the host has stopped the audio), the page ends it itself
   250 ms later.
+- The 250 ms only decide when the page tries. The callback marks itself while
+  it is inside the recorder, and the page ends, finishes, discards or restarts
+  a recording only after the state has left "recording" and that mark is
+  clear. A callback that is late or caught mid-copy therefore keeps its memory;
+  the page tries again on its next timer tick.
+- A sample rate that is not a finite number between 8 kHz and 768 kHz does not
+  start a recording.
 
 ## Not done
 

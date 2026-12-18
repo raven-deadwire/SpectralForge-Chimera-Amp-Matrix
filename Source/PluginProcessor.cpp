@@ -822,13 +822,14 @@ void ChimeraProcessor::cancelSynthCapture()
 bool ChimeraProcessor::settleSynthCapture()
 {
     // The audio thread ends a stopped recording at its next block. Without callbacks nothing would: after 250 ms it is ended here.
-    if(synthCapture.currentState()==spectralforge::SynthCapture::stopping && juce::Time::getMillisecondCounter()-synthCaptureStopAt>250)synthCapture.endStopped();
-    if(synthCapture.currentState()==spectralforge::SynthCapture::done && synthCaptureDiscard){synthCaptureDiscard=false;synthCapture.discard();}
-    return synthCapture.currentState()==spectralforge::SynthCapture::done;
+    // The 250 ms only decide when to try: endStopped, finished and discard all refuse while a callback is still inside the recorder.
+    if(synthCapture.currentState()==spectralforge::SynthCapture::stopping && juce::Time::getMillisecondCounter()-synthCaptureStopAt>250)(void)synthCapture.endStopped();
+    if(synthCapture.finished() && synthCaptureDiscard){synthCaptureDiscard=false;synthCapture.discard();}
+    return synthCapture.finished();
 }
 juce::Result ChimeraProcessor::finishSynthCapture()
 {
-    if(synthCapture.currentState()!=spectralforge::SynthCapture::done)return juce::Result::fail("No finished recording");
+    if(!synthCapture.finished())return juce::Result::fail("No finished recording");
     const int osc=synthCapture.oscillator();
     std::unique_ptr<spectralforge::SynthSample> sample;
     const auto result=synthCapture.finish("Capture "+juce::Time::getCurrentTime().formatted("%H.%M.%S"),sample);
