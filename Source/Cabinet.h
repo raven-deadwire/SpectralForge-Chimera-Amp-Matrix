@@ -5,6 +5,7 @@
 #include "LifecycleTrace.h"
 #include "CabRealtimeProfile.h"
 #include "ModeledCabConvolution.h"
+#include "CabIRLevel.h"
 
 namespace spectralforge {
 // The worker builds a complete convolution engine. Audio swaps raw ownership;
@@ -37,8 +38,11 @@ public:
                 return;
             }
             convolution=std::make_unique<juce::dsp::Convolution>();
+            // A file IR's level is set here, the same at every session rate
+            // (CabIRLevel.h), not by the convolution on the resampled IR.
+            if(!model && !preserveLevel)samples.applyGain(cabIRScale(samples,rate));
             convolution->loadImpulseResponse(std::move(samples), rate, juce::dsp::Convolution::Stereo::yes,
-                juce::dsp::Convolution::Trim::no, (model || preserveLevel) ? juce::dsp::Convolution::Normalise::no : juce::dsp::Convolution::Normalise::yes);
+                juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
             convolution->prepare(spec); // Wait for this IR before it reaches audio.
         }
         int getLatency() const noexcept {return modeledConvolution ? modeledConvolution->getLatency() : convolution->getLatency();}

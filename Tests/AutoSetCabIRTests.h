@@ -1,13 +1,13 @@
 #pragma once
 // Phase 23: the heard mic's factory IR. Included by AutoSetTests.cpp after its helpers.
 
-// The factory IR rendered as the cabinet loads it: juce::dsp::Convolution, Normalise::yes, resampled to the rate.
+// The factory IR rendered as the cabinet loads it: juce::dsp::Convolution, scaled by CabIRLevel.h, resampled to the rate.
 std::vector<float> renderFactoryIR(const std::vector<float>& x,double rate,int index) {
     const auto ir=spectralforge::IRLibrary::factoryIR(index);
     check(ir!=nullptr,"Factory IR missing");
     juce::dsp::Convolution convolution;
-    juce::AudioBuffer<float> copy;copy.makeCopyOf(ir->samples);
-    convolution.loadImpulseResponse(std::move(copy),ir->rate,juce::dsp::Convolution::Stereo::yes,juce::dsp::Convolution::Trim::no,juce::dsp::Convolution::Normalise::yes);
+    juce::AudioBuffer<float> copy;copy.makeCopyOf(ir->samples);copy.applyGain(spectralforge::cabIRScale(copy,ir->rate));
+    convolution.loadImpulseResponse(std::move(copy),ir->rate,juce::dsp::Convolution::Stereo::yes,juce::dsp::Convolution::Trim::no,juce::dsp::Convolution::Normalise::no);
     convolution.prepare({rate,512,1});
     std::vector<float> out(x.size());juce::AudioBuffer<float> block(1,512);
     for(size_t offset=0;offset<x.size();offset+=512) {
