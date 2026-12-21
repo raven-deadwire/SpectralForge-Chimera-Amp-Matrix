@@ -20,9 +20,10 @@ jobs:
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-15]
     runs-on: ${{ matrix.os }}
-    # The Linux job takes 51 to 53 minutes on a normal runner (a 25 minute build
-    # and ChimeraAutoSetTests alone at 22 to 24 minutes). At 60 a slower runner
-    # was cut off with every finished test passing (2026-12-18, twice).
+    # The jobs take 28 to 40 minutes (2026-12-21: Ubuntu 28, macOS 30, Windows
+    # 40). The limit is a margin for a slow runner: while ChimeraAutoSetTests
+    # still ran here the Linux job took 51 to 58 minutes and was cut off at a
+    # 60 minute limit twice with every finished test passing.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
