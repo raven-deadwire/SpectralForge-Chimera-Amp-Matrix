@@ -71,8 +71,15 @@ Common tests require the relevant evidence from all three platforms.
 Only the final consolidator uses the `Chimera-A-stage-release-gate` artifact name.
 The earlier baseline is called `Chimera-validation-seed`; seeded summaries never
 override concrete evidence. Missing, malformed, duplicate, stale or modified
-bundles produce a BLOCKED artifact and an infrastructure failure. A partial job
-rerun cannot reuse receipts from an earlier attempt as current evidence.
+bundles produce a BLOCKED artifact and an infrastructure failure.
+
+"Re-run failed jobs" leaves the bundles of the jobs that had already passed with
+their earlier attempt number. On a pull request, when every build job and the
+assembly job succeeded, the consolidator accepts those bundles if their source
+SHA and run match (`--allow-earlier-attempts`). Each input keeps its own attempt
+number in `release-gate.json`, and the summary lists the earlier ones. In every
+other case an earlier attempt is an infrastructure failure. The publishers do
+not accept a gate with mixed attempts: before publication, re-run all jobs.
 
 The publisher recomputes the complete gate from its underlying check reports
 using the current policy and waivers. The artifact's summary must exactly match

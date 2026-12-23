@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Consolidate one same-source/run/attempt CI bundle per required producer.
 
+"Re-run failed jobs" keeps the bundles of the jobs that had already passed, so
+their attempt number is lower than the current one. --allow-earlier-attempts
+accepts those, for the same source and run only. The workflow passes it only for
+a pull request whose build and assembly jobs all succeeded. The publishers
+reject such a mixed gate; publication needs every job of the run re-run.
+
 BLOCKED is a valid, publish-ineligible result, not a reason to hide the artifact.
 Invalid bundles also produce a BLOCKED verdict and an infrastructure failure.
 """
@@ -17,7 +23,7 @@ import release_evidence as evidence
 gate = evidence.gate
 
 
-def consolidate(inputs, output, revision, profile):
+def consolidate(inputs, output, revision, profile, *, allow_earlier_attempts=False):
     policy, mapping = evidence.configuration()
     expected_profile = evidence.source_profile()
     gate.require(profile == expected_profile and policy['release_scope']['profile'] == profile,
@@ -38,7 +44,8 @@ def consolidate(inputs, output, revision, profile):
     for kind in evidence.KINDS:
         folder = inputs / (evidence.BUNDLE_PREFIX + kind)
         try:
-            doc, paths = evidence.read_bundle(folder, kind, revision, policy)
+            doc, paths = evidence.read_bundle(folder, kind, revision, policy,
+                                              allow_earlier_attempt=allow_earlier_attempts)
             received[kind] = evidence.reports_for_bundle(doc, paths, policy, mapping)
             # Keep the original hashed bundle, not only the derived verdict.
             shutil.copytree(folder, output / 'evidence' / kind)
@@ -75,8 +82,20 @@ def consolidate(inputs, output, revision, profile):
     result['revision'] = revision
     result['producer'] = {'name': 'consolidate_release_gate', 'inputs': provenance, 'errors': errors}
     (output / 'release-gate.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
-    (output / 'release-gate.md').write_text(gate.render_summary(result), encoding='utf-8')
+    (output / 'release-gate.md').write_text(summary(result), encoding='utf-8')
     return result
+
+
+def summary(result):
+    text = gate.render_summary(result)
+    current = result['revision']['run_attempt']
+    earlier = [f"{item['kind']} (attempt {item['revision']['run_attempt']})"
+               for item in result['producer']['inputs'] if item['revision']['run_attempt'] != current]
+    if earlier:
+        text += (f'\n## Evidence from earlier attempts\nThis is attempt {current}. Kept from earlier attempts of the '
+                 'same run: ' + ', '.join(earlier) + '.\nThis gate cannot be used for publication. '
+                 'Re-run all jobs to produce one that can.\n')
+    return text
 
 
 def main():
@@ -84,6 +103,8 @@ def main():
     parser.add_argument('--commit', required=True)
     parser.add_argument('--run-id', required=True)
     parser.add_argument('--run-attempt', required=True)
+    parser.add_argument('--allow-earlier-attempts', action='store_true',
+                        help='Accept bundles from earlier attempts of the same source and run; not publishable')
     parser.add_argument('--profile', help='Optional assertion; the source release channel selects the required profile')
     parser.add_argument('--inputs', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
@@ -91,8 +112,9 @@ def main():
     actual = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=evidence.ROOT, text=True).strip()
     gate.require(actual == args.commit, 'Consolidator source must be checked-out HEAD')
     result = consolidate(args.inputs, args.output,
-        evidence.identity(args.commit, args.run_id, args.run_attempt), args.profile or evidence.source_profile())
-    print(gate.render_summary(result))
+        evidence.identity(args.commit, args.run_id, args.run_attempt), args.profile or evidence.source_profile(),
+        allow_earlier_attempts=args.allow_earlier_attempts)
+    print(summary(result))
     return 2 if result['producer']['errors'] else 0
 
 
