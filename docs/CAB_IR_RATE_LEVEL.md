@@ -53,6 +53,10 @@ changes; OUTPUT LEVEL or the cabinet's mic level restores the earlier
 loudness. Whatever follows the cabinet (POST effects with a threshold) is
 driven by the new level. A session moved between rates now keeps its level.
 
+Release note text for the next public beta is drafted in
+`OPEN_BETA_NEXT_RELEASE_NOTES_DRAFT.md`; 1.7.0-beta.1 was published before
+this change and its notes are not edited.
+
 ## Measured
 
 `Tests/CabIRLevelTests.cpp` (`ChimeraCabIRLevelTests`): five steady tones
