@@ -93,12 +93,12 @@ class Consolidation(unittest.TestCase):
             doc['files'][key]['sha256'] = evidence.digest(path)
         self.mutate(kind, apply)
 
-    def run_gate(self, *, policy=None):
+    def run_gate(self, *, policy=None, **options):
         self.index += 1
         output = self.root / ('result' + str(self.index))
         with patch.object(evidence, 'configuration', return_value=(self.policy if policy is None else policy, self.mapping)), \
              patch.object(evidence, 'source_profile', return_value='beta_1_3'):
-            return consolidator.consolidate(self.inputs, output, self.revision, 'beta_1_3'), output
+            return consolidator.consolidate(self.inputs, output, self.revision, 'beta_1_3', **options), output
 
     def archive(self, output):
         path = self.root / 'gate.zip'
@@ -306,6 +306,53 @@ class Consolidation(unittest.TestCase):
                 self.mutate('linux', lambda d: d.update({field: value}))
                 self.assertTrue(self.run_gate()[0]['producer']['errors'])
 
+    def earlier(self, *kinds, attempt='1'):
+        for kind in kinds:
+            self.mutate(kind, lambda d: d['revision'].update(run_attempt=attempt))
+
+    def test_partial_rerun_keeps_passed_platforms_only_when_allowed(self):
+        # Attempt 2 re-ran only macOS and the assembly after a runner failure.
+        self.earlier('windows', 'linux')
+        result, _ = self.run_gate()
+        self.assertEqual({e['kind'] for e in result['producer']['errors']}, {'windows', 'linux'})
+        self.assertEqual(self.status(result, 'A12.01'), 'BLOCKED')
+        result, output = self.run_gate(allow_earlier_attempts=True)
+        self.assertEqual(result['producer']['errors'], [])
+        self.assertTrue(all(self.status(result, cid) == 'PASS' for cid in self.mapping))
+        self.assertEqual(result['revision'], self.revision)
+        self.assertEqual({i['kind']: i['revision']['run_attempt'] for i in result['producer']['inputs']},
+                         {'windows': '1', 'linux': '1', 'macos': ATTEMPT, 'assembly': ATTEMPT})
+        text = (output / 'release-gate.md').read_text(encoding='utf-8')
+        self.assertIn('windows (attempt 1), linux (attempt 1)', text)
+        self.assertIn('cannot be used for publication', text)
+
+    def test_rerun_of_the_gate_alone_accepts_the_whole_earlier_attempt(self):
+        self.earlier(*evidence.KINDS)
+        self.raw_change('assembly', 'candidate',
+                        lambda s: json.dumps({**json.loads(s), 'runAttempt': '1'}))
+        result, _ = self.run_gate(allow_earlier_attempts=True)
+        self.assertEqual(result['producer']['errors'], [])
+        self.assertEqual(self.status(result, 'A13.07'), 'PASS')
+
+    def test_allowing_earlier_attempts_accepts_nothing_else(self):
+        path = self.folder('linux') / 'evidence.json'
+        original = path.read_text(encoding='utf-8')
+        for change in ({'commit_sha': 'b' * 40}, {'run_id': '124'}, {'run_attempt': '3'}, {'run_attempt': '0'},
+                       {'run_attempt': 1}, {'run_attempt': '01'}, {'run_attempt': None},
+                       {'run_attempt': '1', 'commit_sha': 'b' * 40}, {'run_attempt': '1', 'run_id': '124'},
+                       {'run_attempt': '1', 'extra': 'x'}):
+            with self.subTest(change=change):
+                path.write_text(original, encoding='utf-8')
+                self.mutate('linux', lambda d: d['revision'].update(change))
+                result, _ = self.run_gate(allow_earlier_attempts=True)
+                self.assertEqual([e['kind'] for e in result['producer']['errors']], ['linux'])
+                self.assertEqual(self.status(result, 'A13.02'), 'BLOCKED')
+        path.write_text(original, encoding='utf-8')
+        # An earlier attempt's failure stays a failure.
+        self.earlier('linux')
+        self.mutate('linux', lambda d: d['outcomes'].update(ctest='failure'))
+        self.assertEqual(self.status(self.run_gate(allow_earlier_attempts=True)[0], 'A13.02'), 'BLOCKED')
+
     def test_modified_raw_file_and_unsafe_path_fail_closed(self):
         self.mutate('linux', lambda d: d['files']['ctest'].update({'sha256': '0' * 64}))
         self.assertTrue(self.run_gate()[0]['producer']['errors'])
@@ -418,6 +465,12 @@ class Consolidation(unittest.TestCase):
         self.assertNotIn('--profile full_release', final)
         self.assertIn('--commit "$CHIMERA_SOURCE_SHA"', final)
         self.assertIn('--run-attempt "$GITHUB_RUN_ATTEMPT"', final)
+        # Earlier attempts only for a pull request with every producer green.
+        self.assertEqual(workflow.count('--allow-earlier-attempts'), 1)
+        self.assertIn('BUILD_RESULT: ${{ needs.build.result }}', final)
+        self.assertIn('ASSEMBLE_RESULT: ${{ needs.assemble-candidate.result }}', final)
+        self.assertIn('if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BUILD_RESULT" = success ] '
+                      '&& [ "$ASSEMBLE_RESULT" = success ]; then\n            args+=(--allow-earlier-attempts)', final)
         self.assertIn('ref: ${{ env.CHIMERA_SOURCE_SHA }}', final)
         self.assertNotIn('continue-on-error', final)
         for step in ('ctest_native', 'ctest_linux', 'installer', 'msix', 'scan', 'assemble', 'source', 'upload'):

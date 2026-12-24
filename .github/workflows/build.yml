@@ -617,9 +617,21 @@ jobs:
       - name: Compute intended release verdict
         if: always()
         shell: bash
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          ASSEMBLE_RESULT: ${{ needs.assemble-candidate.result }}
         run: |
+          # "Re-run failed jobs" keeps the evidence of jobs that already passed.
+          # Accept it for a pull request only, and only when every build and the
+          # assembly succeeded: a job that failed or never started in this
+          # attempt must not be covered by its own older evidence. Publishers
+          # still reject a gate with mixed attempts.
+          args=()
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$BUILD_RESULT" = success ] && [ "$ASSEMBLE_RESULT" = success ]; then
+            args+=(--allow-earlier-attempts)
+          fi
           # The committed source channel selects beta_1_3 or full_release.
-          python Tools/consolidate_release_gate.py --commit "$CHIMERA_SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --inputs release-inputs --output build/release-validation
+          python Tools/consolidate_release_gate.py --commit "$CHIMERA_SOURCE_SHA" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" "${args[@]}" --inputs release-inputs --output build/release-validation
       - name: Upload consolidated exact-source verdict
         if: always()
         uses: actions/upload-artifact@v4

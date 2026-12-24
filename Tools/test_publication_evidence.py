@@ -191,6 +191,20 @@ class EmbeddedEvidence(unittest.TestCase):
         self.mutate_manifest("windows", lambda doc: doc["revision"].update(run_attempt="999"))
         self.rejected()
 
+    def test_pull_request_gate_with_earlier_attempts_is_not_publishable(self):
+        # The gate a partial pull-request rerun now produces: no errors and all
+        # automatic checks PASS, but Windows/Linux receipts are from attempt 1.
+        fixture = self.raw.fixture
+        fixture.earlier("windows", "linux")
+        verdict, output = fixture.run_gate(policy=self.raw.policy, allow_earlier_attempts=True)
+        self.assertEqual(verdict["producer"]["errors"], [])
+        self.assertEqual(verdict["counts"]["checks"]["pass"], 21)
+        checks = gate.read_checks(output / "checks")
+        with zipfile.ZipFile(fixture.archive(output)) as bundle, \
+             self.assertRaisesRegex(gate.ValidationError, "stale embedded evidence identity"):
+            verification.verify_embedded_evidence(bundle, verdict, self.raw.policy, checks, self.raw.source_sha,
+                self.raw.run_id, self.raw.run_attempt, profile=self.raw.profile, ci_check_map=self.raw.ci_check_map)
+
     def test_new_ci_map_fingerprint_cannot_reassign_a_platform(self):
         self.raw.ci_check_map["checks"]["A12.01"]["platform"] = "windows"
         self.rejected()

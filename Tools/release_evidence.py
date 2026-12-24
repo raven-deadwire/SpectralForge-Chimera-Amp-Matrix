@@ -105,7 +105,22 @@ def collect_bundle(root, output, kind, revision, outcomes):
     return doc
 
 
-def read_bundle(folder, kind, revision, policy, *, profile=None):
+def same_run_earlier_attempt(claimed, revision):
+    """True for a receipt of the same source and run from a lower attempt."""
+    if not isinstance(claimed, dict) or set(claimed) != set(revision):
+        return False
+    attempt = claimed['run_attempt']
+    return (claimed['commit_sha'] == revision['commit_sha'] and claimed['run_id'] == revision['run_id']
+            and isinstance(attempt, str) and re.fullmatch('[1-9][0-9]*', attempt) is not None
+            and int(attempt) < int(revision['run_attempt']))
+
+
+def read_bundle(folder, kind, revision, policy, *, profile=None, allow_earlier_attempt=False):
+    """Read one bundle of this exact source/run/attempt.
+
+    Only the pull-request consolidator may pass allow_earlier_attempt. The
+    publishers use the default, so they keep rejecting earlier attempts.
+    """
     profile = source_profile() if profile is None else profile
     gate.require(profile in ('beta_1_3', 'full_release')
                  and policy.get('release_scope', {}).get('profile') == profile,
@@ -115,7 +130,8 @@ def read_bundle(folder, kind, revision, policy, *, profile=None):
                  and type(doc.get('schema_version')) is int and doc['schema_version'] == 1,
                  'Malformed evidence schema')
     gate.require(doc.get('kind') == kind and doc.get('profile') == profile
-                 and doc.get('revision') == revision
+                 and (doc.get('revision') == revision
+                      or allow_earlier_attempt and same_run_earlier_attempt(doc.get('revision'), revision))
                  and doc.get('policy_version') == policy['policy_version'], 'Stale/mismatched evidence identity')
     outcomes = doc.get('outcomes')
     gate.require(isinstance(outcomes, dict) and all(isinstance(v, str) and v in OUTCOMES for v in outcomes.values()),
