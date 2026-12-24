@@ -44,10 +44,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    steps:
+    steps: &runtime-steps
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -94,13 +94,42 @@ jobs:
             build-beta/chimera-beta-lifecycle.json
             build-beta/Testing/Temporary/LastTest.log
           if-no-files-found: error
+      # macOS restores the beta.2 fixture here instead of in a job of its own:
+      # see runtime-macos.
+      - if: runner.os == 'macOS'
+        uses: actions/download-artifact@v5
+        with:
+          name: Beta2-historical-state-${{ github.event.pull_request.head.sha || github.sha }}
+          path: historical-fixture
+      - if: runner.os == 'macOS'
+        id: macos_restore
+        name: Restore actual beta.2 source fixture before, at and after expiry
+        shell: bash
+        run: |
+          "$PWD/build-beta/ChimeraBetaLifecycleProcessorTests_artefacts/Release/ChimeraBetaLifecycleProcessorTests" --historical "$PWD/historical-fixture" | tee historical-restore.log
+      - if: always() && runner.os == 'macOS' && steps.macos_restore.outcome != 'skipped'
+        uses: actions/upload-artifact@v6
+        with:
+          name: Beta-historical-restore-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: historical-restore.log
+          if-no-files-found: error
+
+  # Often no hosted macOS runner is available, and the job is cancelled after 15
+  # minutes. Running the 30 second restore in this job needs one runner, not two.
+  # It stays on macos-latest: this is the only macOS 26 check on every pull request.
+  runtime-macos:
+    name: runtime (macos-latest)
+    needs: historical-fixture
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps: *runtime-steps
 
   historical-restore:
     needs: [historical-fixture, runtime]
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
