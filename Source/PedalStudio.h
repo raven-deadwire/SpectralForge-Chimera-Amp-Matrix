@@ -1,18 +1,10 @@
 #pragma once
 #include "PedalStudioHardware.h"
-#include "PedalDesigns.h"
+#include "PedalCastings.h"
 #include <ChimeraArtworkData.h>
 #include <optional>
 
 namespace spectralforge::pedalStudio {
-inline juce::Rectangle<int> shell(int position) noexcept {
-    return {60+215*(position%5),64+288*(position/5),200,242};
-}
-inline juce::Rectangle<int> illustration(juce::Rectangle<int> face,int model) {
-    const int top=pedalModel(juce::jmax(0,model)).controlCount>3?111:79;
-    return {face.getX()+8,face.getY()+top,130,200-top};
-}
-
 // Decode only as the editor needs each sheet. Each face is printed once, in
 // local coordinates, and shared by all positions and open editor windows.
 struct Artwork {
@@ -22,7 +14,7 @@ struct Artwork {
     Image deck=juce::ImageFileFormat::loadFrom(ChimeraArtworkData::preboard_png,ChimeraArtworkData::preboard_pngSize);
     Image metal=juce::ImageFileFormat::loadFrom(ChimeraArtworkData::prepedals_png,ChimeraArtworkData::prepedals_pngSize);
     Image a,b,c;
-    struct Face {Image finish,stamp;};
+    struct Face {Image plate,stamp,mixerFinish;};
     std::array<Face,pedalModelCount> cache;
     static Image& load(Image& target,const char* data,int bytes) {
         if(target.isNull())target=juce::ImageFileFormat::loadFrom(data,size_t(bytes));
@@ -88,86 +80,46 @@ struct Artwork {
         }
         return out;
     }
-    const Face& face(int model) {
+    Face& face(int model) {
         auto& item=cache[size_t(model)];
-        if(item.finish.isNull())item={casting(model),engraving(model)};
+        if(item.plate.isNull()) {
+            const auto spec=layout(model);
+            item.plate=Image(Image::ARGB,400,fullHeight(model)?1060:484,true,juce::SoftwareImageType{});
+            const auto stamp=engraving(model);
+            juce::Graphics layer(item.plate);
+            layer.addTransform(juce::AffineTransform::scale(2.f));
+            paintCasting(layer,model,spec,casting(model));
+            layer.setOpacity(1.f);
+            layer.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            layer.drawImage(stamp,spec.art.toFloat(),juce::RectanglePlacement::centred);
+            item.stamp=Image(Image::ARGB,108,80,true,juce::SoftwareImageType{});
+            juce::Graphics thumb(item.stamp);
+            thumb.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            thumb.drawImage(stamp,item.stamp.getBounds().toFloat(),juce::RectanglePlacement::centred);
+        }
         return item;
     }
-    static void trim(juce::Graphics& g,int model) {
-        const auto& d=design(model);
-        const auto ink=print(model);
-        const Colour rubber(0xff181717);
-        if(d.chassis==Chassis::pad || d.chassis==Chassis::slider || d.chassis==Chassis::treadle) {
-            // Ribbed tread and inset switch. The switch itself is a live button.
-            g.setColour(rubber);g.fillRoundedRectangle(139,128,53,71,5);
-            g.setColour(Colour(0xff524d48));g.drawRoundedRectangle(140,129,51,69,4,1.f);
-            for(int y=133;y<197;y+=4)g.drawHorizontalLine(y,143,188);
-            if(d.chassis==Chassis::treadle) {
-                g.setColour(ink.withAlpha(.8f));
-                for(int x:{9,14,186,191})g.drawVerticalLine(x,117,196);
-            }
-        }
-        if(d.chassis==Chassis::square) {
-            g.setColour(ink.withAlpha(.88f));
-            g.drawRoundedRectangle(8,7,184,219,5,1.4f);
-            if(model==3)g.drawRoundedRectangle(11,10,178,71,3,1.6f);
-        }
-        if(d.chassis==Chassis::rack || d.chassis==Chassis::console || d.chassis==Chassis::split) {
-            const auto accent=enamel(d.accent);
-            g.setColour((d.chassis==Chassis::split?accent:ink).withAlpha(.7f));
-            g.fillRect(11,201,178,2);
-            for(int x:{12,188})for(int y:{12,222}) {
-                g.setGradientFill(hardware::nickel(float(x-3),float(x+3)));
-                g.fillEllipse(float(x-3),float(y-3),6.f,6.f);
-                g.setColour(Colour(0xff1b1815));g.drawLine(float(x-2),float(y),float(x+2),float(y),1);
-            }
-        }
-        if(d.chassis==Chassis::wedge || d.chassis==Chassis::round) {
-            g.setColour(ink.withAlpha(.62f));g.drawHorizontalLine(201,12,188);
-            if(d.chassis==Chassis::round)g.drawEllipse(14,79,119,119,2);
-        }
-        if(model==6) {
-            for(int i=0;i<8;++i) {
-                g.setColour(Colour(i<5?0xff258454:i<7?0xffd19221:0xffaf3526));
-                g.fillRect(76+i*6,84,4,7);
-            }
-        }
-        if(model==12 || model==13) {
-            for(int i=0;i<3;++i) {
-                g.setColour(Colour(i==0?0xff862e17:i==1?0xffda6814:0xfff5ba42));
-                g.fillRect(73,76+(model==12?i:2-i)*5,54,5);
-            }
-        }
-    }
-    void draw(juce::Graphics& g,juce::Rectangle<int> rect,int model) {
+    void draw(juce::Graphics& g,Bounds slot,int model) {
         juce::Graphics::ScopedSaveState scope(g);
-        g.setOrigin(rect.getPosition());
-        const juce::Rectangle<float> r(0,0,200,242);
         if(model<=0) {
+            const auto r=slot.toFloat();
             g.setColour(Colour(0xb9121212));g.fillRoundedRectangle(r,13);
             g.setColour(Colour(0x986e665a));g.drawRoundedRectangle(r.reduced(1),13,1.4f);
             return;
         }
-        const auto& item=face(model);
-        for(int i=0;i<4;++i){
-            g.setColour(juce::Colours::black.withAlpha(.23f));
-            g.fillRoundedRectangle(r.translated(1.f,3.f).expanded(1.2f*float(i)),14.f);
-        }
-        juce::Path shape;shape.addRoundedRectangle(r,14.f);
-        g.reduceClipRegion(shape);
+        g.reduceClipRegion(slot);
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.setOpacity(1.f);
-        g.drawImage(item.finish,r,juce::RectanglePlacement::stretchToFit);
-        trim(g,model);
-        g.setOpacity(1.f);
-        g.drawImage(item.stamp,illustration(r.toNearestInt(),model).toFloat(),juce::RectanglePlacement::centred);
+        const auto canvas=project(slot,{0,0,200,fullHeight(model)?530:242},model);
+        g.drawImage(face(model).plate,canvas.toFloat(),juce::RectanglePlacement::stretchToFit);
     }
     void drawMixer(juce::Graphics& g,int x,int model) {
-        const auto& item=face(model);
+        auto& item=face(model);
         juce::Graphics::ScopedSaveState scope(g);
         g.setOrigin(x,0);
         g.setOpacity(1.f);
-        g.drawImage(item.finish,{0,46,220,352},juce::RectanglePlacement::stretchToFit);
+        if(item.mixerFinish.isNull())item.mixerFinish=casting(model);
+        g.drawImage(item.mixerFinish,{0,46,220,352},juce::RectanglePlacement::stretchToFit);
         g.setColour(Colour(0xf4111214));g.fillRoundedRectangle(6,50,208,67,5);
         g.fillRoundedRectangle(6,315,208,75,5);
         g.setColour(enamel(design(model).enamel));g.fillRoundedRectangle(10,54,56,42,4);
@@ -202,11 +154,13 @@ struct FaceLook final : juce::LookAndFeel_V4 {
             return;
         }
         g.setColour(print(model));
-        const auto font=juce::Font(juce::FontOptions(20.f,juce::Font::bold)).withHorizontalScale(.77f);
-        g.setFont(font);
-        auto name=box.getText().toUpperCase();
-        const int margin=juce::jmax(3,(width-juce::roundToInt(juce::GlyphArrangement::getStringWidth(font,name)))/2-6);
-        g.drawFittedText(name,area.reduced(4,0),juce::Justification::centred,1,.64f);
+        const auto name=box.getText().toUpperCase();
+        const auto font=juce::Font(juce::FontOptions(juce::jmin(19.f,float(height)*.88f),juce::Font::bold));
+        const float pixels=juce::jmax(1.f,juce::GlyphArrangement::getStringWidth(font,name));
+        const float scale=juce::jmin(.77f,juce::jmax(1.f,float(width)-8.f)/pixels);
+        g.setFont(font.withHorizontalScale(scale));
+        const int margin=juce::jmax(0,(width-juce::roundToInt(pixels*scale))/2-6);
+        g.drawText(name,area,juce::Justification::centred,false);
         if(margin>5)for(int x:{0,width-margin})g.fillRect(x,height/2-1,margin,2);
     }
 };

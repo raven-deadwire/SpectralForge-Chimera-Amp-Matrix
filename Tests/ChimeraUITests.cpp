@@ -994,13 +994,15 @@ int main(int argc, char** argv)
                     require(board->getLocalBounds().contains(box->getBounds()),"Ten pedals do not fit without scrolling");}
                 saveSnapshot(editor,directory,"Universal-mode-"+juce::String(mode));
             }
-            auto* board=canvas->findChildWithID("universalPedalBoard");
-            const auto clickBoardButton=[&](const juce::String& text) {
-                for(auto* child:board->getChildren())
-                    if(auto* button=dynamic_cast<juce::TextButton*>(child);button && button->isVisible() && button->isEnabled() && button->getButtonText()==text) {
-                        button->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(100);return;
-                    }
-                throw std::runtime_error("Visible board button not found: "+text.toStdString());
+            auto* board=dynamic_cast<PedalBoardPanel*>(canvas->findChildWithID("universalPedalBoard"));
+            require(board && board->isStudio(),"Universal pedal board did not open in Studio");
+            // The same detail button can read EDIT, DETAIL or DETAIL / MIDI
+            // as a neighbouring rocker changes the available width.
+            const auto clickBoardButton=[&](const juce::String& id) {
+                auto* button=dynamic_cast<juce::Button*>(board->findChildWithID(id));
+                if(!button || !button->isVisible() || !button->isEnabled() || button->getButtonText().isEmpty())
+                    throw std::runtime_error("Unavailable board button: "+id.toStdString());
+                button->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
             };
             const auto checkDetailPanel=[&](int expectedControls) {
                 auto* model=board->findChildWithID("boardModelAt0");
@@ -1009,7 +1011,7 @@ int main(int argc, char** argv)
                 for(auto* child:board->getChildren())if(child->isVisible()) {
                     require(board->getLocalBounds().contains(child->getBounds()),"Detail control outside the fixed board bounds");
                     require(editor.getLocalBounds().contains(editor.getLocalArea(child,child->getLocalBounds())),"Detail control outside scaled editor");
-                    if(auto* button=dynamic_cast<juce::TextButton*>(child);button && button->getButtonText()=="BACK TO PEDALS")canReturn=button->isEnabled();
+                    if(auto* button=dynamic_cast<juce::Button*>(child);button && button->getComponentID()=="boardDetailClose")canReturn=button->isEnabled();
                 }
                 std::vector<juce::Slider*> sliders;pedalMenuTests::visibleSliders(*board,sliders);
                 for(auto* slider:sliders) {
@@ -1018,19 +1020,19 @@ int main(int argc, char** argv)
                 }
                 require(canReturn && (int)sliders.size()==expectedControls+1,"Detail panel is missing controls or its return action"); // Includes LOW TAP.
             };
-            clickBoardButton("DETAIL / MIDI");checkDetailPanel(3);saveSnapshot(editor,directory,"Universal-detail");
+            clickBoardButton("boardDetailAt0");checkDetailPanel(3);saveSnapshot(editor,directory,"Universal-detail");
             // Capture every newly added pitch type on the same board page.
-            clickBoardButton("BACK TO PEDALS");
+            clickBoardButton("boardDetailClose");
             universal.setPedalModel(0,38);universal.setPedalModel(1,39);
             {juce::AudioBuffer<float> audio(2,256);audio.clear();juce::MidiBuffer midi;universal.processBlock(audio,midi);}
             juce::MessageManager::getInstance()->runDispatchLoopUntil(160);saveSnapshot(editor,directory,"Correction-octavers");
             // The largest supported pedal panel must remain usable within the
             // original board bounds at both 100% and 75% UI sizes.
             universal.setPedalModel(0,31);juce::MessageManager::getInstance()->runDispatchLoopUntil(120);
-            clickBoardButton("ALL CONTROLS");checkDetailPanel(12);saveSnapshot(editor,directory,"Correction-EQ-detail");
+            clickBoardButton("boardDetailAt0");checkDetailPanel(12);saveSnapshot(editor,directory,"Correction-EQ-detail");
             editor.setSize(885,585);juce::MessageManager::getInstance()->runDispatchLoopUntil(80);checkDetailPanel(12);saveSnapshot(editor,directory,"Correction-EQ-detail-75pct");
             editor.setSize(1180,780);
-            clickBoardButton("BACK TO PEDALS");
+            clickBoardButton("boardDetailClose");
             const int fourControlModels[]{27,21,19,15,28};
             for(int owner=0;owner<5;++owner)universal.setPedalModel(owner,fourControlModels[owner]);
             set(universal,spectralforge::pedalBypassID(2,19),1);
@@ -1038,12 +1040,12 @@ int main(int argc, char** argv)
             saveSnapshot(editor,directory,"Correction-PRE-four-controls");
             editor.setSize(885,585);juce::MessageManager::getInstance()->runDispatchLoopUntil(80);
             saveSnapshot(editor,directory,"Correction-PRE-four-controls-75pct");
-            editor.setSize(1180,780);clickBoardButton("DETAIL / MIDI");checkDetailPanel(4);
+            editor.setSize(1180,780);clickBoardButton("boardDetailAt0");checkDetailPanel(4);
             saveSnapshot(editor,directory,"Correction-four-knobs-detail");
             editor.setSize(885,585);juce::MessageManager::getInstance()->runDispatchLoopUntil(80);checkDetailPanel(4);
             saveSnapshot(editor,directory,"Correction-four-knobs-detail-75pct");
             editor.setSize(1180,780);
-            clickBoardButton("BACK TO PEDALS");
+            clickBoardButton("boardDetailClose");
             const int fiveControlModels[]{6,8,12,14,20};
             for(int owner=0;owner<5;++owner)universal.setPedalModel(owner,fiveControlModels[owner]);
             set(universal,spectralforge::pedalBypassID(2,12),1);
@@ -1052,15 +1054,13 @@ int main(int argc, char** argv)
                 editor.setSize(scale?885:1180,scale?585:780);juce::MessageManager::getInstance()->runDispatchLoopUntil(80);
                 for(int owner=0;owner<5;++owner) {
                     if(pedalMenuTests::compressorModel(fiveControlModels[owner]))pedalMenuTests::checkCompressorOverview(*board,owner,fiveControlModels[owner]);
-                    else pedalMenuTests::checkFiveKnobLayout(*board,owner,fiveControlModels[owner],&editor);
+                    pedalStudioTests::checkPhysicalCard(*board,owner,owner,fiveControlModels[owner]);
                 }
                 saveSnapshot(editor,directory,scale?"Correction-PRE-five-controls-75pct":"Correction-PRE-five-controls");
-                auto* spectrumEntry=nativeUITests::find<juce::TextButton>(*board,"boardDetailAt0");
-                require(spectrumEntry && spectrumEntry->isVisible(),"PRE compressor detail/spectrum action missing");
-                spectrumEntry->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(100);checkDetailPanel(5);
+                clickBoardButton("boardDetailAt0");checkDetailPanel(5);
                 pedalMenuTests::checkFiveKnobLayout(*board,0,fiveControlModels[0],&editor);
                 saveSnapshot(editor,directory,scale?"Correction-five-knobs-detail-75pct":"Correction-five-knobs-detail");
-                clickBoardButton("BACK TO PEDALS");
+                clickBoardButton("boardDetailClose");
             }
             editor.setSize(1180,780);
             std::cout<<"PASS: actual pedal detail/return actions and all 12 EQ controls inside the fixed board at 100/75 percent\n";

@@ -32,6 +32,8 @@ inline void checkCompressorOverview(juce::Component& board,int owner,int model) 
         entry=true;
     check(!entry,"Compressor card still replaces its knobs with a spectrum entry");
 }
+// Mixer and Detail retain the common grid. Studio pedal faces have their own
+// controls and placement checks in PedalStudioUITests.
 inline std::array<juce::Slider*,5> checkFiveKnobLayout(juce::Component& board,int owner,int model,juce::Component* editor=nullptr) {
     const auto check=[](bool value,const char* reason){if(!value)throw std::runtime_error(reason);};
     check(spectralforge::pedalModel(model).controlCount==5,"Five-knob layout fixture is not a five-control model");
@@ -46,18 +48,8 @@ inline std::array<juce::Slider*,5> checkFiveKnobLayout(juce::Component& board,in
         check(knob!=nullptr,"Five-knob view omits a model control");
         check(board.getLocalBounds().contains(board.getLocalArea(knob,knob->getLocalBounds())),"Five-knob pedal clips outside the board");
         if(editor)check(editor->getLocalBounds().contains(editor->getLocalArea(knob,knob->getLocalBounds())),"Five-knob pedal clips outside the scaled editor");
-        for(auto* child:knob->getParentComponent()->getChildren())if(child!=knob && child->isVisible()) {
-            // In the studio the knob's own caption alternates with the value
-            // in the same readout. It must leave the slider's hit area intact.
-            auto* panel=dynamic_cast<PedalBoardPanel*>(knob->getParentComponent());
-            auto* caption=dynamic_cast<juce::Label*>(child);
-            if(panel && panel->isStudio() && caption && caption->getText()==knob->getName()
-               && caption->getBounds()==knob->getBounds().withTrimmedTop(knob->getHeight()-18)) {
-                check(!caption->hitTest(1,1),"Studio knob caption intercepts the editable readout");
-                continue;
-            }
+        for(auto* child:knob->getParentComponent()->getChildren())if(child!=knob && child->isVisible())
             check(!knob->getBounds().intersects(child->getBounds()),"Five-knob pedal overlaps another visible label or control");
-        }
     }
     if(compressorModel(model)) {
         auto* spectrum=dynamic_cast<spectralforge::DynamicsSpectrumPanel*>(board.findChildWithID("boardCompressorSpectrum"));

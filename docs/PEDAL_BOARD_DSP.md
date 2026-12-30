@@ -1,6 +1,6 @@
 # Ten-slot PRE board
 
-The PRE board offers 51 individually illustrated models plus Empty. Studio
+The PRE board offers 51 models with individual cases and controls plus Empty. Studio
 shows all ten slots in two rows of five. Both rows are editable without
 switching pages. Moving a pedal preserves its control bank, automation and
 MIDI assignments.
@@ -12,9 +12,24 @@ MIDI assignments.
 
 - Click **ADD PEDAL** or a pedal name to choose a model.
 - Drag a knob to adjust it or double-click to enter a number.
-- Click the footswitch to bypass or re-enable the pedal.
+- Click the main footswitch to bypass or re-enable the pedal. On models with a
+  second switch, its label identifies the independent boost, gate or octave.
+- Drag the sliders on Graphic EQ or Seven EQ vertically. Click a mini toggle
+  to cycle its settings.
 - Drag the illustration to a slot in either row to move the pedal.
-- Open the detail view for all controls and per-control MIDI Learn.
+- Open the detail view for all controls and per-control MIDI Learn. On narrow
+  panels **EDIT** opens this view and **+** copies the pedal.
+
+### Pedals that span both rows
+
+Manual Wah, Power Wah, Q 535 and the Red Arc pitch pedal each occupy one
+signal slot. Drag the rubber rocker up towards the toe or down towards the
+heel. To move the pedal instead, drag its printed illustration. The paired
+jacks and the slot number below the pedal show which row carries its signal.
+In parallel, A is gold and B is blue. The other row continues behind the pedal.
+The board adjusts spacing automatically, so a pedal in the opposite row keeps
+its settings and remains editable. Dynamic Wah responds to the input envelope
+and retains its compact case.
 
 **MIXER** shows five compact cards at a time. Select **1–5** or **6–10**
 in SERIAL and **A** or **B** in PARALLEL. Drag the title strip to move a pedal.
