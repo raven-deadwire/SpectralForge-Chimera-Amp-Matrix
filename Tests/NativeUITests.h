@@ -330,32 +330,98 @@ inline void stepPostRack(juce::Component& canvas,int delta) {
 inline void checkPostRoutingControls(ChimeraProcessor& processor,juce::Component& canvas) {
     auto* serial=find<juce::TextButton>(canvas,"postSerial");
     auto* parallel=find<juce::TextButton>(canvas,"postParallel");
-    auto* split=find<juce::ComboBox>(canvas,"postSplit");
+    auto* caseA=find<juce::TextButton>(canvas,"postCaseA");
+    auto* caseB=find<juce::TextButton>(canvas,"postCaseB");
+    auto* kind=find<juce::ComboBox>(canvas,"postType0");
     auto* blend=find<juce::Slider>(canvas,"postBlend");
     auto* jump=find<juce::ComboBox>(canvas,"postJump");
-    require(serial && parallel && split && blend && jump,"Global POST controls missing");
+    require(serial && parallel && caseA && caseB && kind && blend && jump && !find(canvas,"postSplit"),"Global POST controls missing");
     const auto value=[&](const char* id){return processor.parameters().getRawParameterValue(id)->load();};
+    auto* rail=find<juce::ScrollBar>(canvas,"postRackScroll");
+    require(rail && rail->isVisible() && rail->isVertical() && rail->getCurrentRangeSize()==4 && rail->getMaximumRangeLimit()==6,
+            "POST needs a four-row vertical scrollbar");
+    rail->setCurrentRangeStart(2,juce::sendNotificationSync);
+    require(find(canvas,"postExpand5")->isVisible() && !find(canvas,"postNativePanel0")->isVisible(),
+            "Scrollbar did not reveal the last row");
+    stepPostRack(canvas,-1);require(rail->getCurrentRangeStart()==1,"Rack arrow left the scrollbar behind");
+    rail->setCurrentRangeStart(0,juce::sendNotificationSync);
     const float initialBlend=value("postBlend");
-    const int initialSplit=juce::roundToInt(value("postSplit"));
-    require(serial->getToggleState() && !blend->isVisible() && !split->isVisible(),"A fresh rack must be serial");
+    const auto initialOrder=processor.requestedOrder();
+    const auto original=processor.requestedPostChains();
+    const auto resetWord=[&](const char* id,float valueToSet){
+        auto* param=processor.parameters().getParameter(id);
+        param->setValueNotifyingHost(param->convertTo0to1(valueToSet));
+    };
+    const float lo=value("postChainLo"),hi=value("postChainHi");
+    using namespace spectralforge;
+    const auto shown=[&](int block){
+        auto* type=find<juce::ComboBox>(canvas,"postType"+juce::String(block));
+        if(!type || !canvas.isParentOf(type))return false;
+        for(juce::Component* c=type;c!=&canvas;c=c->getParentComponent())if(!c->isVisible())return false;
+        return true;
+    };
+    require(serial->getToggleState() && !blend->isVisible() && !caseA->isVisible() && !caseB->isVisible(),
+            "A fresh rack must be serial");
     parallel->triggerClick();
-    waitForNativeSpectrum([&]{return parallel->getToggleState() && split->isVisible() && blend->isVisible();},
+    waitForNativeSpectrum([&]{return parallel->getToggleState() && caseA->isVisible() && caseB->isVisible() && blend->isVisible();},
                           "POST parallel controls did not open");
-    require(value("postParallel")==1 && split->getNumItems()==5,"Wrong POST split choices");
-    split->setSelectedId(5,juce::sendNotificationSync);
+    require(value("postParallel")==1 && caseA->getToggleState() && !caseB->getToggleState()
+            && jump->getNumItems()==4 && jump->indexOfItemId(postDelayModule+1)<0 && !rail->isEnabled(),
+            "Parallel POST should open the four racks in case A");
+    for(int block:postRack::rowModules){
+        require(shown(block)==(block<4),"POST rack shows a panel from another case");
+        require(!find(canvas,"postChainA"+juce::String(block)) && !find(canvas,"postChainB"+juce::String(block)),
+                "Per-panel A/B switches remain in the rack");
+    }
     blend->setValue(.375,juce::sendNotificationSync);
-    require(value("postSplit")==5 && std::abs(value("postBlend")-.375f)<.001f,"POST routing controls disconnected");
-    jump->setSelectedId(spectralforge::postReverbModule+1,juce::sendNotificationSync);
-    auto* last=find(canvas,"postExpand5");
-    require(last && last->isVisible() && !find(canvas,"creativeStrip") && jump->indexOfItemId(spectralforge::postCreativeModule+1)<0
-            && value("postSplit")==5,"POST jump changed split, did not show Reverb, or exposed CREATIVE");
-    jump->setSelectedId(1,juce::sendNotificationSync);
-    split->setSelectedId(initialSplit,juce::sendNotificationSync);
+    const int delay=postBlock(postDelayModule,1);
+    const bool power=processor.postBlockOn(0);
+    require(kind->getNumItems()==7 && kind->indexOfItemId(delay+1)>=0 && kind->indexOfItemId(1000)>=0,
+            "Rack type menu must include all six families and the move command");
+    kind->setSelectedId(delay+1,juce::sendNotificationSync);
+    auto* replacement=find<juce::ComboBox>(canvas,"postType"+juce::String(delay));
+    require(replacement && shown(delay) && !processor.postBlockShown(0)
+            && processor.postBlockOn(delay)==power && !processor.requestedPostChains().isB(delay)
+            && processor.requestedOrder().post.position(delay)==0 && jump->indexOfItemId(delay+1)>=0,
+            "Changing a rack type lost its place, bypass or case");
+    replacement->setSelectedId(1,juce::sendNotificationSync);
+    require(processor.requestedOrder()==initialOrder && processor.postBlockOn(0)==power && !processor.postBlockShown(delay)
+            && shown(0) && !processor.requestedPostChains().isB(0),"Rack replacement could not return to its previous type");
+    {
+        struct Navigation final:juce::AudioProcessorListener {
+            ChimeraProcessor& owner;int writes{};
+            explicit Navigation(ChimeraProcessor& p):owner(p){owner.addListener(this);}
+            ~Navigation() override {owner.removeListener(this);}
+            void audioProcessorParameterChanged(juce::AudioProcessor*,int,float) override {++writes;}
+            void audioProcessorChanged(juce::AudioProcessor*,const juce::AudioProcessorListener::ChangeDetails&) override {}
+            void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*,int) override {++writes;}
+            void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*,int) override {++writes;}
+        } navigation(processor);
+        const auto chains=processor.requestedPostChains();
+        caseB->triggerClick();
+        waitForNativeSpectrum([&]{return caseB->getToggleState() && !caseA->getToggleState() && shown(postDelayModule);},
+                              "POST case B did not open");
+        require(jump->getNumItems()==2 && jump->indexOfItemId(postDelayModule+1)>=0 && jump->indexOfItemId(postReverbModule+1)>=0
+                && jump->indexOfItemId(postCreativeModule+1)<0 && !find(canvas,"creativeStrip")
+                && !shown(0) && shown(postReverbModule) && !rail->isEnabled(),"POST case B should show only Delay and Reverb");
+        jump->setSelectedId(postReverbModule+1,juce::sendNotificationSync);
+        require(caseB->getToggleState() && shown(postReverbModule) && rail->getCurrentRangeStart()==0,
+                "Jumping to Reverb left POST case B");
+        caseA->triggerClick();
+        waitForNativeSpectrum([&]{return caseA->getToggleState() && !caseB->getToggleState() && shown(0);},
+                              "POST case A did not reopen");
+        require(navigation.writes==0 && processor.requestedOrder()==initialOrder && processor.requestedPostChains()==chains
+                && std::abs(value("postBlend")-.375f)<.001f && std::abs(blend->getValue()-.375)<.001,
+                "Browsing POST cases wrote parameters or changed the blend, assignment or rack order");
+    }
     blend->setValue(initialBlend,juce::sendNotificationSync);
     serial->triggerClick();
-    waitForNativeSpectrum([&]{return serial->getToggleState() && !blend->isVisible() && !split->isVisible();},
+    waitForNativeSpectrum([&]{return serial->getToggleState() && !blend->isVisible() && !caseA->isVisible() && !caseB->isVisible();},
                           "POST did not return to series");
-    require(value("postParallel")==0 && value("postSplit")==initialSplit,"POST serial restore failed");
+    require(rail->isEnabled() && rail->getCurrentRangeStart()==0 && rail->getMaximumRangeLimit()==6
+            && jump->getNumItems()==6 && processor.requestedPostChains()==original,"Serial POST did not restore the full rack");
+    resetWord("postChainLo",lo);resetWord("postChainHi",hi);
+    require(processor.requestedPostChains()==original,"POST serial restore failed");
 }
 inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Component& canvas,const juce::File& directory) {
     checkPostRackGeometry();

@@ -6,6 +6,19 @@
 
 namespace spectralforge::cabRoom {
 
+// SPACE owns its dimensions independently of the simpler roomSize control.
+// The menu and room overview report the geometry actually used by the DSP.
+inline int activeRoomSize(const juce::AudioProcessorValueTreeState& state) {
+    const auto read=[&](const char* id){return state.getRawParameterValue(id)->load();};
+    if(read("roomSpace")<=.5f)return juce::jlimit(0,2,juce::roundToInt(read("roomSize")));
+    const float length=read("roomSpaceLength"),width=read("roomSpaceWidth"),height=read("roomSpaceHeight");
+    for(int i=0;i<3;++i) {
+        const auto g=RoomModel::geometry(i);
+        if(std::abs(length-g.length)<.001f && std::abs(width-g.width)<.001f && std::abs(height-g.height)<.001f)return i;
+    }
+    return RoomModel::declared; // Custom dimensions.
+}
+
 // Room Core controls on the cabinet room surface (docs/ROOM_CORE_1_3_3.md):
 // one shared room (on/off, size, absorption, return) and a send per rig that
 // exists in the current routing mode. Each control is attached to its host
@@ -23,7 +36,7 @@ class RoomControls : public juce::Component, private juce::Timer {
     juce::TextButton power;
     juce::ComboBox size;
     std::unique_ptr<BA> powerAttachment;
-    std::unique_ptr<CA> sizeAttachment;
+    int displayedSize{-1};
     Knob absorption, level;
     std::array<Knob, roomLaneCount> sends;
     // Room Advanced 1.8: balance, decay, diffusion, wet cuts and width.
@@ -39,6 +52,25 @@ class RoomControls : public juce::Component, private juce::Timer {
     std::array<Knob, 4> microphone;
     bool spaceShown{};
     int visibleSends{1};
+
+    void chooseSize() {
+        const int preset=size.getSelectedId()-1;
+        if(!juce::isPositiveAndBelow(preset,3))return;
+        auto& state=processor.parameters();
+        const auto write=[&](const char* id,float value){
+            auto* p=state.getParameter(id);
+            const auto normalized=p->convertTo0to1(value);
+            if(juce::approximatelyEqual(p->getValue(),normalized))return;
+            p->beginChangeGesture();p->setValueNotifyingHost(normalized);p->endChangeGesture();
+        };
+        if(state.getRawParameterValue("roomSpace")->load()>.5f){
+            const auto g=RoomModel::geometry(preset);
+            write("roomSpaceLength",g.length);
+            write("roomSpaceWidth",g.width);
+            write("roomSpaceHeight",g.height);
+        } else write("roomSize",float(preset));
+        refreshSpace();
+    }
 
     void setUp(Knob& knob, const juce::String& id, const juce::String& text, const juce::String& parameter,
                const juce::String& tooltip) {
@@ -74,10 +106,12 @@ public:
         addAndMakeVisible(power);
         powerAttachment = std::make_unique<BA>(processor.parameters(), "roomOn", power);
         size.setComponentID("cabRoom.room.size");
-        size.setTooltip("Room size: Small 3.5 x 3 x 2.5 m, Medium 7 x 5 x 3 m, Large 14 x 10 x 6 m.");
+        size.setName("Room size");
+        size.setTooltip("Small 3.5 x 3 x 2.5 m, Medium 7 x 5 x 3 m, Large 14 x 10 x 6 m. In SPACE, a preset changes only the three dimensions.");
+        size.setTextWhenNothingSelected("Custom");
         size.addItemList({"Small", "Medium", "Large"}, 1);
         addAndMakeVisible(size);
-        sizeAttachment = std::make_unique<CA>(processor.parameters(), "roomSize", size);
+        size.onChange=[this]{chooseSize();};
         setUp(absorption, "absorption", "ABSORPTION", "roomAbsorption",
               "More absorption shortens the decay and darkens the tail.");
         setUp(level, "return", "RETURN", "roomReturn", "Level of the room added back to the rigs, in dB.");
@@ -99,7 +133,7 @@ public:
         space.setComponentID("cabRoom.room.space");
         space.setButtonText("SPACE");
         space.setClickingTogglesState(true);
-        space.setTooltip("Use the declared room below (dimensions, surfaces, cabinet and mic positions) instead of Size and Absorption.");
+        space.setTooltip("Use the room dimensions, materials and positions below. Select a size preset or edit the dimensions directly. Materials determine absorption.");
         space.setColour(juce::TextButton::buttonOnColourId, juce::Colour(0xffb29362));
         addAndMakeVisible(space);
         spaceAttachment = std::make_unique<BA>(processor.parameters(), "roomSpace", space);
@@ -144,14 +178,18 @@ public:
         refreshSpace();
         startTimerHz(10);
     }
-    // Size and Absorption have no effect while the declared space is on, and
-    // the space controls none while it is off.
+    // Observe restored or automated geometry without applying a preset on recall.
+    // Leave a queued user selection alone until the underlying state changes.
     void refreshSpace() {
         const auto* raw = processor.parameters().getRawParameterValue("roomSpace");
         const bool declared = raw != nullptr && raw->load() > .5f;
+        const int current=activeRoomSize(processor.parameters());
+        if (current!=displayedSize || declared!=spaceShown) {
+            displayedSize=current;
+            size.setSelectedId(current==RoomModel::declared ? 0 : current+1,juce::dontSendNotification);
+        }
         if (declared == spaceShown && isShowing()) return;
         spaceShown = declared;
-        size.setEnabled(!declared);
         absorption.slider.setEnabled(!declared);
         for (auto* knob : {&dimensions[0], &dimensions[1], &dimensions[2], &cabinet[0], &cabinet[1], &cabinet[2],
                            &microphone[0], &microphone[1], &microphone[2], &microphone[3]})
@@ -162,7 +200,7 @@ public:
     bool spaceControlsEnabled() const noexcept { return spaceShown; }
     ~RoomControls() override {
         powerAttachment.reset();
-        sizeAttachment.reset();
+        size.onChange=nullptr;
         absorption.attachment.reset();
         level.attachment.reset();
         for (auto& send : sends) send.attachment.reset();

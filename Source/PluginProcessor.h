@@ -16,6 +16,7 @@
 #include "Sidechain.h"
 #include "SignalOrderParameters.h"
 #include "PostParallel.h"
+#include "MixerParameters.h"
 #include "DeEsser.h"
 #include "ChimeraDSP.h"
 #include "FXParameters.h"
@@ -87,6 +88,8 @@ public:
     // 1.4 signal order (docs/SIGNAL_ORDER_1_4.md). Message thread. Each edit
     // writes the slot parameters (one host gesture each) and can be undone.
     spectralforge::SignalOrder requestedOrder() const noexcept { return signalOrder.read({}); }
+    spectralforge::PostChains requestedPostChains() const noexcept {return postRouting.requested(requestedOrder().post);}
+    void setPostChain(int block,bool b);
     bool placeModule(spectralforge::OrderRegion region,int module,int position);
     bool moveModule(spectralforge::OrderRegion region,int module,int delta);
     bool resetOrder(spectralforge::OrderRegion region);
@@ -195,6 +198,9 @@ public:
     spectralforge::IRMetadata cabMetadata(int lane) const { return library.metadata(lane,(int)state.getRawParameterValue("cabtype"+juce::String(lane+1))->load()); }
     std::array<uint64_t,4> cabDisplayRevision(int lane) const noexcept {return library.displayRevision(lane);}
     void setCabMetadata(int lane,const spectralforge::IRMetadata& metadata) { library.setMetadata(lane,metadata); }
+    // Observe only while the mixer is open. No UI object lives on the audio thread.
+    void observeRigLevels(bool open) noexcept {mixObservers.fetch_add(open?1:-1,std::memory_order_relaxed);}
+    float rigMeter(int lane) const noexcept {return mixPeaks[size_t(juce::jlimit(0,2,lane))].load(std::memory_order_relaxed);}
     float inputMeter() const { return inputPeak.load(); }
     float outputMeter() const { return outputPeak.load(); }
     // Studio loudness / true peak of the final output (docs/LOUDNESS_METER_1_5.md).
@@ -291,16 +297,21 @@ public:
     void setAmpNativeRoute(int lane,int route);
     void activateNativeAmp(int lane);
     void activateNativePost(int section,int slot=0);
-    // POST blocks (docs/POST_FOUR_SLOTS.md). A block is "on" when its section
-    // is switched on in its slot. The ROUTING graph draws slot 1 blocks always
-    // and a block of slot 2-4 only while it is on.
+    // Six persistent rack rows can each show any POST family. Additional
+    // rows follow their own bypass state. CREATIVE stays on its own page.
     bool postBlockOn(int block) const;
-    bool postBlockShown(int block) const {return spectralforge::postBlockSlot(block)==0 || postBlockOn(block);}
+    bool postBlockPinned(int block) const;
+    bool postBlockShown(int block) const {return postBlockPinned(block) || postBlockOn(block);}
     void setPostBlockOn(int block,bool on);
-    // Switches on the first free slot (2-4) of `section` and places its block
-    // right after `afterBlock` (or at the end of the blocks in use). Returns
-    // the block, or -1 when all four slots of the section are in use.
+    int freePostBlock(int section) const;
+    // Replace with an unused instance, or explicitly swap two visible rows.
+    bool changePostRack(int block,int target,bool swap);
+    // Add an unused instance after the anchor, or at the end.
     int addPostBlock(int section,int afterBlock=-1);
+    // Add / transfer to the end of the selected case, or reorder that case alone.
+    int addPostRackToChain(int section,bool b);
+    bool movePostRackToChain(int block,bool b);
+    bool movePostRackWithinChain(int block,int target);
 private:
     friend struct ChimeraBetaTestAccess;
     bool removeTesterCodeAt(const juce::File&);
@@ -473,6 +484,9 @@ private:
     struct RestoringScope {std::atomic<int>& depth;explicit RestoringScope(std::atomic<int>& d):depth(d){++depth;}~RestoringScope(){--depth;}};
     std::array<std::array<std::atomic<float>*,18>,3> laneParameters{};
     juce::SmoothedValue<float> inputGain, outputGain, tuningMute;
+    std::array<std::atomic<float>*,3> mixerTrims{};
+    std::array<std::atomic<float>,3> mixPeaks{};
+    std::atomic<int> mixObservers{};
     std::atomic<float> inputPeak{0},outputPeak{0},gateGain{1},lowCompGain{0};
     spectralforge::LoudnessMeter loudness;
     std::atomic<float> preReduction{0},postReduction{0};

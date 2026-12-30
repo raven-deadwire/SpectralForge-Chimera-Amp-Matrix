@@ -30,7 +30,7 @@ class OriginalCabControls : public juce::Component,private juce::Timer {
     }
     spectralforge::cabLayout::Settings requestedSettings() const {
         auto& state=processor.parameters();spectralforge::cabLayout::Settings result{};
-        result.layout=juce::roundToInt(state.getRawParameterValue(spectralforge::cabLayoutID(lane,"layout"))->load());
+        result.layout=spectralforge::selectedCabLayout(state,lane);
         result.voice.driver=juce::roundToInt(state.getRawParameterValue(spectralforge::cabExpansionID(lane,"driver"))->load());
         result.voice.base.cabinet=juce::roundToInt(state.getRawParameterValue(spectralforge::originalCabID(lane,"design"))->load());
         return result;
@@ -44,7 +44,9 @@ class OriginalCabControls : public juce::Component,private juce::Timer {
         if(layout.getSelectedId()<2) {timerCallback();return;}
         auto requested=requestedSettings();requested.layout=juce::jmax(0,layout.getSelectedId()-1);
         const auto compatible=spectralforge::cabLayout::effectiveSettings(requested);
-        choose(spectralforge::cabLayoutID(lane,"layout"),compatible.layout);
+        const bool eight=compatible.layout==spectralforge::cabLayout::eightTen;
+        choose(spectralforge::cabLayoutID(lane,"eightTen"),int(eight));
+        choose(spectralforge::cabLayoutID(lane,"layout"),eight ? spectralforge::cabLayout::sixTen : compatible.layout);
         choose(spectralforge::cabExpansionID(lane,"driver"),compatible.voice.driver);
         timerCallback();
     }
@@ -162,8 +164,7 @@ public:
         };
         const auto layoutCombo=[&](juce::ComboBox& box,const char* suffix,const juce::StringArray& names) {
             addAndMakeVisible(box);const bool cabinetLayout=juce::String(suffix)=="layout";
-            // Keep the host's ten stored ordinals; expose only the nine unique
-            // current cabinet types. The UI IDs still equal stored value + 1.
+            // Keep all published menu IDs and hide the duplicate four-unit entry.
             for(int i=cabinetLayout ? 1 : 0;i<names.size();++i)box.addItem(names[i],i+1);
             const auto id=spectralforge::cabLayoutID(lane,suffix);
             box.setComponentID(id);
@@ -171,6 +172,8 @@ public:
             else {choices.push_back(std::make_unique<CA>(state,id,box));box.onChange=[this]{timerCallback();};}
         };
         layoutCombo(layout,"layout",spectralforge::cabLayoutNames());
+        layout.addItem(spectralforge::cabLayout::layouts[spectralforge::cabLayout::eightTen-1].name,
+                       spectralforge::cabLayout::eightTen+1);
         layout.setTooltip("Choose a cabinet by speaker count and diameter. A compatible speaker loads with the cabinet.");
         setComponentID("originalCabControls"+juce::String(lane+1));addAndMakeVisible(scene);
         combo(design,"design",{"Guitar","Bass"});

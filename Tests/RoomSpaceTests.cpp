@@ -199,14 +199,34 @@ void controls() {
     auto* space=dynamic_cast<juce::Button*>(find("cabRoom.room.space"));auto* size=dynamic_cast<juce::ComboBox*>(find("cabRoom.room.size"));
     auto* length=dynamic_cast<juce::Slider*>(find("cabRoom.room.length"));auto* floor=dynamic_cast<juce::ComboBox*>(find("cabRoom.room.floor"));
     auto* mic=dynamic_cast<juce::Slider*>(find("cabRoom.room.micDistance"));
-    require(space && size && length && floor && mic,"Spatial room control missing");
+    auto* power=dynamic_cast<juce::Button*>(find("cabRoom.room.on"));
+    require(power && space && size && length && floor && mic,"Spatial room control missing");
+    power->setToggleState(true,juce::sendNotificationSync);
+    size->setSelectedId(1,juce::sendNotificationSync);
+    require(raw("roomOn")>.5f && raw("roomSize")==0,"Basic room size selection failed");
     require(size->isEnabled() && !length->isEnabled(),"Space off must leave Size active and the space controls inactive");
     space->setToggleState(true,juce::sendNotificationSync);panel.refreshSpace();
-    require(raw("roomSpace")>.5f && !size->isEnabled() && length->isEnabled() && floor->isEnabled(),"SPACE does not switch to the declared room");
+    require(raw("roomSpace")>.5f && size->isEnabled() && size->getSelectedId()==2 && length->isEnabled() && floor->isEnabled(),
+            "ROOM + SPACE must keep Size active and show the declared dimensions");
     length->setValue(12,juce::sendNotificationSync);floor->setSelectedId(1,juce::sendNotificationSync);mic->setValue(4,juce::sendNotificationSync);
     require(std::abs(raw("roomSpaceLength")-12)<.01f && juce::roundToInt(raw("roomFloor"))==0 && std::abs(raw("roomMicDistance")-4)<.01f,"Space controls are not attached");
     for(auto* c:panel.getChildren())if(c->isVisible())require(panel.getLocalBounds().contains(c->getBounds()),"A room control lies outside the callout: "+c->getComponentID().toStdString());
-    std::cout<<"PASS SPACE switch, attached dimension / surface / mic controls, Size disabled while the space is on\n";
+    panel.refreshSpace();
+    CabRoomOverview overview(*p);
+    require(size->getSelectedId()==0 && overview.roomButtonCaption()=="ROOM CUSTOM","Manual dimensions still show a stock size");
+    for(int i:{2,0,1}) {
+        size->setSelectedId(i+1,juce::sendNotificationSync);
+        const auto g=spectralforge::RoomModel::geometry(i);
+        require(std::abs(raw("roomSpaceLength")-g.length)<.001f && std::abs(raw("roomSpaceWidth")-g.width)<.001f &&
+                std::abs(raw("roomSpaceHeight")-g.height)<.001f && raw("roomSpace")>.5f && raw("roomOn")>.5f,
+                "Size choice failed to resize the declared room");
+        require(raw("roomSize")==0 && raw("roomFloor")==0 && std::abs(raw("roomMicDistance")-4)<.01f,
+                "Resizing the space changed a surface, mic position or basic room preset");
+    }
+    overview.refreshState();require(overview.roomButtonCaption()=="ROOM MEDIUM","Room overview shows the dormant size");
+    space->setToggleState(false,juce::sendNotificationSync);panel.refreshSpace();
+    require(size->getSelectedId()==1 && !length->isEnabled(),"SPACE off did not restore the basic room size");
+    std::cout<<"PASS ROOM + SPACE sizes, custom dimensions, retained surface / mic controls and basic room recall\n";
 }
 }
 

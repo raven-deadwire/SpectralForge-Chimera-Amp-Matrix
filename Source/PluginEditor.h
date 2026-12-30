@@ -56,7 +56,8 @@ public:
     uint64_t metadataRefreshCount() const noexcept {return metadataReads;}
     // Presentation only: Easy view edits the same parameters as the full editor.
     void setEasyMode(bool easy,bool rememberChoice=false);
-    bool isStudio() const noexcept {return !mixerOpen;}
+    bool isStudio() const noexcept {return !compactLayout;}
+    void setStudioView(bool studio) {if(isStudio()!=studio){compactLayout=!studio;updateModeUI();}}
     bool easyModeActive() const noexcept {return easyMode;}
 #if CHIMERA_ROUTING_DIAGNOSTICS
     struct RoutingProbe { uint64_t ticks{}, skipped{}, refreshed{}; double entered{}, finished{}; bool visible{}, messageThread{}; };
@@ -134,7 +135,8 @@ private:
     Canvas canvas;
     float requestedScale{}; // Presentation only; 0 = automatic fit, never a parameter.
     // Only the presentation changes. The two layouts share every host attachment.
-    bool mixerOpen{};
+    bool compactLayout{};
+    juce::Component::SafePointer<juce::DialogWindow> mixerWindow;
     static constexpr int studioLift=114;
     juce::TextButton mixerButton{"MIXER"};
     spectralforge::originalHead::Meter studioIn{true},studioOut{false};

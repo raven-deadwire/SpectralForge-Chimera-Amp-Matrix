@@ -1,17 +1,4 @@
-# POST: four slots per section, add an effect anywhere
-
-Status: implemented on the `claude/post-four-slots` branch, stacked on the
-CREATIVE page (`claude/creative-page`). Measured by `ChimeraSignalOrderTests`
-on Linux. Not heard through a real instrument yet, and not checked in a DAW.
-
-## Why
-
-The owner's brief for POST: a new effect can be inserted anywhere in the
-rack, and more than two of a kind can be stacked. The second slots
-(docs/POST_SECOND_SLOTS.md) gave two of each kind. The owner chose "up to four
-of each kind" for this step.
-
-## What it is
+# POST rack and independent effect banks
 
 The POST page has six rack types — dynamics, preamp, EQ, modulation, delay
 and reverb. Each has **four slots**. Every slot has its own model, controls,
@@ -32,7 +19,7 @@ uses its saved position only when its placement is POST rack.
 - On the POST page, `+ ADD` appends a free instance of one of the six rack
   types and brings its row into view. Add CREATIVE in ROUTING or enable a
   slot on the dedicated CREATIVE page.
-- **Remove:** right-click a block of slot 2-4 and choose "Remove this block".
+- **Remove:** right-click an additional unpinned block and choose "Remove this block".
   This switches the slot off. Its settings stay, so adding it again brings
   them back.
 - **Limit:** four of each kind. The menu greys out a kind that is full.
@@ -43,9 +30,9 @@ on, so it never sounds at its old position.
 
 ## ROUTING graph
 
-- Slot 1 blocks are always drawn. A block of slot 2-4 is drawn **only while it
-  is on**. This is a change from 1.5, where a bypassed "DELAY 2" was drawn.
-  The chain now shows what is in use.
+- All six persistent racks appear in ROUTING, including bypassed units.
+  Unpinned additional blocks appear while active. CREATIVE keeps its
+  dedicated slots and placement controls.
 - Drag, the placement menu and Alt + arrows work on the drawn blocks. Earlier /
   later step over unused slots, and the menu numbers positions by drawn block.
 - Up to 27 blocks in the lower area use nine 108-wide columns, as before. With
@@ -54,43 +41,53 @@ on, so it never sounds at its old position.
 
 ## POST page
 
-Each rack type keeps its first row even when bypassed. Every extra instance
-appears as a separate row while in use. For example, DELAY and DELAY 2 can
-occupy different positions and both remain editable. Bypassing DELAY 2
-hides its row and preserves its settings. There are no numbered slot
-buttons on a rack. The four CREATIVE slot tabs live on the CREATIVE page.
+The upper selector on every rack changes its family. The next selector
+chooses the actual model. All six families work at every position. A change
+uses the next available independent instance, keeping this position, power
+state and A/B lane. It recalls that instance's controls. The old settings
+remain in their own bank. If all four instances are in use, the family menu
+offers an explicit swap with a specific rack. This preserves both instances.
+The order history tracks moves, not bypass, type, or lane assignments.
 
-Four full 98 px rows fit at once. Use UP, DOWN or the wheel over the
-background to scroll through 6–24 rows. GO TO RACK brings a specific row
-into view without changing the audio. Drag its left grip to reorder it.
-Hold at the top or bottom edge to reach another part of the rack.
+The six persistent racks remain visible when bypassed. Additional instances
+appear while in use. Four 98 px rows fit at a time. Drag the scrollbar,
+use UP/DOWN or scroll over the background to see the remaining rows.
+The serial view and both parallel cases keep separate scroll positions.
+**GO TO RACK** reveals a specific instance. Drag the left grip to reorder.
+Holding it near either end scrolls the view. CREATIVE has a separate page.
 
 ## POST routing
 
-SERIAL runs the full order in sequence. PARALLEL sends the same POST input
-to two chains. Pick the last rack of chain A in **A ENDS AT**. Chain B
-runs the rest of the order. Each chain processes its units in sequence,
-then the slider blends their outputs before Final EQ. Double-click the
-slider for an even mix.
+**SERIAL** uses the saved rack order. **PARALLEL** feeds the same signal to
+two cases. **CASE A** and **CASE B** select the case to edit. The number on
+each button counts its visible racks, including bypassed persistent panels.
+Both cases continue processing while you switch the view. Each case plays
+its own equipment from top to bottom.
 
-Version hint 56 appends three global parameters after the version 55 bank.
-Older projects open in SERIAL with their order and placements intact.
+Use **+ ADD** in the selected case. An empty bay also offers a direct add
+button. **GO TO RACK** and the scrollbar work within the selected case.
+Drag the left grip to reorder that case alone. To transfer a rack with
+its settings, choose **Move to Case A** or **Move to Case B** at the bottom
+of its type menu. It moves to the end of the destination. A case without
+active processing passes dry audio. The slider blends time-aligned outputs
+before Final EQ. Double-click for 50/50. Serial preserves case assignments.
+The separate CREATIVE page retains its existing placement and signal order.
 
 | Parameter | Default | Automation | Meaning |
 |---|---|---|---|
-| `postParallel` | Off | No | Off runs SERIAL. On runs PARALLEL. |
-| `postSplit` | 4 | No | Number of positions assigned to A in the full saved order, from 1 to 27. |
-| `postBlend` | 0.5 | Yes | Fraction of B from 0 to 1. A contributes the remaining fraction. Changes are smoothed over 20 ms. |
+| `postParallel` | Off | No | Select parallel or serial processing. |
+| `postSplit` | 4 | No | Legacy split in the 28-block order until the first assignment. |
+| `postBlend` | 0.5 | Yes | Fraction of B from 0 to 1, smoothed over 20 ms. |
+| `postChainLo`, `postChainHi` | −1, −1 | No | Two 14-bit masks indexed by block ID, with a set bit indicating B. |
+| `postPinnedLo`, `postPinnedHi` | 63, 0 | No | Two 12-bit masks identify persistent rows across four banks of six families. |
 
-The menu lists racks in display order. The split counts all 28 saved
-positions, including unused slots and CREATIVE. For example, choosing DELAY
-in the default order leaves CREATIVE and REVERB in B when CREATIVE uses
-POST placement. Hiding an extra slot leaves the boundary in place. Moving
-a block across that boundary changes its chain.
-
-Mode and active split changes use the same 5 ms fade as reordering. Each
-chain receives the other chain's preamp latency as compensation before
-mixing, keeping the reported latency equal to SERIAL for the same preamps.
+Version 56 added the first three parameters. Version 59 appends the four
+masks after the mixer faders. Earlier parallel projects initially use their
+saved split, counting hidden blocks and CREATIVE. The first explicit A/B
+assignment records all 28 memberships. Older serial projects open in serial.
+On a live routing change, the rack fades over 5 ms and switches at silence.
+Each chain compensates for the other's preamp latency to preserve host
+latency and bypass timing.
 
 ## Parameters and compatibility
 

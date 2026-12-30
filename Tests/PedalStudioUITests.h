@@ -59,8 +59,7 @@ inline bool naturalAspect(int model,juce::Rectangle<int> body) {
     // Length / width, with a little room for bezels and the fitted scale.
     if(body.isEmpty())return false;
     const auto ratio=double(body.getHeight())/body.getWidth();
-    if(model==43)return ratio>=1.50 && ratio<=1.70;
-    if(model==51)return std::abs(ratio-197./165.)<.015;
+    if(model==43 || model==51)return ratio>=1.50 && ratio<=1.70;
     // The two slim wah castings are about 2.5 times as long as wide.
     return ratio>=2.35 && ratio<=2.65;
 }
@@ -92,7 +91,8 @@ inline void checkGrid(const Models& models,const spectralforge::pedalStudio::Bay
             const auto id=models[size_t(wide(i)?i:opposite(i))];
             const auto body=project(col,layout(id).body,id);
             require(col.contains(body) && naturalAspect(id,body),"Wide rocker stretched or overran its bay");
-            if(powers==1)require(body.getWidth()>=290 && body.getHeight()>=(id==43?460:360),
+            require(body==project(col,layout(43).body,43),"Power Wah and Red Arc must occupy equal bodies");
+            if(powers==1)require(body.getWidth()>=290 && body.getHeight()>=460,
                                  "Wide rocker lost its large two-row chassis");
             if(powers==2)require(body.getWidth()>200,"Wide pedal pair no longer has wider columns");
         }
@@ -143,12 +143,7 @@ inline void checkArrangements() {
         for(int row=0;row<2;++row) {
             const int y=shell(row*pedalParallelSplit).getCentreY();
             const bool onRow=row==i/pedalParallelSplit || (treadle(model) && !across);
-            if(model==51 && !across) {
-                // Three or more wide decks can put a rail just beyond
-                // the enclosure. Both rows remain reserved for one owner.
-                require(slot.contains(slot.getCentreX(),y) && naturalAspect(model,body)
-                        && body.intersects(slot.withY(y-121).withHeight(242)),"Pitch body lost a row or its aspect");
-            } else require(body.contains(body.getCentreX(),y)==onRow,"Wrong number of occupied PRE rows");
+            require(body.contains(body.getCentreX(),y)==onRow,"Wrong number of occupied PRE rows");
         }
         std::vector<Bounds> occupied;
         const auto place=[&](Bounds part) {
@@ -161,6 +156,14 @@ inline void checkArrangements() {
         if(model==0)continue;
         place(drawing.foot);place(drawing.led);place(drawing.art);
         for(int k=0;k<frontCount(model);++k)place(drawing.controls[size_t(k)].area);
+        if(model==51)for(int k=0;k<21;++k) {
+            for(const auto c:{redArc::key(k).getCentre(),redArc::lens(k).getCentre()}) {
+                const auto point=body.getPosition()+juce::Point<int>(
+                    juce::roundToInt(c.x*body.getWidth()/310.f),juce::roundToInt(c.y*body.getHeight()/496.f));
+                require(redArc::settingAt(body,point)==k,"Red Arc interval moved away from its key or light");
+                for(const auto part:occupied)require(!part.contains(point),"Red Arc interval obscured by another part");
+            }
+        }
     }
 }
 
@@ -255,19 +258,12 @@ inline void checkMotifs() {
         if(model==51)for(bool compact:{false,true}) {
             const auto plate=layout(51,compact);
             const auto shoe=plate.controls[0].area,encoder=plate.controls[1].area,mode=plate.controls[2].area;
-            require(naturalAspect(51,plate.body) && shoe.getHeight()*10>plate.body.getHeight()*9
+            require(plate.body==layout(43,compact).body && shoe.getHeight()*10>plate.body.getHeight()*9
                     && shoe.getWidth()*2>=plate.body.getWidth() && shoe.getRight()<encoder.getX(),
                     "Red Arc must have a full-length left treadle");
             require(mode.getBottom()<=encoder.getY() && mode.getCentreX()==encoder.getCentreX()
                     && plate.foot.getCentreX()>encoder.getCentreX() && plate.led.getBottom()<=plate.foot.getY(),
                     "Red Arc selector, toggle or footswitch misplaced");
-            for(int i=0;i<21;++i) {
-                const auto c=redArc::lens(i).getCentre();
-                const auto point=plate.body.getPosition()+juce::Point<int>(
-                    juce::roundToInt(c.x*plate.body.getWidth()/310.f),juce::roundToInt(c.y*plate.body.getHeight()/370.f));
-                require(redArc::settingAt(plate.body,point)==i && !encoder.contains(point) && !mode.contains(point),
-                        "Red Arc light has no selectable setting");
-            }
         }
         if(model==15) {
             // The envelope model has a compact 73 by 129 mm case. Its
@@ -449,6 +445,15 @@ inline std::vector<juce::Slider*> checkPhysicalCard(PedalBoardPanel& board,int p
     auto* selector=dynamic_cast<PedalSelector*>(board.findChildWithID("boardModelAt"+suffix));
     auto* power=dynamic_cast<juce::Button*>(board.findChildWithID("boardBypassAt"+suffix));
     check(selector && selector->getSelectedId()==model+1 && power,"model or switch missing");
+    auto* replace=dynamic_cast<juce::Button*>(board.findChildWithID("boardReplaceAt"+suffix));
+    check(replace && replace->isShowing() && replace->isEnabled() && replace->getButtonText()=="REPLACE",
+          "model replacement unavailable");
+    const auto action=replace->getBounds();
+    check(action.getWidth()>=60 && action.getHeight()>=22 && action.getY()>=cell.getBottom()
+          && board.getLocalBounds().contains(action) && board.getComponentAt(action.getCentre())==replace,
+          "replace action covers a pedal or cannot be clicked");
+    for(auto* child:board.getChildren())if(child!=replace && child->isVisible())
+        check(!child->getBounds().intersects(action),"replace action overlaps another control");
     std::vector<juce::Rectangle<int>> occupied{grip};
     const auto checkControl=[&](juce::Component& control){
         const auto r=control.getBounds();
@@ -686,6 +691,10 @@ inline void run(const juce::File& directory) {
             if(studio)require(cell==slot,"Studio does not fit the fixed two-by-five grid");
             auto* selector=dynamic_cast<PedalSelector*>(board->findChildWithID("boardModelAt"+suffix));
             require(selector && selector->isShowing()==visible,"PRE does not expose the correct set of model selectors");
+            auto* replace=board->findChildWithID("boardReplaceAt"+suffix);
+            require(replace && replace->isShowing()==(studio && visible && model>0),
+                    "Replace must be available only under occupied Studio pedals");
+            if(replace->isShowing())reachable(replace);
             if(covered) {
                 auto* jump=board->findChildWithID("boardJump"+suffix);
                 require(!selector->isEnabled() && jump && !jump->isEnabled() && jump->isShowing()==!studio,
@@ -720,12 +729,20 @@ inline void run(const juce::File& directory) {
     auto* input=signalPathTests::named<juce::Slider>(*canvas,"Input gain");
     auto* output=signalPathTests::named<juce::Slider>(*canvas,"Output gain");
     auto* callback=canvas->findChildWithID("callbackLoad");
+    press("preMixer");
+    auto* console=nativeUITests::dialog("rigMixer");
+    require(console && editor.isStudio() && !board->isShowing(),"MIXER changed layout or failed to open");
+    for(const auto* key:{"input","output","rigFader1","rigFader2","rigFader3","roomSend1","mute1","solo2","polarity3"})
+        require(find<juce::Component>(*console,"mixer."+juce::String(key))!=nullptr,"Mixer channel control missing");
+    console->closeButtonPressed();settle(80);
+    require(!nativeUITests::dialog("rigMixer") && editor.isStudio() && signalPathTests::values(p)==before,
+            "Mixer dismissal changed layout or project");
     // A fresh editor can visit the compact board before any studio artwork
     // has been drawn. Its thumbnail must already match the later Mixer view.
-    press("preMixer");press("path.pre");
+    selectStudioView(editor,!editor.isStudio());settle(60);press("path.pre");
     require(!board->isStudio(),"First PRE visit did not respect Mixer selection");
     const auto thumbnail=facePixels(*board,secondArtworkArea(*board));
-    press("preMixer");
+    selectStudioView(editor,!editor.isStudio());settle(60);
     // All stages use the same real navigation, gain controls and mixer switch.
     const auto stripBounds=strip->getBoundsInParent();
     for(const auto* stage:signalPathTests::compactStages) {
@@ -787,18 +804,25 @@ inline void run(const juce::File& directory) {
         checkCards();
         if(scale==75 || scale==100)signalPathTests::capture(editor,directory,"PRE-studio-serial-"+juce::String(scale));
     }
+    const auto original=signalPathTests::values(p);
+    for(int attempt=0;attempt<2;++attempt){
+        press("boardReplaceAt1");
+        require(juce::PopupMenu::dismissAllActiveMenus(),"Replace button failed to open or reopen the model menu");
+        settle(80);
+        require(signalPathTests::values(p)==original,"Cancelling replacement changed the signal");
+    }
     const auto drive=facePixels(*board,board->dragHandleBounds(1));
     press("boardDetailAt7");
     auto* title=find<juce::Label>(*board,"boardDetailTitle");
     require(title && title->isShowing() && title->getText()==spectralforge::pedalMenuName(31),"Studio opened another owner's details");
-    press("preMixer");
+    selectStudioView(editor,!editor.isStudio());settle(60);
     require(!board->isStudio() && board->getBounds()==juce::Rectangle<int>(20,330,1140,415)
             && callback && callback->isShowing() && title->isShowing(),"Mixer lost PRE details or the regular editor");
     signalPathTests::globalUtilities(editor,*strip);
-    press("preMixer");
+    selectStudioView(editor,!editor.isStudio());settle(60);
     require(board->isStudio() && !callback->isShowing() && title->isShowing(),"Returning from the mixer lost studio details");
     press("boardDetailClose");checkCards();
-    press("preMixer");press("boardPage2");checkCards(5);press("boardJump0");checkCards();
+    selectStudioView(editor,!editor.isStudio());settle(60);press("boardPage2");checkCards(5);press("boardJump0");checkCards();
     press("commonDynamics.open.compressor");
     auto* dynamics=find(editor,"commonDynamics.panel");
     require(dynamics && dynamics->isShowing() && !board->isShowing(),"PRE mixer could not open the compressor");
@@ -809,7 +833,7 @@ inline void run(const juce::File& directory) {
     require(!board->isStudio() && callback->isShowing(),"Switching back to PRE closed the mixer");
     require(sameFace(thumbnail,facePixels(*board,secondArtworkArea(*board))),
             "PRE thumbnail changed after the first Studio visit");
-    press("preMixer");
+    selectStudioView(editor,!editor.isStudio());settle(60);
     require(board->isStudio() && !callback->isShowing(),"Mixer did not return to the PRE studio");
     require(sameFace(drive,facePixels(*board,board->dragHandleBounds(1))),
             "PRE illustration changed after page, detail or mixer navigation");
@@ -909,8 +933,8 @@ inline void run(const juce::File& directory) {
             && p.pedalBoardState().order==rimSwap,"Full Circle could not be moved by the side of its rim");
     press("boardUndo");checkCards();
     require(signalPathTests::values(p)==parallelState,"Full Circle drag did not undo in one step");
-    press("preMixer");press("boardPage1");checkCards();
-    press("boardPage2");checkCards(5);press("preMixer");checkCards();
+    selectStudioView(editor,!editor.isStudio());settle(60);press("boardPage1");checkCards();
+    press("boardPage2");checkCards(5);selectStudioView(editor,!editor.isStudio());settle(60);checkCards();
     require(signalPathTests::values(p)==parallelState,"Mixer changed a two-row pedal or exposed its covered cell");
     // The top lane's fourth slot is reserved by the lower rocker. Inserting
     // the pedal on its right at the left must leave that empty owner in place.
@@ -975,9 +999,9 @@ inline void run(const juce::File& directory) {
     editor.setSize(1180,780);settle(30);
     auto catalog=models;catalog[6]=0; // Leave the cell opposite the test selector available.
     restore(catalog);checkAllFaces(p,*board);
-    press("preMixer");require(!board->isStudio(),"Mixer thumbnails were not shown");
+    selectStudioView(editor,!editor.isStudio());settle(60);require(!board->isStudio(),"Mixer thumbnails were not shown");
     press("boardPage1");checkAllFaces(p,*board);
-    press("preMixer");captureGallery(p,editor,*board,directory);
+    selectStudioView(editor,!editor.isStudio());settle(60);captureGallery(p,editor,*board,directory);
     std::cout<<"PASS PRE studio: 59049 fixed-grid layouts, full and compact treadles, four scales, mixer paging, details, navigation isolation, pedal edits, serial insertion and parallel swap\n";
 }
 }

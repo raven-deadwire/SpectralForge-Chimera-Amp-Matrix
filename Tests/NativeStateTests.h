@@ -24,7 +24,10 @@ inline void run(const juce::File& directory) {
     const int throughV55=parameterLayoutTests::countThroughV55(p);
     static_assert(postParallelParameterVersion==56 && postParallelParameterCount==3);
     constexpr std::array<const char*,3> routingIDs{"postParallel","postSplit","postBlend"};
-    int extraPedalCount=0,routingCount=0;
+    static_assert(cabEightTenParameterVersion==57 && mixerParameterVersion==58);
+    static_assert(postChainParameterVersion==59 && postChainParameterCount==4);
+    constexpr std::array<const char*,4> chainIDs{"postChainLo","postChainHi","postPinnedLo","postPinnedHi"};
+    int extraPedalCount=0,routingCount=0,cab810=0,mixFaders=0,chainCount=0;
     bool sawAppended=false;int expansionAmpCount=0,reverbKeyAutoCount=0,synthFxOrderCount=0,reverbKeyMidiCount=0,reverbDrawCount=0,reverbKeyCount=0,reverbShimmerCount=0,reverbCharacterCount=0,reverbShapeMoreCount=0,reverbDecayCount=0,reverbShapeCount=0,reverbControlsCount=0,synthTableImportCount=0,synthEffectsCount=0,synthSequencerCount=0,synthFiltersCount=0,wavetableCount=0,extraSlotCount=0,creativePageCount=0,eqCount=0,appended=0,originalCount=0,channelCount=0,niflheimrCount=0,cabCount=0,originalCabCount=0,expandedCabCount=0,layoutCabCount=0,tunerCount=0,dynamicsCount=0,independentDynamicsCount=0,extraGateCount=0,cutBypassCount=0,pedalExpansionCount=0,stereoCount=0,saturationCount=0,referenceAmpCount=0,fltCount=0,postExpansionCount=0,effectExtensionCount=0,creativeCount=0,synthCount=0,sidechainCount=0,orderCount=0,modulationCount=0,sixBandCount=0,truePeakCount=0,autoOversamplingCount=0,metroCleanCount=0,secondSlotCount=0,roomCount=0,roomAdvancedCount=0,roomSpaceCount=0;
     juce::StringArray tunerIDs{"tunerProfile","tunerDisplay","tunerString"};
     for(int i=1;i<=8;++i){tunerIDs.add("tunerNote"+juce::String(i));tunerIDs.add("tunerOffset"+juce::String(i));}
@@ -41,7 +44,32 @@ inline void run(const juce::File& directory) {
         const int tunerIndex=tunerIDs.indexOf(id->paramID);
         // POST second slots (docs/POST_SECOND_SLOTS.md): the last bank, version 35, orderPost8-14 then "slot2_" copies.
         // CREATIVE page (docs/CREATIVE_PAGE.md): the last bank, version 36, slot 1 then slot 2.
-        if(parameter->getVersionHint()==postParallelParameterVersion){
+        if(parameter->getVersionHint()==postChainParameterVersion){
+            const auto* ranged=dynamic_cast<const juce::RangedAudioParameter*>(parameter);
+            const int index=throughV55+postParallelParameterCount+cabEightTenParameterCount+mixerParameterCount+chainCount;
+            require(chainCount<postChainParameterCount && id->paramID==chainIDs[size_t(chainCount)]
+                    && parameter->getParameterIndex()==index && !parameter->isAutomatable() && ranged
+                    && ranged->convertFrom0to1(0.f)==(chainCount<2?-1.f:0.f)
+                    && ranged->convertFrom0to1(1.f)==(chainCount<2?16383.f:4095.f)
+                    && ranged->convertFrom0to1(parameter->getDefaultValue())==(chainCount<2?-1.f:(chainCount==2?63.f:0.f)),
+                    "POST assignment mask identity, ordinal, range or default changed");
+            ++chainCount;
+        }
+        else if(parameter->getVersionHint()==mixerParameterVersion){
+            const auto* ranged=dynamic_cast<const juce::RangedAudioParameter*>(parameter);
+            require(mixFaders<3 && id->paramID==mixerTrimID(mixFaders) && parameter->isAutomatable()
+                    && parameter->getParameterIndex()==throughV55+postParallelParameterCount+cabEightTenParameterCount+mixFaders
+                    && ranged && std::abs(ranged->convertFrom0to1(parameter->getDefaultValue()))<.001f,
+                    "Mixer trim identity, ordinal or unity default changed");
+            ++mixFaders;
+        }
+        else if(parameter->getVersionHint()==cabEightTenParameterVersion){
+            require(cab810<3 && id->paramID==cabLayoutID(cab810,"eightTen") && parameter->isBoolean()
+                    && parameter->getParameterIndex()==throughV55+postParallelParameterCount+cab810
+                    && parameter->getDefaultValue()==0.f,"8x10 CAB append-only contract");
+            ++cab810;
+        }
+        else if(parameter->getVersionHint()==postParallelParameterVersion){
             require(routingCount<postParallelParameterCount && id->paramID==routingIDs[size_t(routingCount)]
                     && parameter->getParameterIndex()==throughV55+routingCount && parameter->isAutomatable()==(routingCount==2),
                     "Version 56 POST routing IDs, ordinals or automation changed");
@@ -148,6 +176,8 @@ inline void run(const juce::File& directory) {
     require(referenceAmpCount==spectralforge::referenceAmpParameterCount() && referenceAmpCount==318,"Reference head parameter bank incomplete");
     require(expansionAmpCount==spectralforge::expansionAmpParameterCount() && expansionAmpCount==444,"Appended six-head parameter bank incomplete");
     require(extraPedalCount==extraPedalParameterCount && extraPedalParameterVersion==55,"Extra PRE parameter bank incomplete");
+    require(chainCount==postChainParameterCount,"Missing POST chain or pinned rack masks");
+    require(cab810==cabEightTenParameterCount && mixFaders==mixerParameterCount,"Missing cabinet or mixer extension");
     require(routingCount==postParallelParameterCount && throughV53+expansionAmpCount+extraPedalCount==throughV55,
             "POST parallel routing must append three parameters directly after the version 55 bank");
     require(fltCount==spectralforge::filterModulationParameterCount && fltCount==25,"Filter modulation parameter bank incomplete");

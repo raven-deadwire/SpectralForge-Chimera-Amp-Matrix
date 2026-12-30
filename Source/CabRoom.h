@@ -321,8 +321,8 @@ public:
     juce::String roomButtonCaption() const {return roomButtonText;}
     void updateRoomButton() {
         const auto raw=[this](const char* id){return processor.parameters().getRawParameterValue(id)->load();};
-        static const std::array<const char*,3> sizes{"SMALL","MEDIUM","LARGE"};
-        const auto text=raw("roomOn")>.5f ? juce::String("ROOM ")+sizes[size_t(juce::jlimit(0,2,juce::roundToInt(raw("roomSize"))))] : juce::String("ROOM OFF");
+        static const std::array<const char*,4> sizes{"SMALL","MEDIUM","LARGE","CUSTOM"};
+        const auto text=raw("roomOn")>.5f ? juce::String("ROOM ")+sizes[size_t(spectralforge::cabRoom::activeRoomSize(processor.parameters()))] : juce::String("ROOM OFF");
         if(text==roomButtonText)return;
         roomButtonText=text;roomButton.setButtonText(text);
         roomButton.setColour(juce::TextButton::buttonColourId,raw("roomOn")>.5f ? juce::Colour(0xff6e5a3a) : juce::Colour(0xff2a2e2c));
@@ -402,7 +402,7 @@ public:
             const int amp=processor.selectedAmpModel(i),design=juce::roundToInt(read(spectralforge::originalCabID(i,"design")));
             const int rawDriver=juce::jlimit(0,int(spectralforge::cabExpansion::drivers.size()),
                 juce::roundToInt(read(spectralforge::cabExpansionID(i,"driver"))));
-            const int layout=spectralforge::cabLayout::layoutIndex(juce::roundToInt(read(spectralforge::cabLayoutID(i,"layout"))));
+            const int layout=spectralforge::selectedCabLayout(processor.parameters(),i);
             spectralforge::originalCab::Settings base;base.cabinet=design;
             base.tweeter=read(spectralforge::originalCabID(i,"tweeter"));
             const int selectedTweeter=juce::jlimit(0,3,juce::roundToInt(read(spectralforge::cabExpansionID(i,"tweeter"))));

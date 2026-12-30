@@ -10,7 +10,12 @@ MIDI assignments.
 **FULL EDITOR** starts in Studio with **CAB** selected. Choose **PRE** in the
 [eight-stage strip](SIGNAL_PATH_EDITOR.md).
 
-- Click **ADD PEDAL** or a pedal name to choose a model.
+- Click **ADD PEDAL** in an empty slot. To change an occupied pedal, click
+  the gold **REPLACE** button under its case. Choose a category and model.
+  A check mark identifies the current model. **Cancel** or Esc keeps it.
+  The printed pedal name still opens the original selector.
+- A greyed-out treadle needs the opposite slot. The menu identifies the
+  slot to clear. Use **X** to remove a pedal.
 - Drag a knob to adjust it or double-click to enter a number.
 - Click the main footswitch to bypass or re-enable the pedal. On models with a
   second switch, its label identifies the independent boost, gate or octave.
@@ -46,9 +51,11 @@ toggles BOOST, the right toggles WAH, and the small top toggle bypasses the
 entire pedal. LEVEL adjusts the boost. The five columns share the available
 width, so adding a second Power Wah or Red Arc scales both decks to fit.
 
-Red Arc keeps the 165:197 proportions of the pitch deck. Sweep the left
-rocker with the bow emblem. To move the pedal, drag the ribbed strip below its name. Select an interval with
-the rotary control or click its name or light. The upper toggle switches
+Red Arc matches Power Wah in width and height, including the compact
+layout for older sessions with both cells occupied. Sweep the left
+rocker with the bow emblem. To move the pedal, drag the ribbed strip
+below its name. Select an interval with the rotary control or click
+its name or light. The upper toggle switches
 CLASSIC and CHORDS. The lower right footswitch bypasses the pedal. The
 nine harmony settings form a three-by-three grid. Read right to left,
 starting at the bottom, for the stored parameter order. Values and session
@@ -58,7 +65,7 @@ Other enclosures are fitted to their cells. Physical proportions, control
 grouping and switching surfaces follow the reference where possible.
 A shared real-world scale is impractical for rack units, mini effects and
 stompboxes on the same five-column board. NoAmp DI exposes seven pots
-and two shift switches in Studio. MIXER retains its six front controls.
+and two shift switches in Studio. The compact layout retains six front controls.
 Extra controls and MIDI mapping remain available in the detail view.
 
 A move or copy cannot take a reserved cell. If an older session already
@@ -66,9 +73,11 @@ contains another pedal opposite the treadle, the editor shows a compact
 rocker and keeps both pedals active according to their saved settings.
 Freeing the opposite cell restores the full-size rocker automatically.
 
-**MIXER** shows five compact cards at a time. Select **1–5** or **6–10**
-in SERIAL and **A** or **B** in PARALLEL. Drag the title strip to move a pedal.
-Choose **STUDIO** to return. Switching views keeps the current sound and order.
+Choose **SETTINGS** → **Show compact layout** to see five cards at a time.
+Select **1–5** or **6–10** in SERIAL and **A** or **B** in PARALLEL.
+Drag the title strip to move a pedal. Choose **SETTINGS** → **Return to
+Studio layout** to see both rows again. Switching views keeps the sound
+and pedal order.
 
 ## Routing and editing
 

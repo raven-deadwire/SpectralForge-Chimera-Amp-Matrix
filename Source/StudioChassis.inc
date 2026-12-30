@@ -1,12 +1,9 @@
 // Shared 1180 x 780 design surface. Native workspace and drag overlay
-// coordinates stay together when the global mixer is folded away.
+// coordinates stay together across both layouts.
 void ChimeraEditor::layoutChassis()
 {
     const bool studio=isStudio(),board=isPedalStudio();
     signalPath->setStudio(studio);
-    mixerButton.setToggleState(!studio,juce::dontSendNotification);
-    mixerButton.setButtonText(studio?"MIXER":"STUDIO");
-    mixerButton.setTooltip(studio?"Show the full mixer, presets and utilities":"Return to the studio with the current settings");
     mixerButton.setBounds(studio?juce::Rectangle<int>(1098,5,78,46):juce::Rectangle<int>(20,16,76,36));
     studioIn.setVisible(studio);studioOut.setVisible(studio);
     for(auto index:{0,6}) {
@@ -50,11 +47,11 @@ void ChimeraEditor::layoutChassis()
         return;
     }
     // Preset transport, rig setup and utilities stay live in studio mode.
-    presetPrevious.setBounds(38,99,25,30);presets.setBounds(66,99,224,30);presetNext.setBounds(293,99,25,30);
-    presetLoad.setBounds(38,136,75,26);presetSave.setBounds(118,136,89,26);irLibraryButton.setBounds(212,136,106,26);
-    compareA.setBounds(348,99,33,30);compareB.setBounds(384,99,33,30);
-    copyAB.setBounds(420,99,55,30);matchAB.setBounds(478,99,66,30);
-    headerAutoSet.setBounds(348,136,96,26);easyOpen.setBounds(448,136,96,26);
+    compareA.setBounds(38,99,33,30);compareB.setBounds(74,99,33,30);
+    copyAB.setBounds(110,99,55,30);matchAB.setBounds(168,99,66,30);
+    headerAutoSet.setBounds(38,136,96,26);easyOpen.setBounds(138,136,96,26);
+    presetPrevious.setBounds(264,99,25,30);presets.setBounds(292,99,224,30);presetNext.setBounds(519,99,25,30);
+    presetLoad.setBounds(264,136,75,26);presetSave.setBounds(344,136,89,26);irLibraryButton.setBounds(438,136,106,26);
     // Keep the DUAL selector off the POST drag strip and the full-width
     // creative and synth workspaces. The mode selector always stays first.
     if(lastMode==1) {
@@ -101,9 +98,9 @@ void ChimeraEditor::paintChassis(juce::Graphics& g)
             g.setColour(juce::Colour(0xff0e0e0e));g.drawLine(float(x-2),float(top-1),float(x+2),float(top+1),1.2f);
         }
     }
-    for(int x:{333,559,862}){g.setColour(juce::Colour(0xff49433c));g.drawVerticalLine(x,81,161);}
+    for(int x:{249,559,862}){g.setColour(juce::Colour(0xff49433c));g.drawVerticalLine(x,81,161);}
     for(int x:{472,853}){g.setColour(juce::Colour(0xff49433c));g.drawVerticalLine(x,648,700);}
     const auto caption=[&](const char* s,int x){text(g,s,x,75,250,20,11.5f,gold);};
-    caption("PRESET",40);caption("COMPARE",350);caption("ROUTING   /   INPUT",577);caption("DOUBLER   /   CLOCK",879);
+    caption("COMPARE",40);caption("PRESET",266);caption("ROUTING   /   INPUT",577);caption("DOUBLER   /   CLOCK",879);
     text(g,juce::String(processor.getLatencySamples())+" SAMPLES",692,675,158,20,11.f,gold);
 }

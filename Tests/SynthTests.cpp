@@ -1233,6 +1233,39 @@ void processorInsertsAndPage() {
     for(const auto* id:{"synthOn","synthSource","synthInsert","synthOscAWave","synthCutoff","synthAmpAttack","synthLfo1Shape","synthMod1Source","synthMod1Amount","synthLevel"})
         require(page.control(id)!=nullptr,std::string("SYNTH page control missing: ")+id);
     require(writes.changes.empty(),"Opening the SYNTH page wrote a parameter");
+    {
+        auto* button=dynamic_cast<juce::Button*>(page.control("synthEasyView"));
+        require(button && button->isVisible() && !page.isEasyMode(),"Full synth editor lacks EASY");
+        const auto shown=[&](const char* id){
+            auto* c=page.control(id);if(!c)return false;
+            for(;c && c!=&page;c=c->getParentComponent())if(!c->isVisible())return false;
+            return c==&page;
+        };
+        page.showEffects(true);
+        const auto before=raw("synthLevel");writes.gestures=0;writes.changes.clear();
+        button->onClick();
+        require(page.isEasyMode() && writes.changes.empty() && writes.gestures==0,"EASY mode changed synth settings");
+        for(auto* id:{"synthOn","synthPresetList","synthPresetSearch","synthPresetUndo","synthFilterCurve","synthAmpRelease",
+                      "synthCharacter","synthCutoff","synthLevel","synthOctave","synthSource","synthInsert","synthOutput","synthEasyView"})
+            require(shown(id),std::string("Easy synth control missing: ")+id);
+        require(!shown("synthFxDelayOn") && !shown("synthOscAWave") && !shown("synthModAdd"),"FULL synth controls cover EASY");
+        std::vector<juce::Rectangle<int>> areas;
+        for(auto* c:page.getChildren())if(c->isVisible()){
+            const auto r=c->getBounds();
+            require(!r.isEmpty() && page.getLocalBounds().contains(r),"EASY control outside synth page");
+            for(auto area:areas)require(!r.intersects(area),"EASY synth controls overlap");
+            areas.push_back(r);
+        }
+        auto* level=dynamic_cast<juce::Slider*>(page.control("synthLevel"));
+        require(level!=nullptr,"No EASY master level");
+        level->setValue(-12.,juce::sendNotificationSync);
+        require(std::abs(raw("synthLevel")+12.f)<.01f,"EASY master control is not attached");
+        writes.gestures=0;writes.changes.clear();button->onClick();
+        require(!page.isEasyMode() && page.effectsShown() && shown("synthFxDelayOn") && !shown("synthPresetList")
+                && writes.gestures==0 && writes.changes.empty() && std::abs(raw("synthLevel")+12.f)<.01f,"FULL did not restore its rack cleanly");
+        level->setValue(before,juce::sendNotificationSync);page.showEffects(false);
+        writes.gestures=0;writes.changes.clear();
+    }
     auto& curve=page.filterCurve();
     const auto drag=[&](juce::Component& c,juce::Point<float> from,juce::Point<float> to){
         const auto source=juce::Desktop::getInstance().getMainMouseSource();const auto now=juce::Time::getCurrentTime();
@@ -1479,7 +1512,7 @@ void processorInsertsAndPage() {
      page.setPresetDirectory(dir);require(!dir.exists(),"Opening the page or pointing it at a folder created the preset folder");
      // Top bar: nothing overlaps, everything is on the page.
      {std::vector<std::pair<std::string,juce::Rectangle<int>>> bar;
-      for(const char* id:{"synthOn","synthType","synthCharacter","synthSource","synthInsert","synthPresetPrev","synthPreset","synthPresetNext","synthFxView","synthVoices","synthOctave"}){
+      for(const char* id:{"synthOn","synthType","synthCharacter","synthSource","synthInsert","synthPresetPrev","synthPreset","synthPresetNext","synthFxView","synthVoices","synthOctave","synthEasyView"}){
          auto* c=page.control(id);require(c!=nullptr && c->isVisible(),std::string("Top-bar control missing: ")+id);auto* top=c;while(top->getParentComponent()!=&page)top=top->getParentComponent();
          require(page.getLocalBounds().contains(top->getBounds()) && top->getBottom()<=28,std::string("Top-bar control off the bar: ")+id);
          for(const auto& [other,taken]:bar)require(!taken.intersects(top->getBounds()),std::string("Top-bar controls overlap: ")+id+" and "+other);

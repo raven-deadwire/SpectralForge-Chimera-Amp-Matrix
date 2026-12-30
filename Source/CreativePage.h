@@ -1,10 +1,11 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "CreativeFX.h"
+#include "CreativePresets.h"
 #include "SynthPage.h"
 #include "RasterArtwork.h"
 
-// The CREATIVE page (docs/CREATIVE_PAGE.md): both CREATIVE slots on one page
+// The CREATIVE page (docs/CREATIVE_PAGE.md): all four CREATIVE slots on one page
 // of their own. Each slot has its model tiles, the model's three controls
 // under their real names, the slicer's step grid, the Laser's sweep graph,
 // and the placement of the slot in the signal path. Every control is attached
@@ -485,11 +486,11 @@ private:
 
 class CreativePage final : public juce::Component {
 public:
-    explicit CreativePage(ChimeraProcessor& owner) {
+    explicit CreativePage(ChimeraProcessor& owner):presets(owner.parameters()) {
         setComponentID("creativePage");setTitle("Creative");setLookAndFeel(&look);
         title.setText("CREATIVE",juce::dontSendNotification);title.setFont(juce::FontOptions(15.f,juce::Font::bold));title.setColour(juce::Label::textColourId,inkColour);addAndMakeVisible(title);
-        hint.setText("Four slots. Each one picks a model and where it runs: before the amps, after them, in the POST rack or after it.",juce::dontSendNotification);
-        hint.setFont(juce::FontOptions(10.f));hint.setColour(juce::Label::textColourId,mutedColour);addAndMakeVisible(hint);
+        presets.changed=[this]{views[size_t(shown)]->refresh();};
+        addAndMakeVisible(presets);
         for(int i=0;i<postSlotCount;++i){
             views[size_t(i)]=std::make_unique<CreativeSlotView>(owner,i);addChildComponent(*views[size_t(i)]);
             views[size_t(i)]->appearanceChanged=[this,i]{if(i==shown) refreshFinish();};
@@ -504,7 +505,7 @@ public:
     ~CreativePage() override {setLookAndFeel(nullptr);}
     // Display only: which slot's controls are on screen.
     void showSlot(int slot) {
-        shown=juce::jlimit(0,postSlotCount-1,slot);
+        shown=juce::jlimit(0,postSlotCount-1,slot);presets.setSlot(shown);
         for(int i=0;i<postSlotCount;++i){views[size_t(i)]->setVisible(i==shown);tabs[size_t(i)].setToggleState(i==shown,juce::dontSendNotification);}
         if(views[size_t(shown)])views[size_t(shown)]->refresh();
         refreshFinish();
@@ -512,6 +513,7 @@ public:
     int shownSlot() const noexcept {return shown;}
     CreativeSlotView& view(int slot) {return *views[size_t(slot)];}
     juce::Component* control(const juce::String& componentID) {
+        if(auto* c=presets.findChildWithID(componentID))return c;
         for(auto& v:views)if(auto* c=v->control(componentID))return c;
         return findChildWithID(componentID);
     }
@@ -533,7 +535,7 @@ public:
     void resized() override {
         auto r=getLocalBounds().reduced(12,8);
         auto top=r.removeFromTop(28);title.setBounds(top.removeFromLeft(110));
-        for(auto& tab:tabs)tab.setBounds(top.removeFromLeft(68).reduced(0,2));top.removeFromLeft(14);hint.setBounds(top);
+        for(auto& tab:tabs)tab.setBounds(top.removeFromLeft(68).reduced(0,2));top.removeFromLeft(14);presets.setBounds(top);
         r.removeFromTop(8);
         for(auto& v:views)v->setBounds(r);
     }
@@ -545,6 +547,6 @@ private:
         repaint();
     }
     CreativeLook look;   // declared first: destroyed after every child that uses it
-    juce::Label title,hint;std::array<juce::TextButton,postSlotCount> tabs;std::array<std::unique_ptr<CreativeSlotView>,postSlotCount> views;int shown{};
+    CreativePresetBar presets;juce::Label title;std::array<juce::TextButton,postSlotCount> tabs;std::array<std::unique_ptr<CreativeSlotView>,postSlotCount> views;int shown{};
 };
 } // namespace spectralforge::creativeUI

@@ -522,6 +522,39 @@ void pageInEditor() {
         tile->onClick();pump();
         for(int i=0;i<=slot;++i)require(creative->view(i).model()==i+1,"A CREATIVE edit changed another slot");
     }
+    {
+        auto* menu=dynamic_cast<juce::ComboBox*>(creative->control("creativePreset"));
+        auto* apply=dynamic_cast<juce::Button*>(creative->control("creativePresetApply"));
+        auto* undo=dynamic_cast<juce::Button*>(creative->control("creativePresetUndo"));
+        auto* bar=menu?dynamic_cast<creativeUI::CreativePresetBar*>(menu->getParentComponent()):nullptr;
+        require(bar && menu->isShowing() && menu->getNumItems()==19 && apply && undo,"Creative preset strip missing");
+        const auto read=[&](int slot,const char* key){return p->parameters().getRawParameterValue(postSlotID(slot,key))->load();};
+        creative->showSlot(3);set(postSlotID(3,"creativeOn"),0);set(postSlotID(3,"creativeStep1"),37);
+        set(postSlotID(3,"creativeInsert"),float(creativeAtAmpInput));
+        const auto saved=bar->serialise();
+        for(int i=0;i<menu->getNumItems();++i){
+            menu->setSelectedItemIndex(i,juce::sendNotificationSync);
+            require(bar->serialise()==saved && read(3,"creativeOn")==0,"Browsing wrote the selected slot");
+            apply->onClick();
+            const auto& patch=creativeUI::creativeBank[size_t(i)];
+            require(read(3,"creativeOn")==1 && creative->view(3).model()==patch.model && std::abs(read(3,"creativeMix")-patch.mix)<.01f,
+                    "Creative factory preset did not load");
+            require(read(3,"creativeInsert")==creativeAtAmpInput && std::abs(read(3,"creativeStep1")-37)<.01f,
+                    "Creative factory load changed placement or erased custom steps");
+            for(int slot=0;slot<3;++slot)require(creative->view(slot).model()==slot+1,"A Creative preset changed another model");
+            undo->onClick();
+            require(bar->serialise()==saved && read(3,"creativeOn")==0 && !undo->isEnabled(),"Creative undo did not restore the slot");
+        }
+        creative->showSlot(1);
+        const auto previous=bar->serialise();
+        set(postSlotID(1,"creativeInsert"),float(creativeAfterPost));
+        require(!bar->restore("{}") && !bar->restore(saved.replace("creativeA","other")) && bar->serialise()==previous,
+                "A malformed Creative file partially loaded");
+        require(bar->restore(saved) && bar->serialise()==saved && read(1,"creativeInsert")==creativeAfterPost,
+                "Creative user preset did not transfer sound only");
+        creative->showSlot(2);require(!undo->isEnabled(),"Undo leaked between Creative slots");
+        creative->showSlot(1);undo->onClick();require(bar->serialise()==previous,"Per-slot Creative undo lost");
+    }
     editor->removeFromDesktop();editor.reset();
     std::cout<<"PASS editor: dedicated CREATIVE page, four independent slot tabs and model edits\n";
 }

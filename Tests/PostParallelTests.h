@@ -14,16 +14,17 @@ inline void set(ChimeraProcessor& p,const juce::String& id,float value) {
 
 inline void routing(ChimeraProcessor& p) {
     using namespace spectralforge;
-    PostParallel rack;rack.bind(p.parameters());rack.prepare(48000,257,32);
+    const auto order=PostOrder::initial();
+    PostParallel rack;rack.bind(p.parameters());rack.prepare(48000,257,32,order);
     set(p,"postSplit",1);
-    check(rack.activeSplit()==postBlockCount && rack.requestedSplit()==postBlockCount,
+    check(!rack.requested(order).parallel && !rack.changed(rack.requested(order)),
           "A split edit disturbed serial POST");
     juce::AudioBuffer<float> serial(2,257);
     for(int i=0;i<257;++i){serial.setSample(0,i,float(i-130)/257);serial.setSample(1,i,float(30-i)/193);}
     const auto before=serial;
     int calls=0;
-    rack.process(serial,[&](auto& data,int first,int last){
-        ++calls;check(&data==&serial && first==0 && last==postBlockCount,"Serial POST lost its original buffer or range");
+    rack.process(serial,[&](auto& data,const PostOrder& sequence,int first,int last){
+        ++calls;check(&data==&serial && sequence==order && first==0 && last==postBlockCount,"Serial POST lost its original buffer or range");
         return 7;
     });
     check(calls==1,"Serial POST ran twice");
@@ -35,15 +36,15 @@ inline void routing(ChimeraProcessor& p) {
     set(p,"postParallel",1);
     for(int split:{1,4,postBlockCount-1})for(float mix:{0.f,.5f,1.f})for(int channels:{1,2}) {
         set(p,"postSplit",float(split));set(p,"postBlend",mix);
-        rack.activate(rack.requestedSplit());
+        rack.activate(rack.requested(order),order);
         int offset=0;
         for(int frames:{1,3,7,19,257}){
             juce::AudioBuffer<float> samples(channels,frames);samples.clear();
             if(offset==0)for(int c=0;c<channels;++c)samples.setSample(c,0,c?-.5f:1.f);
             calls=0;
-            rack.process(samples,[&](auto& data,int first,int last){
+            rack.process(samples,[&](auto& data,const PostOrder& sequence,int first,int last){
                 const bool a=++calls==1;
-                check(first==(a?0:split) && last==(a?split:postBlockCount),"POST split lost or duplicated positions");
+                check(sequence==order && first==(a?0:split) && last==(a?split:postBlockCount),"POST split lost or duplicated positions");
                 const int delay=a?5:11;
                 for(int c=0;c<channels;++c)for(int i=0;i<frames;++i){
                     const float input=c?-.5f:1.f;
@@ -62,7 +63,7 @@ inline void routing(ChimeraProcessor& p) {
     }
 
     // A constant difference isolates the 20 ms ramp from any DSP smoothing.
-    const auto constant=[](auto& data,int first,int){
+    const auto constant=[](auto& data,const PostOrder&,int first,int){
         for(int c=0;c<2;++c)std::fill_n(data.getWritePointer(c),data.getNumSamples(),first==0?0.f:1.f);
         return 0;
     };
@@ -76,11 +77,77 @@ inline void routing(ChimeraProcessor& p) {
                   "POST blend jumped, restarted at a block boundary or drifted across channels");
         }
     }
-    std::cout<<"PASS POST serial sample identity, split boundaries, dual impulse alignment and blend ramp\n";
+    // Neither all-A nor all-B may fall back to serial. The empty branch is
+    // a phase-aligned dry copy, and interleaved sends preserve rack order.
+    const auto moved=order.placed(27,0).placed(0,17).placed(13,22);
+    for(std::uint32_t mask:{0u,0xfffffffu,0x5555555u,0xaaaaaaau,0x8000001u}){
+        const PostChains chains{true,mask};
+        rack.activate(chains,moved);
+        set(p,"postBlend",.5f);
+        calls=0;
+        serial.clear();
+        int processed=0;
+        rack.process(serial,[&](auto& data,const PostOrder& sequence,int first,int last){
+            const bool b=calls++==1;
+            int index=first;
+            for(int id:moved.slots)if(chains.isB(id)==b){
+                check(index<last && sequence.slots[size_t(index++)]==id,"POST chain lost saved order");
+                ++processed;
+            }
+            check(index==last,"POST ran a block twice");
+            if(first<last)data.setSample(0,0,1.f);
+            return 0;
+        });
+        check(processed==postBlockCount && calls==2,"Parallel POST skipped a block or the dry chain");
+        check(serial.getSample(0,0)==((mask==0u || mask==0xfffffffu)?.5f:1.f),"POST dry chain blend incorrect");
+    }
+    std::cout<<"PASS POST serial sample identity, split boundaries, per-block assignments, dual impulse alignment and blend ramp\n";
+}
+
+inline void rackCases(ChimeraProcessor& p) {
+    using namespace spectralforge;
+    p.resetOrder(OrderRegion::post);
+    set(p,"postParallel",1);set(p,"postSplit",4);
+    set(p,"postChainLo",-1);set(p,"postChainHi",-1);
+    set(p,"postPinnedLo",63);set(p,"postPinnedHi",0);
+    const auto legacy=p.requestedPostChains();
+    check(p.movePostRackWithinChain(0,3) && p.requestedOrder().post==PostOrder::initial().placed(0,3),
+          "Legacy POST case drag lost its target");
+    set(p,"postSplit",1);
+    check(p.requestedPostChains()==legacy && p.undoOrder(),"A case drag did not freeze legacy assignments");
+    // A: 0,2,4,6. B: 1,3. CREATIVE and hidden rows retain their positions.
+    for(int id=0;id<postBlockCount;++id)p.setPostChain(id,(id%2)!=0);
+    const auto before=p.requestedOrder().post;
+    const auto assignments=p.requestedPostChains();
+    auto expected=before;
+    expected.slots[0]=2;expected.slots[2]=4;expected.slots[4]=6;expected.slots[6]=0;
+    check(p.movePostRackWithinChain(0,6) && p.requestedOrder().post==expected && p.requestedPostChains()==assignments,
+          "Dragging A changed B or the saved position of CREATIVE");
+    check(p.movePostRackWithinChain(0,2) && p.requestedOrder().post==before,"Reverse case drag failed");
+    check(!p.movePostRackWithinChain(0,1) && !p.movePostRackWithinChain(0,8)
+          && !p.movePostRackToChain(postCreativeModule,false) && p.addPostRackToChain(postCreativeModule,false)<0
+          && !p.movePostRackWithinChain(-1,2) && !p.movePostRackToChain(postBlockCount,true)
+          && p.requestedOrder().post==before && p.requestedPostChains()==assignments,"Invalid POST case edit mutated routing");
+    for(int id=0;id<postBlockCount;++id)p.setPostChain(id,false);
+    const int first=p.addPostRackToChain(postDelayModule,true);
+    check(first==postBlock(postDelayModule,1) && p.postBlockOn(first)
+          && p.requestedPostChains().bMask==(1u<<first) && p.requestedOrder().post==before.placed(first,postBlockCount-1),
+          "Adding to an empty case routed the new rack incorrectly");
+    const bool power=p.postBlockOn(0);
+    const auto next=p.requestedOrder().post.placed(0,postBlockCount-1);
+    check(p.movePostRackToChain(0,true) && p.requestedOrder().post==next && p.postBlockOn(0)==power
+          && p.requestedPostChains().bMask==((1u<<first)|1u),"Case transfer changed another rack or the power state");
+    check(p.movePostRackToChain(0,false) && !p.movePostRackToChain(0,false)
+          && p.requestedOrder().post==next && p.requestedPostChains().bMask==(1u<<first),"Tail transfer failed");
+    check(p.movePostRackToChain(first,false) && p.requestedPostChains().bMask==0u,"Could not empty a case");
+    p.setPostBlockOn(first,false);
+    std::cout<<"PASS POST case add, transfer, interleaved drag and legacy assignment freeze\n";
 }
 
 inline void recall(ChimeraProcessor& p) {
+    using namespace spectralforge;
     set(p,"postParallel",1);set(p,"postSplit",13);set(p,"postBlend",.25f);
+    check(p.placeModule(OrderRegion::post,27,0),"POST recall fixture order failed");
     juce::MemoryBlock saved;p.getStateInformation(saved);
     set(p,"postParallel",0);set(p,"postSplit",1);set(p,"postBlend",1);
     const auto value=[&](const char* id){return p.parameters().getRawParameterValue(id)->load();};
@@ -89,15 +156,54 @@ inline void recall(ChimeraProcessor& p) {
     const auto xml=p.getXmlFromBinary(saved.getData(),int(saved.getSize()));
     check(xml!=nullptr,"Cannot decode POST state");
     auto old=juce::ValueTree::fromXml(*xml);
+    for(const char* id:{"postChainLo","postChainHi","postPinnedLo","postPinnedHi"}){
+        const auto parameter=old.getChildWithProperty("id",id);
+        check(parameter.isValid(),"Missing POST masks in saved session");
+        old.removeChild(parameter,nullptr);
+    }
+    juce::MemoryBlock prior;juce::AudioProcessor::copyXmlToBinary(*old.createXml(),prior);
+    p.setPostChain(27,true);set(p,"postPinnedLo",1);set(p,"postPinnedHi",4095);
+    p.setStateInformation(prior.getData(),int(prior.getSize()));
+    const auto fromSplit=p.requestedPostChains();
+    check(fromSplit.parallel && value("postPinnedLo")==63 && value("postPinnedHi")==0,"Legacy POST lost panel defaults");
+    for(int id=0;id<postBlockCount;++id)
+        check(fromSplit.isB(id)==(p.requestedOrder().post.position(id)>=13),"Legacy split ignored saved order");
+    p.setPostChain(27,true);
+    const auto pinned=p.requestedPostChains();
+    check(pinned.bMask==(fromSplit.bMask|(1u<<27)),"First assignment changed other chains");
+    for(int id=0;id<postBlockCount;++id)p.setPostChain(id,id%2==0);
+    const auto alternating=p.requestedPostChains();
+    check(alternating.bMask==0x5555555u && p.placeModule(OrderRegion::post,27,26),"POST masks lost a bit");
+    set(p,"postSplit",1);
+    check(p.requestedPostChains()==alternating,"Reorder or split overwrote a direct assignment");
+    set(p,"postParallel",0);
+    check(!p.requestedPostChains().parallel && p.requestedPostChains().bMask==alternating.bMask,"Serial cleared POST assignments");
+    p.setPostChain(-1,true);p.setPostChain(postBlockCount,true);
+    set(p,"postParallel",1);
+    const int inserted=p.addPostBlock(postDelayModule,postDynamicsModule);
+    check(inserted==postBlock(postDelayModule,1) && p.requestedPostChains().isB(inserted)
+          && p.requestedOrder().post.position(inserted)==p.requestedOrder().post.position(postDynamicsModule)+1,
+          "Inserting a POST block lost the anchor chain");
+    p.setPostBlockOn(inserted,false);
+    p.setPostChain(inserted,alternating.isB(inserted));
+    check(p.undoOrder() && p.requestedPostChains()==alternating,"Insert undo lost the saved assignments");
+    set(p,"postPinnedLo",1985);set(p,"postPinnedHi",4003);
+    juce::MemoryBlock direct;p.getStateInformation(direct);p.setPostChain(0,false);p.setPostChain(27,true);
+    p.setStateInformation(direct.getData(),int(direct.getSize()));
+    check(p.requestedPostChains()==alternating && p.requestedOrder().post.position(27)==26
+          && value("postPinnedLo")==1985 && value("postPinnedHi")==4003,"POST assignments, order or panels failed recall");
     for(const char* id:{"postParallel","postSplit","postBlend"}){
         const auto parameter=old.getChildWithProperty("id",id);
         check(parameter.isValid(),"Missing POST parameter in saved session");
         old.removeChild(parameter,nullptr);
     }
+    rackCases(p);
     juce::MemoryBlock legacy;juce::AudioProcessor::copyXmlToBinary(*old.createXml(),legacy);
     p.setStateInformation(legacy.getData(),int(legacy.getSize()));
     check(value("postParallel")==0 && value("postSplit")==4 && value("postBlend")==.5f,"A legacy project inherited live POST routing");
-    std::cout<<"PASS POST state round trip and legacy serial defaults\n";
+    check(value("postChainLo")==-1 && value("postChainHi")==-1,"Pre-routing session inherited assignments");
+    p.resetOrder(OrderRegion::post);
+    std::cout<<"PASS POST state round trip, assignment persistence, legacy split and serial defaults\n";
 }
 
 inline void processor(ChimeraProcessor& p) {
@@ -133,6 +239,14 @@ inline void processor(ChimeraProcessor& p) {
     check(p.getLatencySamples()==latency,"Parallel POST changed the serial PDC contract");
     set(p,"postSplit",4);const auto moved=impulse(256);
     check(moved[3]>serial[3]*.9f,"The active split did not move both delays into B");
+    // A later rack in A and an earlier rack in B are impossible with a
+    // single split. The 40 ms echo must move to B without cascading.
+    p.setPostChain(spectralforge::postBlock(spectralforge::postDelayModule,1),false);
+    const auto directB=impulse(127);
+    set(p,"postBlend",0);const auto directA=impulse(521);
+    check(directB[1]>.001f && directA[2]>.001f && directB[2]<directB[1]*.001f && directA[1]<directA[2]*.001f
+          && directA[3]<serial[3]*.001f && directB[3]<serial[3]*.001f,"Direct A/B assignment split or cascaded the wrong delay");
+    check(p.getLatencySamples()==latency,"Direct A/B assignment altered PDC");
     set(p,"slot2_pn_preamp_m0_bypass",0);impulse(256);
     check(p.postSecondPreampActive() && p.getLatencySamples()>latency,"Parallel POST lost the active preamp latency");
     set(p,"slot2_pn_preamp_m0_bypass",1);set(p,"postParallel",0);const auto restored=impulse(256);

@@ -7,11 +7,23 @@ constexpr int originalCabParameterCount=39;
 constexpr int cabExpansionParameterCount=12;
 constexpr int cabLayoutParameterCount=9;
 inline juce::String cabLayoutID(int lane,const char* suffix) {return "lcab"+juce::String(lane+1)+"_"+suffix;}
+inline constexpr int cabEightTenParameterVersion=57, cabEightTenParameterCount=3;
+// Appending another choice to lcab*_layout would shift normalized automation
+// in existing sessions. A separate flag only extends the 6x10 position.
+inline void appendCabEightTenParameters(juce::AudioProcessorValueTreeState::ParameterLayout& p) {
+    for(int lane=0;lane<cabEightTenParameterCount;++lane)
+        p.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{cabLayoutID(lane,"eightTen"),cabEightTenParameterVersion},
+            "8x10 extension for Bass 6x10 "+juce::String(lane+1),false));
+}
+inline int selectedCabLayout(const juce::AudioProcessorValueTreeState& state,int lane) {
+    return cabLayout::selectedLayout(juce::roundToInt(state.getRawParameterValue(cabLayoutID(lane,"layout"))->load()),
+                                     state.getRawParameterValue(cabLayoutID(lane,"eightTen"))->load()>.5f);
+}
 inline juce::StringArray cabLayoutNames() {
     // Choice positions are part of saved projects. Describe their usable
     // layouts without exposing the implementation's parameter generations.
     juce::StringArray names{"Guitar 4x12 / Bass 4x10"};
-    for(const auto& layout:cabLayout::layouts)names.add(layout.name);
+    for(int i=0;i<cabLayout::eightTen-1;++i)names.add(cabLayout::layouts[size_t(i)].name);
     return names;
 }
 inline void appendCabLayoutParameters(juce::AudioProcessorValueTreeState::ParameterLayout& p) {
@@ -69,7 +81,7 @@ inline void appendOriginalCabParameters(juce::AudioProcessorValueTreeState::Para
 struct OriginalCabParameters {
     std::array<std::array<std::atomic<float>*,13>,3> values{};
     std::array<std::array<std::atomic<float>*,4>,3> expansion{};
-    std::array<std::array<std::atomic<float>*,3>,3> layouts{};
+    std::array<std::array<std::atomic<float>*,4>,3> layouts{};
     void bind(juce::AudioProcessorValueTreeState& state) {
         constexpr std::array<const char*,13> names{"design","rear","tweeter","Aon","Amic","Aunit","Aposition","Adistance","Bon","Bmic","Bunit","Bposition","Bdistance"};
         for(int lane=0;lane<3;++lane)for(size_t n=0;n<names.size();++n)values[lane][n]=state.getRawParameterValue(originalCabID(lane,names[n]));
@@ -79,6 +91,7 @@ struct OriginalCabParameters {
             layouts[lane][0]=state.getRawParameterValue(cabLayoutID(lane,"layout"));
             layouts[lane][1]=state.getRawParameterValue(cabLayoutID(lane,"Aunit"));
             layouts[lane][2]=state.getRawParameterValue(cabLayoutID(lane,"Bunit"));
+            layouts[lane][3]=state.getRawParameterValue(cabLayoutID(lane,"eightTen"));
         }
     }
     // The model a saved state asks for on one mic, from its parameter values
@@ -92,14 +105,16 @@ struct OriginalCabParameters {
             int(value(originalCabID(lane,(mic+"mic").toRawUTF8()))),int(value(originalCabID(lane,(mic+"unit").toRawUTF8()))),
             value(originalCabID(lane,"tweeter")),value(originalCabID(lane,(mic+"position").toRawUTF8())),value(originalCabID(lane,(mic+"distance").toRawUTF8()))},
             int(value(cabExpansionID(lane,"driver"))),int(value(cabExpansionID(lane,(mic+"mic").toRawUTF8()))),int(value(cabExpansionID(lane,"tweeter")))},
-            int(value(cabLayoutID(lane,"layout"))),int(value(cabLayoutID(lane,(mic+"unit").toRawUTF8())))});
+            cabLayout::selectedLayout(int(value(cabLayoutID(lane,"layout"))),value(cabLayoutID(lane,"eightTen"))>.5f),
+            int(value(cabLayoutID(lane,(mic+"unit").toRawUTF8())))});
     }
     uint64_t read(int lane,int slot) const noexcept {
         const auto& v=values[lane];const int offset=slot ? 8 : 3;
         if(v[offset]->load()<.5f)return 0;
         const auto& x=expansion[lane];
         return cabLayout::key({{{true,int(v[0]->load()),int(v[1]->load()),int(v[offset+1]->load()),int(v[offset+2]->load()),
-            v[2]->load(),v[offset+3]->load(),v[offset+4]->load()},int(x[0]->load()),int(x[1+slot]->load()),int(x[3]->load())},int(layouts[lane][0]->load()),int(layouts[lane][1+slot]->load())});
+            v[2]->load(),v[offset+3]->load(),v[offset+4]->load()},int(x[0]->load()),int(x[1+slot]->load()),int(x[3]->load())},
+            cabLayout::selectedLayout(int(layouts[lane][0]->load()),layouts[lane][3]->load()>.5f),int(layouts[lane][1+slot]->load())});
     }
 };
 }

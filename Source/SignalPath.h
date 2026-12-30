@@ -103,7 +103,7 @@ inline Snapshot read(ChimeraProcessor& p) {
         add(amp,juce::String::fromUTF8(ampInfo(model).name),Target::amp,626,y,low || on("ampon"+n),low?"LOW AMP BRANCH":on("ampon"+n)?"ACTIVE":"BYPASSED",i,-1,"Context: "+juce::String(ampNativeContextNames[context])+" / "+juce::String::fromUTF8(definition.channels[size_t(channel)])+(low?". Processed internally; AMP switch sets blend to DI when off.":""));edge(source,amp);
         const bool modeledA=on(originalCabID(i,"Aon")),modeledB=on(originalCabID(i,"Bon"));
         const bool modeled=modeledA||modeledB;
-        const int layout=cabLayout::layoutIndex(int(v(cabLayoutID(i,"layout"))));
+        const int layout=cabLayout::selectedLayout(int(v(cabLayoutID(i,"layout"))),on(cabLayoutID(i,"eightTen")));
         const auto cabLabel=modeled?(layout?juce::String(cabLayout::layouts[size_t(layout-1)].name):on(originalCabID(i,"design"))?juce::String("Bass 4x10"):juce::String("Guitar 4x12")):int(v("cabtype"+n))==0?juce::String("CAB FILTERS"):int(v("cabtype"+n))==3?p.userIRName(i):int(v("cabtype"+n))==1?juce::String("V30 / SM57"):juce::String("Jensen / SM57");
         add(cab,cabLabel,Target::cab,748,y,on("cab"+n),on("cab"+n)?(modeledA&&modeledB?"ORIGINAL A + B":modeled?"MODEL + IR/FILTER":"IR / FILTERS"):"BYPASSED",i,-1,"Mic A: "+juce::String(modeledA?"original model":"IR / filters")+"; Mic B: "+juce::String(modeledB?"original model":"IR / filters")+"; "+juce::String(v("cabblend"+n)*100,0)+"% B. Blended inside CAB before LOW DI/AMP blending. "+p.userIRName(i));edge(amp,cab);
         auto last=cab;
@@ -129,17 +129,17 @@ inline Snapshot read(ChimeraProcessor& p) {
     // 1.4 signal order (docs/SIGNAL_ORDER_1_4.md): the tone / dynamics block
     // and the POST rack are drawn in their saved order. The slots run along
     // the lower rows; each module keeps its node ID wherever it is placed.
-    // POST holds 28 blocks (docs/POST_FOUR_SLOTS.md). Slot 1 blocks are always
-    // drawn; a block of slot 2-4 is drawn only while it is on, so the chain
-    // shows what is in use. The path snakes over up to three rows: left to
+    // POST holds 28 blocks (docs/POST_FOUR_SLOTS.md). A pinned block stays
+    // visible when bypassed. The serial path snakes over up to three rows: left to
     // right at y 510, right to left at 580, and left to right again at 650
     // into the fixed utilities. Up to 27 blocks use nine 108-wide columns;
     // more blocks get narrower columns so three rows always hold them.
     const auto order=p.requestedOrder();
-    const bool parallelPost=on("postParallel");
-    const float rawSplit=v("postSplit");
-    const int split=parallelPost?(std::isfinite(rawSplit)?juce::roundToInt(juce::jlimit(1.f,float(postBlockCount-1),rawSplit)):postSplitDefault):postBlockCount;
-    // The split uses raw order positions, even when an unused slot is hidden.
+    // The DSP resolves legacy splits and per-block assignments alike. Each
+    // branch follows the saved order, skipping blocks on the other branch.
+    const auto chains=p.requestedPostChains();
+    const bool parallelPost=chains.parallel;
+    const auto laneOf=[&](int block)->size_t{return parallelPost && chains.isB(block)?1:0;};
     std::array<bool,postBlockCount> shown{};
     std::array<int,2> counts{};
     juce::String postFirst;
@@ -147,7 +147,7 @@ inline Snapshot read(ChimeraProcessor& p) {
         const int block=order.post.slots[size_t(slot)];
         shown[size_t(slot)]=p.postBlockShown(block);
         if(!shown[size_t(slot)])continue;
-        ++counts[slot<split?0:1];
+        ++counts[laneOf(block)];
         if(postFirst.isEmpty())postFirst=moduleNodeID(OrderRegion::post,block);
     }
     const int shownPost=counts[0]+counts[1];
@@ -157,6 +157,7 @@ inline Snapshot read(ChimeraProcessor& p) {
     const auto narrow=[&]{s.nodes.back().bounds.setWidth(pathWidth);};
     const juce::String toneFirst=moduleNodeID(OrderRegion::tone,order.tone.slots[0]);
     if(parallelPost)postFirst="post.split";
+    else if(postFirst.isEmpty())postFirst="utilities";
     // SYNTH (docs/SYNTH_PAGE.md): tracks the clean input and joins the rig at
     // its insert point: into the amps, at the start of the tone / dynamics
     // block, before or after POST.
@@ -187,8 +188,8 @@ inline Snapshot read(ChimeraProcessor& p) {
     std::array<juce::String,2> tails{"post.split","post.split"};
     std::array<int,2> inLane{};
     if(parallelPost){
-        add(postFirst,"POST SPLIT",Target::post,16,forkY,true,"AFTER "+juce::String(split),-1,-1,
-            "A and B share the same input. The split counts rack positions, including unused slots.");
+        add(postFirst,"POST SPLIT",Target::post,16,forkY,true,"A / B",-1,-1,
+            "A and B share the same input. Assign each effect to a chain in POST. Each chain follows rack order.");
         edge(previous,postFirst);
         s.postBranchY={556+lanePitch/2,556+lanePitch*rows(counts[0])+lanePitch/2};
     }
@@ -196,7 +197,7 @@ inline Snapshot read(ChimeraProcessor& p) {
     for(int slot=0;slot<postBlockCount;++slot){
         const int block=order.post.slots[size_t(slot)];
         if(!shown[size_t(slot)])continue;
-        const size_t lane=slot<split?0:1;
+        const size_t lane=laneOf(block);
         const int index=inLane[lane]++;
         const int columns=juce::jmin(10,counts[lane]),pitch=juce::jmin(120,820/columns);
         const int width=juce::jmin(108,pitch-10);

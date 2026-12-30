@@ -13,6 +13,9 @@ void layoutStateContracts(const juce::File& screenshots) {
             check(q->getParameterIndex()==4824+lane*4+i && q->getVersionHint()==8 && q->getDefaultValue()==0 && q->isAutomatable(),"v2 ordinal/default/hint");
             check(q->convertFrom0to1(0)==0 && q->convertFrom0to1(1)==float(ends[size_t(i)]) && q->getNumSteps()==ends[size_t(i)]+1,"v2 normalized mapping changed");
         }
+        auto* eight=p->parameters().getParameter(cabLayoutID(lane,"eightTen"));
+        check(eight && eight->getVersionHint()==cabEightTenParameterVersion && eight->getNumSteps()==2 && eight->getDefaultValue()==0,
+              "8x10 extension must be opt-in per rig");
         const std::array<const char*,3> added{"layout","Aunit","Bunit"};
         for(int i=0;i<3;++i) {
             auto* q=p->parameters().getParameter(cabLayoutID(lane,added[size_t(i)]));
@@ -31,6 +34,20 @@ void layoutStateContracts(const juce::File& screenshots) {
         set(*p,"lcab1_layout",float(layout));audio.push_back(render(*p));check(delta(legacy,audio.back())>1e-5,"array selection has no production effect");
         for(size_t n=0;n+1<audio.size();++n)check(delta(audio[n],audio.back())>1e-5,"different array templates duplicate production audio");
     }
+    set(*p,"lcab1_layout",7);set(*p,"lcab1_eightTen",1);
+    const auto tall=render(*p);
+    for(const auto& other:audio)check(delta(other,tall)>1e-5,"8x10 duplicates another cabinet response");
+    juce::MemoryBlock tallState;check(p->tryGetStateInformation(tallState),"8x10 serialization");
+    {
+        auto restored=std::make_unique<ChimeraProcessor>();
+        restored->setStateInformation(tallState.getData(),int(tallState.getSize()));
+        check(selectedCabLayout(restored->parameters(),0)==cabLayout::eightTen,"8x10 project recall lost fourth row");
+        equal(tall,render(*restored));
+        restored->loadFactoryPreset(15); // Modern Grind uses the same rig and layout ordinal.
+        check(selectedCabLayout(restored->parameters(),0)==cabLayout::sixTen &&
+              restored->parameters().getRawParameterValue("lcab1_eightTen")->load()==0,"Factory preset inherited 8x10");
+    }
+    set(*p,"lcab1_eightTen",0);equal(audio[6],render(*p));
     for(int lane=0;lane<3;++lane)set(*p,cabLayoutID(lane,"layout"),float(7-lane));
     set(*p,"cabblend1",0);auto first=render(*p);set(*p,"lcab1_Aunit",1);check(delta(first,render(*p))>1e-5,"A unit index ignored");
     set(*p,"cabblend1",1);auto last=render(*p);set(*p,"lcab1_Bunit",4);check(delta(last,render(*p))>1e-5,"B unit index ignored");set(*p,"cabblend1",.4f);
@@ -65,22 +82,25 @@ void layoutStateContracts(const juce::File& screenshots) {
     std::function<void(juce::ValueTree)> strip=[&](juce::ValueTree node){for(int n=node.getNumChildren();--n>=0;) {
         const auto child=node.getChild(n);if(child.getProperty("id").toString().startsWith("lcab"))node.removeChild(n,nullptr);else strip(child);
     }};strip(tree);juce::MemoryBlock old;juce::AudioProcessor::copyXmlToBinary(*tree.createXml(),old);
-    for(int lane=0;lane<3;++lane)for(const char* suffix:{"layout","Aunit","Bunit"})set(*p,cabLayoutID(lane,suffix),7);
+    for(int lane=0;lane<3;++lane) {
+        for(const char* suffix:{"layout","Aunit","Bunit"})set(*p,cabLayoutID(lane,suffix),7);
+        set(*p,cabLayoutID(lane,"eightTen"),1);
+    }
     p->setStateInformation(old.getData(),int(old.getSize()));equal(v2,render(*p));
-    for(int lane=0;lane<3;++lane)for(const char* suffix:{"layout","Aunit","Bunit"})check(raw(cabLayoutID(lane,suffix))==0,"legacy load inherited dirty v3 selector");
+    for(int lane=0;lane<3;++lane)for(const char* suffix:{"layout","Aunit","Bunit","eightTen"})check(raw(cabLayoutID(lane,suffix))==0,"legacy load inherited dirty v3 selector");
     CabPanel panel(*p,0);panel.setView(CabPanel::View::cabinet);auto& scene=cabMicrophoneUITests::component<CabScene>(panel,"cabScene1");
     auto& layout=cabMicrophoneUITests::component<juce::ComboBox>(panel,"lcab1_layout");auto& unitA=cabMicrophoneUITests::component<juce::ComboBox>(panel,"lcab1_Aunit");
     auto& controls=cabMicrophoneUITests::component<OriginalCabControls>(panel,"originalCabControls1");
     auto& driverChoice=cabMicrophoneUITests::component<juce::ComboBox>(panel,"xcab1_driver");
     auto& family=cabMicrophoneUITests::component<juce::ComboBox>(panel,"ocab1_design");
-    check(layout.getNumItems()==9,"cabinet menu exposes the internal four-unit entry as a duplicate");
+    check(layout.getNumItems()==10,"cabinet menu exposes the internal four-unit entry as a duplicate");
     for(int item=0;item<layout.getNumItems();++item) {
         check(layout.getItemId(item)==item+2,"unique cabinet menu remaps a released host ordinal");
-        check(!layout.getItemText(item).contains("8x10"),"unshipped 8x10 remains in the current cabinet menu");
         for(int previous=0;previous<item;++previous)
             check(layout.getItemText(item)!=layout.getItemText(previous),"cabinet menu contains duplicate type labels");
     }
     check(layout.getItemText(6)=="Bass 6x10","6x10 replacement changed its existing layout ordinal");
+    check(layout.getItemText(9)=="Bass 8x10","8x10 missing from the modeled cabinet list");
     // An explicit cabinet choice loads a fitting unit and notifies the host.
     // Restored mismatches render the safe effective choice without rewriting
     // project state or acquiring automation gestures during a refresh.
@@ -148,10 +168,10 @@ void layoutStateContracts(const juce::File& screenshots) {
             cabSceneUITests::unchangedExcept(*p,before,{});events.expect();
         }
     }
-    const std::array<int,9> driver{1,1,1,13,9,9,9,11,14};
-    for(int selected=1;selected<=9;++selected) {
+    const std::array<int,10> driver{1,1,1,13,9,9,9,11,14,9};
+    for(int selected=1;selected<=int(cabLayout::layouts.size());++selected) {
         set(*p,"xcab1_driver",float(driver[size_t(selected-1)]));layout.setSelectedId(selected+1,juce::sendNotificationSync);
-        check(raw("lcab1_layout")==selected && scene.layoutSelection()==selected,"layout host binding");
+        check(selectedCabLayout(p->parameters(),0)==selected && scene.layoutSelection()==selected,"layout host binding");
         const auto model=scene.arrayGeometry();check(scene.speakerCount()==cabLayout::count(selected),"room array count diverges");
         for(int unit=0;unit<model.count;++unit)for(int mic=1;mic<=20;++mic) {
             unitA.setSelectedId(unit+1,juce::sendNotificationSync);set(*p,"xcab1_Amic",float(mic));scene.refresh();
@@ -168,9 +188,29 @@ void layoutStateContracts(const juce::File& screenshots) {
         set(*p,"ocab1_Aposition",.3f);set(*p,"ocab1_Adistance",10);set(*p,"lcab1_Aunit",0);set(*p,"lcab1_Bunit",float(model.count-1));scene.refresh();
         cabIntegratedUITests::layout(panel);cabMicrophoneUITests::snapshot(panel,screenshots,("cab-visual-layout-"+juce::String(selected)+".png").toRawUTF8());
     }
+    check(unitA.isItemEnabled(7) && unitA.isItemEnabled(8) && scene.micGeometry(1).unit==7,
+          "8x10 cannot target the bottom row");
+    for(int unit=0;unit<8;++unit) {
+        const auto id="ocab1_speakerImage"+(unit ? juce::String(unit+1) : juce::String());
+        check(cabMicrophoneUITests::component<cabArt::View>(scene,id.toRawUTF8()).isVisible(),"8x10 missing a cone");
+    }
+    {
+        cabSceneUITests::HostEvents events(*p);
+        layout.setSelectedId(8,juce::sendNotificationSync);
+        events.expect({"lcab1_eightTen"});
+        check(raw("lcab1_layout")==7 && raw("lcab1_eightTen")==0 && scene.speakerCount()==6 && scene.micGeometry(1).unit==5,
+              "Selecting 6x10 must keep its legacy mic fallback");
+        events.reset();layout.setSelectedId(11,juce::sendNotificationSync);events.expect({"lcab1_eightTen"});
+        check(scene.speakerCount()==8 && scene.micGeometry(1).unit==7,"Re-selecting 8x10 lost the mic target");
+    }
     set(*p,"mode",2);CabRoomOverview room(*p);room.setBounds(0,0,1000,600);
-    for(int selected=1;selected<=9;++selected) {
-        for(int lane=0;lane<3;++lane) {set(*p,cabLayoutID(lane,"layout"),float(selected));set(*p,cabExpansionID(lane,"driver"),float(driver[size_t(selected-1)]));}
+    for(int selected=1;selected<=int(cabLayout::layouts.size());++selected) {
+        for(int lane=0;lane<3;++lane) {
+            const bool eight=selected==cabLayout::eightTen;
+            set(*p,cabLayoutID(lane,"layout"),float(eight?cabLayout::sixTen:selected));
+            set(*p,cabLayoutID(lane,"eightTen"),float(eight));
+            set(*p,cabExpansionID(lane,"driver"),float(driver[size_t(selected-1)]));
+        }
         room.refreshState();scene.refresh();
         for(int lane=0;lane<3;++lane) {
             const auto g=room.displayedGeometry(lane),focused=scene.arrayGeometry();
@@ -178,6 +218,7 @@ void layoutStateContracts(const juce::File& screenshots) {
             for(int unit=0;unit<g.count;++unit)check(g.centres[size_t(unit)].x==focused.centres[size_t(unit)].x && g.centres[size_t(unit)].y==focused.centres[size_t(unit)].y,"room coordinates differ from DSP");
         }
     }
+    for(int lane=0;lane<3;++lane)set(*p,cabLayoutID(lane,"eightTen"),0);
     set(*p,"lcab1_layout",7);set(*p,"xcab1_driver",9);set(*p,"lcab2_layout",2);set(*p,"xcab2_driver",1);set(*p,"lcab3_layout",4);set(*p,"xcab3_driver",13);
     room.refreshState();cabMicrophoneUITests::snapshot(room,screenshots,"cab-visual-layout-matrix-room.png");set(*p,"mode",0);
     // The preview's removed fourth row resolves to the last row in the same
@@ -215,7 +256,7 @@ void layoutStateContracts(const juce::File& screenshots) {
     set(*p,"lcab1_layout",1);set(*p,"lcab1_Aunit",7);scene.refresh();check(scene.micGeometry(0).unit==0 && raw("lcab1_Aunit")==7,"small-array fallback rewrites automation");
     set(*p,"lcab1_layout",7);scene.refresh();check(scene.micGeometry(0).unit==5 && raw("lcab1_Aunit")==7,"6x10 fallback target or saved unit lost");
     panel.setView(CabPanel::View::irLoader);panel.setView(CabPanel::View::cabinet);check(raw("lcab1_layout")==7 && raw("lcab1_Aunit")==7,"IR navigation loses layout");
-    std::cout<<"PASS nine layouts: production, routes, LOW DI, project/comparison/legacy/captured-IR recall, host and UI geometry\n";
+    std::cout<<"PASS ten layouts: production, routes, LOW DI, project/comparison/legacy/captured-IR recall, host and UI geometry\n";
 #if JUCE_LINUX
     const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
     if(!display || display->userArea.isEmpty()) {

@@ -72,11 +72,60 @@ inline void parallelPostTopology(ChimeraProcessor& p) {
             require(view.buttonFor("post.merge")==mix && mix->getButtonText().contains("B "+juce::String(juce::roundToInt(b*100.f))+"%")
                  && view.snapshot()==read(p),"POST blend automation is stale or rebuilt its button");
         }
+        // Explicit membership follows block IDs across reorders. Interleave
+        // all 28 blocks to exercise both masks and both row wraps.
+        for(int block=0;block<postBlockCount;++block)p.setPostChain(block,(block%2)==1);
+        settle();graph=read(p);valid(graph);
+        require(view.snapshot()==graph,"POST A/B selection did not refresh routing");
+        for(int block=0;block<postBlockCount;++block){
+            const auto start=block<2?juce::String("post.split"):id(block-2);
+            const auto* node=graph.find(id(block));
+            require(node && edge(graph,start,id(block)) && node->detail.contains(block%2?"POST B":"POST A"),
+                    "Interleaved POST chains crossed or lost a block");
+        }
+        require(edge(graph,id(postBlockCount-2),"post.merge") && edge(graph,id(postBlockCount-1),"post.merge"),
+                "Interleaved POST paths lost their tails");
+        require(p.placeModule(OrderRegion::post,4,0),"Could not reorder a POST chain");
+        graph=read(p);valid(graph);
+        require(edge(graph,"post.split",id(4)) && edge(graph,id(4),id(0)) && edge(graph,id(1),id(3))
+                && !edge(graph,id(4),id(1)),"Moving a POST block changed its branch");
+        require(p.placeModule(OrderRegion::post,4,4),"Could not restore the POST order");
+        for(bool chainB:{false,true}){
+            for(int block=0;block<postBlockCount;++block)p.setPostChain(block,chainB);
+            graph=read(p);valid(graph);
+            int dry=-1;
+            for(const auto& e:graph.edges)if(e.from=="post.split" && e.to=="post.merge")dry=e.branch;
+            require(dry==(chainB?0:1) && edge(graph,"post.split",id(0)) && edge(graph,id(postBlockCount-1),"post.merge"),
+                    "Empty explicit POST chain lost its dry branch");
+        }
     }
     for(int block=postModuleCount;block<postBlockCount;++block)p.setPostBlockOn(block,false);
+    {
+        // Replace a bypassed first-bank panel with a third-bank delay. No
+        // power change can trigger a refresh here, only the pin assignments.
+        const int source=postDynamicsModule,target=postBlock(postDelayModule,2);
+        const bool wasOn=p.postBlockOn(source);
+        p.setPostBlockOn(source,false);
+        SignalPathView view(p,false);
+        require(p.changePostRack(source,target,false),"Cannot replace a bypassed POST panel");
+        settle();graph=read(p);valid(graph);
+        require(view.snapshot()==graph && !graph.find(id(source)) && graph.find(id(target)) && edge(graph,id(target),id(1)),
+                "Routing did not follow a bypassed POST panel replacement");
+        const auto menu=view.addMenu();
+        int matched=0;
+        for(juce::PopupMenu::MenuItemIterator it(menu,false);it.next();){
+            const auto& item=it.getItem();
+            if(item.itemID==300+postDynamicsModule && item.text.contains("0 of 4"))++matched;
+            if(item.itemID==300+postDelayModule && item.text.contains("2 of 4"))++matched;
+        }
+        require(matched==2,"POST insert menu counts old fixed slots instead of visible racks");
+        require(p.changePostRack(target,source,false),"Cannot restore the original POST panel");
+        p.setPostBlockOn(source,wasOn);
+    }
     set(p,"postParallel",0);set(p,"postSplit",4);set(p,"postBlend",.5f);
     graph=read(p);
     require(!graph.find("post.split") && !graph.find("post.merge") && edge(graph,id(3),id(4)),"Serial POST failed to reconnect");
+    set(p,"postChainLo",-1);set(p,"postChainHi",-1);
 }
 inline void topology(ChimeraProcessor& p) {
     for(int mode=0;mode<3;++mode)for(int dual=0;dual<2;++dual)for(int gate=0;gate<2;++gate){set(p,"mode",float(mode));set(p,"dualtype",float(dual));set(p,"gateAfterRig",float(gate));auto s=read(p);
@@ -541,8 +590,8 @@ inline void run(const juce::File& folder) {
             if(node.target==Target::transpose || node.target==Target::utilities) {
                 const auto* name=node.target==Target::transpose?"Transpose semitones":"doublertime";
                 auto* slider=named<juce::Slider>(*editor,name);
-                require(!editor->isStudio() && slider && slider->isShowing(),
-                        "Expanded utility route did not reveal its mixer control");
+                require(editor->isStudio() && slider && slider->isShowing(),
+                        "Utility navigation must reveal the control in Studio");
                 selectStudioView(*editor,true);
             }
             if(node.target==Target::tuner) {

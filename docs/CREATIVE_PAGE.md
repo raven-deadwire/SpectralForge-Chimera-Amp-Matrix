@@ -39,6 +39,22 @@ Open CREATIVE directly or click a CREATIVE block in ROUTING to edit that
 slot. Drag the block in ROUTING to change its saved POST position. All four
 slots stay off the POST page, including when their placement is POST rack.
 
+## Slot presets
+
+Select a slot and browse the 19 factory sounds in **PRESET**. The menu
+groups the sound names by model. **APPLY** switches on the selected slot
+and loads its model and settings. Browsing leaves the sound unchanged.
+Every model has at least two starting points. Laser Zap offers a dive,
+a rise and a resonant filter sweep. Factory sounds retain the user's
+custom slicer steps and length.
+
+**SAVE AS** writes a `.chimeracreative` file with the sound and all
+16 custom slicer steps. **OPEN** loads it into the selected slot and
+switches it on. Placement, rack order and other slots remain untouched.
+A malformed file leaves the slot unchanged. Each slot has its own
+one-step **UNDO** for preset loads, including the prior bypass state.
+Closing the editor clears the four undo entries.
+
 ## Placement
 
 Each slot has its own `creativeInsert` parameter. Slots 2–4 use the

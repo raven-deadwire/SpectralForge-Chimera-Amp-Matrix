@@ -7,6 +7,31 @@
 #include "PedalStudio.h"
 #include "DynamicsSpectrumPanel.h"
 
+namespace spectralforge::pedalStudio {
+// Use the same catalogue IDs as the pedal's printed name. Removing a pedal
+// has its own X button, so the first line identifies the current slot.
+inline juce::PopupMenu replacementMenu(const PedalSelector& selector,const PedalBoardState& state,int position) {
+    auto menu=selector.browsingMenu();
+    const auto current=atPosition(state,position);
+    bool blocked=false;
+    for(juce::PopupMenu::MenuItemIterator it(menu,true);it.next();) {
+        auto& item=it.getItem();
+        if(item.itemID==1) {
+            item.text="REPLACE   "+juce::String(position+1).paddedLeft('0',2)+"   /   "+pedalMenuName(current);
+            item.itemID=0;item.isSectionHeader=true;item.isEnabled=false;item.isTicked=false;
+        } else if(item.itemID>1) {
+            const int model=item.itemID-1;
+            item.isTicked=model==current;
+            if(!canReplace(state,position,model)){item.isEnabled=false;blocked=true;}
+        }
+    }
+    menu.addSeparator();
+    if(blocked)menu.addSectionHeader("Free slot "+juce::String(across(position)+1)+" for a treadle");
+    menu.addItem(pedalModelCount+1,"Cancel");
+    return menu;
+}
+}
+
 // Studio shows both rows. Mixer focuses on five positions. Selection and copying happen
 // immediately; bank ownership, MIDI state and undo remain processor operations.
 class PedalBoardPanel final : public juce::Component, private juce::Timer {
@@ -168,8 +193,27 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             g.drawText(getButtonText(),50,0,getWidth()-54,getHeight(),juce::Justification::centred);
         }
     };
+    struct ReplaceButton final : juce::TextButton {
+        ReplaceButton():juce::TextButton("REPLACE"){setMouseCursor(juce::MouseCursor::PointingHandCursor);}
+        void paintButton(juce::Graphics& g,bool over,bool down) override {
+            const auto area=getLocalBounds().toFloat().reduced(.6f);
+            const bool focus=over || hasKeyboardFocus(true);
+            g.setColour(juce::Colour(down?0xffaf834d:focus?0xffffdaa1:0xffdbb77e));
+            g.fillRoundedRectangle(area,3.f);
+            g.setColour(juce::Colour(focus?0xffffedd1:0xfff4d5a6));
+            g.drawRoundedRectangle(area,3.f,focus?1.5f:.8f);
+            g.setColour(juce::Colour(0xff1d160e));
+            g.setFont(juce::FontOptions(11.8f,juce::Font::bold));
+            g.drawFittedText(getButtonText(),getLocalBounds().withTrimmedLeft(2).withTrimmedRight(12),
+                             juce::Justification::centred,1,.8f);
+            const float x=area.getRight()-7.f,y=area.getCentreY();
+            juce::Path arrow;arrow.startNewSubPath(x-3,y-1.5f);arrow.lineTo(x,y+1.5f);arrow.lineTo(x+3,y-1.5f);
+            g.strokePath(arrow,juce::PathStrokeType(1.5f));
+        }
+    };
     struct Card {
         PedalSelector model;Footswitch bypass{"ON"};juce::TextButton left{"<"},right{">"},copy{"COPY"},remove{"X"},detail{"CONTROLS"},spectrumEdit{"SPECTRUM EDITOR"};
+        ReplaceButton replace;
         juce::Label title,reference;std::array<Control,spectralforge::pedalMaxControls> controls;std::unique_ptr<BA> attachment;
         int owner{-1},modelId{-1};
     };
@@ -307,6 +351,25 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         if(model==10) {constexpr int map[]{0,2,3,4,5,6};return map[index];}
         if(model==29) {constexpr int map[]{0,2,3,5,6,7};return map[index];}
         return index;
+    }
+    void browseReplacements(int position) {
+        using namespace spectralforge::pedalStudio;
+        auto& card=cards[size_t(position)];
+        const auto state=processor.pedalBoardState();
+        if(!card.replace.isShowing() || card.owner!=state.order[size_t(position)] || card.modelId!=atPosition(state,position))return;
+        auto menu=replacementMenu(card.model,state,position);
+        const juce::Component::SafePointer<PedalBoardPanel> safe(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(card.replace).withDeletionCheck(*this)
+                               .withMinimumWidth(220).withStandardItemHeight(24),
+            [safe,position,owner=card.owner,original=card.modelId](int id){
+                if(!safe || id<=1 || id>spectralforge::pedalModelCount || id==original+1)return;
+                // Host recall can replace or reorder a pedal while its menu is open.
+                const auto now=safe->processor.pedalBoardState();
+                auto& target=safe->cards[size_t(position)];
+                if(!target.replace.isShowing() || target.owner!=owner || target.modelId!=original ||
+                   now.order[size_t(position)]!=owner || atPosition(now,position)!=original)return;
+                target.model.selectMenuResult(id);
+            });
     }
     void replaceModel(int position,int model) {
         using namespace spectralforge::pedalStudio;
@@ -494,6 +557,8 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             jump.setEnabled(!reserved);
             jump.setToggleState(displayed(position),juce::dontSendNotification);
             const auto description="Slot "+juce::String(position+1)+" / "+(model?spectralforge::pedalMenuName(model):juce::String("Empty"));
+            card.replace.setName("Replace pedal / "+description);
+            card.replace.setTooltip("Replace "+juce::String(spectralforge::pedalMenuName(model))+" in slot "+juce::String(position+1)+". Esc cancels.");
             jump.setName(description);jump.setTooltip(description+" - click to reveal or drop a pedal here.");
             jump.occupied=model!=0;jump.bypassed=state.instances[size_t(owner)].bypass;
             jump.pathB=state.parallel && position>=pageSize;
@@ -508,6 +573,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             const bool visible=overview && displayed(position) && !reserved;
             for(juce::Component* c:std::initializer_list<juce::Component*>{&card.title,&card.model,&card.bypass,&card.left,&card.right,&card.copy,&card.remove,&card.detail})c->setVisible(visible);
             card.title.setVisible(visible && !studio);
+            card.replace.setVisible(visible && studio && model!=0);
             card.reference.setVisible(visible && model!=0);
             if(studio)card.bypass.setVisible(visible && model!=0);
             if(studio && !model)for(auto* button:{&card.left,&card.right,&card.copy,&card.detail,&card.remove})button->setVisible(false);
@@ -628,6 +694,9 @@ public:
             auto& card=cards[(size_t)position];
             for(juce::Component* c:std::initializer_list<juce::Component*>{&card.title,&card.reference,&card.model,&card.bypass,&card.left,&card.right,&card.copy,&card.remove,&card.detail,&card.spectrumEdit})addAndMakeVisible(c);
             card.model.setComponentID("boardModelAt"+juce::String(position));
+            addChildComponent(card.replace);
+            card.replace.setComponentID("boardReplaceAt"+juce::String(position));
+            card.replace.onClick=[this,position]{browseReplacements(position);};
             card.reference.setComponentID("boardReferenceAt"+juce::String(position));
             card.title.setFont(juce::FontOptions(11.f));
             // The title strip is the card's drag handle; the label lets the
@@ -959,13 +1028,17 @@ private:
         card.reference.setFont(juce::FontOptions(11.6f));
         card.reference.setMinimumHorizontalScale(.68f);
         card.reference.setJustificationType(juce::Justification::centred);
-        const int key=juce::jlimit(15,22,w/8),copyWidth=w<170?key:41;
-        card.copy.setButtonText(w<170?"+":"COPY");
+        // Keep every action below the casting, including a two-row rocker.
+        // A wide treadle can leave as little as 172 px for its neighbours.
+        const int key=w<192?17:18,copyWidth=w<192?20:36;
+        const int replaceWidth=w<192?60:64;
+        card.copy.setButtonText(w<192?"+":"COPY");
         card.copy.setTooltip("Duplicate this pedal into the first free slot");
-        if(w<179)card.detail.setButtonText(w<134?"EDIT":"DETAIL");
+        card.detail.setButtonText(w<180?"EDIT":"DETAIL");
         card.detail.setTooltip("All controls and MIDI learn");
         card.left.setBounds(x,bar,key,22);card.right.setBounds(x+key,bar,key,22);
-        card.detail.setBounds(x+2*key,bar,w-3*key-copyWidth,22);
+        card.replace.setBounds(x+2*key,bar,replaceWidth,22);
+        card.detail.setBounds(x+2*key+replaceWidth,bar,w-3*key-copyWidth-replaceWidth,22);
         card.copy.setBounds(x+w-key-copyWidth,bar,copyWidth,22);
         card.remove.setBounds(x+w-key,bar,key,22);
     }

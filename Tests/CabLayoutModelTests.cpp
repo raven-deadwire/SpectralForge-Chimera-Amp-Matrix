@@ -29,10 +29,10 @@ int main(){try {
             require(l::generate(x::key(p.voice),48000)==x::generate(x::key(effective.voice),48000),"restored four-unit kernel retains incompatible driver");
     }
     p.voice.base.cabinet=0;
-    const std::array<int,9> counts{1,2,4,1,2,4,6,1,2};
-    const std::array<int,9> drivers{1,1,1,13,9,9,9,11,14};
+    const std::array<int,10> counts{1,2,4,1,2,4,6,1,2,8};
+    const std::array<int,10> drivers{1,1,1,13,9,9,9,11,14,9};
     double largest=0;size_t cases=0,compatibilityCases=0;std::set<uint64_t> keys;
-    for(int layout=1;layout<=9;++layout) {
+    for(int layout=1;layout<=int(l::layouts.size());++layout) {
         p.layout=layout;p.voice.driver=drivers[size_t(layout-1)];const auto g=l::geometry(p);
         const auto& authored=l::layouts[size_t(layout-1)];
         require(l::isDriverCompatible(p) && l::nominalInches(p)==authored.inches && l::isBass(p)==authored.bass,"authored driver classification");
@@ -97,13 +97,22 @@ int main(){try {
     require(six.count==6 && std::string(l::layouts[6].id)=="b610-v3", "6x10 layout identity");
     require(l::layouts[6].columns==2 && l::layouts[6].rows==3, "6x10 baffle rows");
     require(six.box.width==.63 && six.box.height==.94 && six.box.depth==.40, "6x10 enclosure dimensions");
-    auto eight=six;eight.count=8;eight.box.height=1.22;eight.box.volume=.238;
+    auto extended=p;extended.layout=l::selectedLayout(7,true);
+    const auto eight=l::geometry(extended);
+    require(extended.layout==10 && eight.count==8 && std::string(l::layouts[9].id)=="b810-v3","8x10 identity");
+    require(eight.box.width==.63 && eight.box.height==1.22 && eight.box.depth==.40 && eight.box.volume==.238,"8x10 dimensions");
+    for(int i=0;i<=9;++i) {
+        require(l::selectedLayout(i,false)==i,"old cabinet selection changed");
+        require(l::selectedLayout(i,true)==(i==7?10:i),"8x10 flag overrides unrelated cabinet");
+    }
     require(std::abs(six.box.volume-eight.box.volume*6./8.)<1e-12, "6x10 per-driver volume inheritance");
     require(std::abs(six.count*six.box.vasPerDriver/six.box.volume-eight.count*eight.box.vasPerDriver/eight.box.volume)<1e-12,
         "6x10 sealed compliance changed without a new driver model");
     const double pitch=10*.0254*1.10;
-    for(int row=0;row<4;++row)for(int col=0;col<2;++col)
-        eight.centres[size_t(row*2+col)]={(col-.5)*pitch,(1.5-row)*pitch};
+    for(int row=0;row<4;++row)for(int col=0;col<2;++col) {
+        const auto centre=eight.centres[size_t(row*2+col)];
+        require(std::abs(centre.x-(col-.5)*pitch)<1e-12 && std::abs(centre.y-(1.5-row)*pitch)<1e-12,"8x10 baffle geometry");
+    }
     const auto* inheritedDriver=x::driver(p.voice);const auto* inheritedMic=x::microphone(p.voice);
     double sourceChange=0,modeChange=0;
     for(double hz:{80.,180.,400.,800.,1600.,3200.}) {
@@ -126,7 +135,7 @@ int main(){try {
     // Saved values and automation can bypass the UI's compatible-driver menu.
     // Every such request resolves to a matching driver while keeping raw settings
     // untouched, fixed cabinet dimensions, and one canonical rendering/DSP key.
-    for(int layout=1;layout<=9;++layout)for(int family=0;family<2;++family)for(int driver=0;driver<=14;++driver) {
+    for(int layout=1;layout<=int(l::layouts.size());++layout)for(int family=0;family<2;++family)for(int driver=0;driver<=14;++driver) {
         p={{{true,family,0,0,0,.4,.63,10},driver,20,2},layout,0};
         const auto stored=p,effective=l::effectiveSettings(p);const auto& authored=l::layouts[size_t(layout-1)];
         require(p.voice.driver==stored.voice.driver && p.voice.base.cabinet==stored.voice.base.cabinet,"compatibility resolution mutates stored choice");
@@ -144,7 +153,7 @@ int main(){try {
         for(double hz:{65.,1500.,6500.})require(l::response(p,hz)==l::response(effective,hz),"automated mismatch bypasses DSP compatibility");
         ++compatibilityCases;
     }
-    for(int layout=1;layout<=9;++layout)for(int d=1;d<=14;++d)for(int mic=1;mic<=20;++mic)
+    for(int layout=1;layout<=int(l::layouts.size());++layout)for(int d=1;d<=14;++d)for(int mic=1;mic<=20;++mic)
     for(int unit=0;unit<l::count(layout);++unit)for(int rear=0;rear<2;++rear)for(double position:{0.,1.})for(double distance:{2.,60.}) {
         p={{{true,0,rear,0,0,1,position,distance},d,mic,3},layout,unit};
         if(!l::isDriverCompatible(p))continue;
@@ -154,7 +163,7 @@ int main(){try {
     }
     require(largest<8,"array magnitude gate");
     double positionStep=0,distanceStep=0;
-    for(int layout=1;layout<=9;++layout)for(int mic=1;mic<=20;++mic)for(double distance:{2.,10.,59.9}) {
+    for(int layout=1;layout<=int(l::layouts.size());++layout)for(int mic=1;mic<=20;++mic)for(double distance:{2.,10.,59.9}) {
         p={{{true,0,0,0,0,.5,.63,distance},drivers[size_t(layout-1)],mic,2},layout,l::count(layout)-1};
         auto a=p,b=p;a.voice.base.position+=.001;b.voice.base.distanceCm+=.1;
         for(double hz:{80.,400.,1500.,5000.,9000.}) {
@@ -163,5 +172,5 @@ int main(){try {
         }
     }
     require(positionStep<.025 && distanceStep<.15,"array control continuity gate");
-    std::cout<<"PASS layouts=9 compatibility_requests="<<compatibilityCases<<" compatible_driver_mic_unit_boundaries="<<cases<<" max_magnitude="<<largest<<" position_tick="<<positionStep<<" distance_tick="<<distanceStep<<'\n';return 0;
+    std::cout<<"PASS layouts=10 compatibility_requests="<<compatibilityCases<<" compatible_driver_mic_unit_boundaries="<<cases<<" max_magnitude="<<largest<<" position_tick="<<positionStep<<" distance_tick="<<distanceStep<<'\n';return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

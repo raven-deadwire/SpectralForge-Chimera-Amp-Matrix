@@ -3,10 +3,10 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace spectralforge::postHardware {
-// Leave the end of the title line free for the read-only A/B route marker.
+// The overlay owns the effect family selector above the model menu.
 inline void layoutRackHeader(juce::Label& title,juce::ComboBox& model,juce::Label& scope,
                              juce::Button& power,juce::Button& expand,int x=0,int y=0) {
-    title.setBounds(x+28,y+6,138,23);
+    title.setBounds(0,0,0,0);
     model.setBounds(x+28,y+34,182,30);
     scope.setBounds(x+28,y+67,182,22);
     power.setBounds(x+219,y+11,47,33);

@@ -10,6 +10,7 @@
 #include "DiagnosticsPanel.h"
 #include "HardwareArtwork.h"
 #include "StudioSurface.h"
+#include "RigMixer.h"
 #include "AmpCatalog.h"
 #include "FactoryPresets.h"
 #include "SupportPanel.h"
@@ -235,8 +236,13 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     easyOpen.onClick=[this]{setEasyMode(true,true);};
     add(boardPanel);add(preEngineStatus);
     add(mixerButton);mixerButton.setComponentID("preMixer");
-    mixerButton.setName("Toggle full mixer and studio view");
-    mixerButton.onClick=[this]{mixerOpen=!mixerOpen;updateModeUI();};
+    mixerButton.setName("Rig mixer");
+    mixerButton.setTooltip("Mix input, rigs, room sends and master without leaving this page");
+    mixerButton.getProperties().set("primaryAction",true);
+    mixerButton.onClick=[this]{
+        if(mixerWindow){mixerWindow->toFront(true);return;}
+        mixerWindow=new spectralforge::rigMixer::Window(processor,this);trackDialog(mixerWindow);
+    };
     studioIn.setComponentID("studioInputMeter");studioOut.setComponentID("studioOutputMeter");
     canvas.addChildComponent(studioIn);canvas.addChildComponent(studioOut);
     preEngineStatus.setComponentID("preEngineStatus");
@@ -245,7 +251,7 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     const auto loadBrand=[](const char* name){int size=0;const auto* bytes=ChimeraArtworkData::getNamedResource(name,size);auto image=bytes ? juce::ImageFileFormat::loadFrom(bytes,(size_t)size) : juce::Image{};
         if(image.isValid() && image.hasAlphaChannel()){juce::Rectangle<int> bounds;const juce::Image::BitmapData pixels(image,juce::Image::BitmapData::readOnly);for(int y=0;y<pixels.height;++y)for(int x=0;x<pixels.width;++x)if(pixels.getPixelColour(x,y).getAlpha()>10)bounds=bounds.getUnion({x,y,1,1});if(!bounds.isEmpty())image=image.getClippedImage(bounds);}return image;};
     wordmark=loadBrand("chimerawordmark_png");brandEmblem=loadBrand("spectralforgeemblem_png");
-    mode.setName("Routing Mode"); mode.addItemList({"CLASSIC","DUAL","MATRIX"},1); add(mode);
+    mode.setComponentID("routingMode");mode.setName("Routing Mode"); mode.addItemList({"CLASSIC","DUAL","MATRIX"},1); add(mode);
     mode.setTooltip("Classic: one full-range rig. Dual: two parallel rigs. Matrix: three input bands.");
     quality.setName("Oversampling"); quality.addItem("Auto",oversamplingAutoItem); quality.addItemList({"1x","2x","4x","8x"},1); add(quality);
     quality.setTooltip("Anti-aliasing for amplifier distortion. Auto follows the sample rate: 4x at 44.1/48 kHz, 2x at 88.2/96 kHz, 1x from 176.4 kHz, so the amps run at about the same internal rate. Higher factors use more CPU. Host latency stays constant.");
@@ -281,6 +287,8 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
         if(CHIMERA_BETA_EXPIRY_KST[0])menu.addSectionHeader(juce::String("Expiry KST: ")+CHIMERA_BETA_EXPIRY_KST);
         // Same single evaluation as the Beta / Updates notice; never a UI-owned clock.
         menu.addSectionHeader(juce::String(spectralforge::beta::remainingText(processor.betaStatus())));
+        menu.addItem(10,isStudio()?"Show compact layout":"Return to Studio layout");
+        menu.addSeparator();
         menu.addItem(6,"Beta / Updates / Manual / Bug report...");menu.addItem(7,"Review / copy / save diagnostics...");menu.addSeparator();menu.addItem(1,"Save reference...");menu.addItem(2,"Load reference...");menu.addSeparator();menu.addItem(3,"About / IR credits");menu.addSeparator();menu.addItem(4,"Reset tuner A4 to 440 Hz");menu.addItem(5,"Clear MIDI assignments");
         menu.addSeparator();menu.addItem(8,processor.testerCodeHolder().isEmpty() ? juce::String("Enter beta tester code...")
                                                                               : "Beta tester code: "+processor.testerCodeHolder()+" (no expiry)...");
@@ -289,10 +297,11 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
         menu.addItem(9,match.captureLocked() ? "Capture safety: MATCH locked off by OBS" : "Capture safety: lock MATCH off",
                      !match.captureLocked(),match.captureSafe());
         const juce::Component::SafePointer<ChimeraEditor> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&info),[safe](int result){if(!safe)return;if(result==9){auto& match=safe->processor.abLevelMatch();match.setCaptureSafe(!match.captureSafe());safe->timerCallback();}else if(result==8)safe->showTesterCode();else if(result==7)safe->showDiagnostics();else if(result==6)safe->showSupport();else if(result==1)safe->referenceFile(true);else if(result==2)safe->referenceFile(false);else if(result==3)safe->showInfo();else if(result==4){auto* p=safe->processor.parameters().getParameter("tunerref");p->setValueNotifyingHost(p->convertTo0to1(440));}else if(result==5)safe->processor.clearMidi();});
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&info),[safe](int result){if(!safe)return;if(result==10)safe->setStudioView(!safe->isStudio());else if(result==9){auto& match=safe->processor.abLevelMatch();match.setCaptureSafe(!match.captureSafe());safe->timerCallback();}else if(result==8)safe->showTesterCode();else if(result==7)safe->showDiagnostics();else if(result==6)safe->showSupport();else if(result==1)safe->referenceFile(true);else if(result==2)safe->referenceFile(false);else if(result==3)safe->showInfo();else if(result==4){auto* p=safe->processor.parameters().getParameter("tunerref");p->setValueNotifyingHost(p->convertTo0to1(440));}else if(result==5)safe->processor.clearMidi();});
     };
     info.setTooltip(processor.betaNotice());
     for(auto* button:{&compareA,&compareB,&copyAB,&matchAB,&irLibraryButton}) add(*button);
+    compareA.setComponentID("ab.a");compareB.setComponentID("ab.b");
     matchAB.setComponentID("ab.match");
     matchAB.onClick=[this]{
         auto& match=processor.abLevelMatch();
@@ -500,7 +509,7 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     effects[1].controls[0].textFromValueFunction=[this](double value){return juce::String(delaySync.getToggleState() ? 60000.0/processor.currentTempo() : value,1);};
     inputMode.setName("Input mode");inputMode.addItemList({"STEREO","MONO L"},1);add(inputMode);inputModeAttachment=std::make_unique<CA>(p.parameters(),"inputmode",inputMode);
     inputMode.setTooltip("MONO L sends the left input to both channels. Stereo preserves separate channels.");
-    presets.setName("Preset");fillPresetMenu(presets);
+    presets.setComponentID("factoryPresets");presets.setName("Preset");fillPresetMenu(presets);
     presets.setText("INIT / CUSTOM",juce::dontSendNotification);add(presets);
     presets.onChange=[this]{if(presets.getSelectedId()>0) {processor.loadFactoryPreset(presets.getSelectedId()-1);presetOrigin=presets.getSelectedId();presetValues=presetSnapshot(processor);presets.setTooltip(presetTooltip(presets.getSelectedId()-1));updateModeUI();if(easyView)easyView->refreshNow();}};
     for(auto* button:{&doublerOn,&midi,&tap,&hostTempo,&metronome,&presetPrevious,&presetNext,&presetSave,&presetLoad,&delaySync})add(*button);
@@ -626,6 +635,8 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     rackDrag=std::make_unique<spectralforge::postRack::Overlay>(processor);add(*rackDrag);rackDrag->changed=[this]{layoutControls();repaintDesign({20,298,1140,445});};
     rackDrag->scroll=[this](int direction){return scrollRack(direction);};
     rackRoute=std::make_unique<spectralforge::postRack::RouteBar>(processor);
+    rackRoute->selectCase=[this]{rackWheelRemainder=0;layoutControls();repaintDesign({20,298,1160,445});};
+    rackDrag->addEffect=[this]{showPostAddMenu();};
     rackRoute->reveal=[this](int block){showPostSlot(spectralforge::postBlockSection(block),spectralforge::postBlockSlot(block));};
     canvas.addChildComponent(*rackRoute);
     synthPage=std::make_unique<spectralforge::synthUI::SynthPage>(processor);add(*synthPage);
@@ -691,7 +702,10 @@ void ChimeraEditor::navigateSignalPath(spectralforge::signalPath::Node node)
     pathSelections[size_t(modeNow)]=node.id;
     switch(node.target){
         case Target::pre:page=1;break;
-        case Target::utilities:case Target::transpose:mixerOpen=true;break;
+        case Target::utilities:case Target::transpose:
+            // The full PRE board folds the utility strip. Reveal it in the same Studio chassis.
+            if(page==1 && isStudio())page=0;
+            break;
         case Target::post:page=2;break;
         case Target::synth:page=4;break;
         case Target::creative:page=5;break;
@@ -877,6 +891,7 @@ void ChimeraEditor::repaintDesign(juce::Rectangle<int> area)
 }
 void ChimeraEditor::refreshVisibleState()
 {
+    mixerButton.setToggleState(mixerWindow!=nullptr,juce::dontSendNotification);
     bool hardwareDirty=stateDirty;
     for(const auto& lane:lanes)if(lane.amp.isVisible() && lane.lastModel!=processor.selectedAmpModel((int)(&lane-lanes.data())))hardwareDirty=true;
     for(const auto& effect:effects)if(effect.model.isVisible() && effect.lastModel!=juce::jmax(0,effect.model.getSelectedId()-1))hardwareDirty=true;
@@ -915,8 +930,8 @@ void ChimeraEditor::refreshVisibleState()
     }
     if(page==2 && rackRoute) {
         const auto order=processor.requestedOrder().post;
-        if(order!=shownRackOrder || rackRows!=spectralforge::postRack::Rows::read(processor,order)
-            || rackRoute->shownBoundary()!=rackRoute->requestedBoundary()){
+        if(order!=shownRackOrder || rackRows!=spectralforge::postRack::Rows::read(processor,order,rackRoute->editingB())
+            || rackRoute->shownChains()!=processor.requestedPostChains()){
             layoutControls();repaintDesign({20,298,1140,445});
         }
     }
@@ -1132,7 +1147,7 @@ void ChimeraEditor::updateModeUI()
     dualBlend.setVisible(lastMode==1 && !lastDualCross && page==0);dualFrequency.setVisible(lastMode==1 && lastDualCross && page==0);
     dualLabel.setText(lastDualCross ? "LOW / HIGH CROSSOVER" : "RIG 1 : RIG 2",juce::dontSendNotification);
     tunerOn.setVisible(false);tunerMute.setVisible(false);globalSliders[5].setVisible(false);
-    if(page!=2)routingHelp.setText(page==5 ? "CREATIVE / TWO SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? (showingDynamics?"DYNAMICS":selectedEQBank==0?"TONE EQ / BEFORE POST":"FINAL EQ / AFTER POST") : page==1 ? "PEDALBOARD / SHARED INPUT" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
+    if(page!=2)routingHelp.setText(page==5 ? "CREATIVE / FOUR SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? (showingDynamics?"DYNAMICS":selectedEQBank==0?"TONE EQ / BEFORE POST":"FINAL EQ / AFTER POST") : page==1 ? "PEDALBOARD / SHARED INPUT" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
     precisionTuner->setVisible(tunerViewOpen);if(tunerViewOpen)precisionTuner->toFront(false);
     tunerOpen.setToggleState(tunerViewOpen,juce::dontSendNotification);
     tunerOpen.getProperties().set("utilityActive",tunerViewOpen);
@@ -1254,8 +1269,7 @@ void ChimeraEditor::fitToDisplay()
     if(top!=this)top->setTopLeftPosition(spectralforge::ui::centredWindowPosition(display->userArea,{top->getWidth(),top->getHeight()}));
     resized();
 }
-// The rack rows keep the POST order among themselves; CREATIVE keeps its
-// strip and names its neighbours. Every row's left strip is a drag grip.
+// Wheel, arrows, scrollbar and drag scrolling share the same row origin.
 bool ChimeraEditor::scrollRack(int delta)
 {
     const int next=juce::jlimit(0,rackRows.last(),firstRackRow+delta);
@@ -1293,7 +1307,9 @@ void ChimeraEditor::showRackRows()
     if(rack) {
         rackUp.setEnabled(firstRackRow>0);
         rackDown.setEnabled(firstRackRow<rackRows.last());
-        routingHelp.setText("RACK   "+juce::String(firstRackRow+1)+" - "+juce::String(firstRackRow+spectralforge::postRack::visibleRows)+" / "+juce::String(rackRows.count),juce::dontSendNotification);
+        const int last=juce::jmin(rackRows.count,firstRackRow+spectralforge::postRack::visibleRows);
+        routingHelp.setText(!rackRows.count?juce::String("EMPTY"):juce::String("RACK   ")+juce::String(firstRackRow+1)
+                            +" - "+juce::String(last)+" / "+juce::String(rackRows.count),juce::dontSendNotification);
         effects[1].controls[0].setEnabled(!delaySync.getToggleState());
         effects[1].controls[0].updateText();
     }
@@ -1304,8 +1320,8 @@ void ChimeraEditor::layoutRack()
     using namespace spectralforge;
     if(!rackDrag || !rackRoute)return;
     const auto order=processor.requestedOrder().post;
-    shownRackOrder=order;rackRows=postRack::Rows::read(processor,order);
-    firstRackRow=juce::jmin(firstRackRow,rackRows.last());
+    shownRackOrder=order;rackRows=postRack::Rows::read(processor,order,rackRoute->editingB());
+    firstRackRow=juce::jmin(rackRoute->syncOrigin(firstRackRow),rackRows.last());
     rackRoute->setBounds(310,302,850,24);
     rackRoute->refresh(order,rackRows);
     if(page==2)showRackRows();
@@ -1317,7 +1333,7 @@ void ChimeraEditor::layoutRack()
         if(slot)for(int row=3;row<6;++row)effectRowsExtra[extra][size_t(row-3)]->setBounds(bounds(row,slot));
     }
     postRack::layout(*rackDrag,rackRows,firstRackRow);
-    rackDrag->setChains(order,rackRoute->shownBoundary());
+    rackDrag->showCase(rackRows);
 }
 #include "StudioChassis.inc"
 
@@ -1631,16 +1647,18 @@ void ChimeraEditor::openRackEffect(int family,int slot)
 void ChimeraEditor::showPostAddMenu()
 {
     juce::PopupMenu menu;const auto names=spectralforge::postModuleNames();
-    menu.addSectionHeader("ADD A POST EFFECT");
+    const bool separate=processor.requestedPostChains().parallel,second=rackRoute->editingB();
+    menu.addSectionHeader(separate?(second?"ADD TO CASE B":"ADD TO CASE A"):"ADD A POST EFFECT");
     for(int section=0;section<spectralforge::postModuleCount;++section){
         if(section==spectralforge::postCreativeModule)continue;
-        int used=1;for(int slot=1;slot<spectralforge::postSlotCount;++slot)if(processor.postBlockOn(spectralforge::postBlock(section,slot)))++used;
+        int used=0;for(int slot=0;slot<spectralforge::postSlotCount;++slot)if(processor.postBlockShown(spectralforge::postBlock(section,slot)))++used;
         menu.addItem(1+section,names[section]+"  ("+juce::String(used)+" of "+juce::String(spectralforge::postSlotCount)+" in use)",used<spectralforge::postSlotCount);
     }
     juce::Component::SafePointer<ChimeraEditor> safe(this);
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&postAdd),[safe](int result){
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&postAdd),[safe,separate,second](int result){
         if(!safe || result<=0)return;
-        const int block=safe->processor.addPostBlock(result-1);
+        if(separate!=safe->processor.requestedPostChains().parallel || (separate && second!=safe->rackRoute->editingB()))return;
+        const int block=separate?safe->processor.addPostRackToChain(result-1,second):safe->processor.addPostBlock(result-1);
         if(block>=0)safe->showPostSlot(spectralforge::postBlockSection(block),spectralforge::postBlockSlot(block));
     });
 }
@@ -1649,7 +1667,9 @@ void ChimeraEditor::showPostSlot(int section,int slot)
 {
     using namespace spectralforge;
     if(!juce::isPositiveAndBelow(section,postModuleCount) || !juce::isPositiveAndBelow(slot,postSlotCount))return;
-    const auto rows=postRack::Rows::read(processor,processor.requestedOrder().post);
+    if(!processor.postBlockShown(postBlock(section,slot)) || section==postCreativeModule)return;
+    firstRackRow=rackRoute->revealCase(postBlock(section,slot),firstRackRow);
+    const auto rows=postRack::Rows::read(processor,processor.requestedOrder().post,rackRoute->editingB());
     const int pos=rows.position[size_t(postBlock(section,slot))];
     if(pos<0)return;
     firstRackRow=juce::jlimit(juce::jmax(0,pos-postRack::visibleRows+1),juce::jmin(pos,rows.last()),firstRackRow);

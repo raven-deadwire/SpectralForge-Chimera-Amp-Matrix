@@ -21,6 +21,7 @@ struct Layout {
 };
 inline bool sideWah(int model) noexcept {return model==30 || model==47;}
 inline bool wideDeck(int model) noexcept {return model==43 || model==51;}
+inline constexpr int wideDeckWidth=310,wideDeckHeight=496;
 inline bool printedTread(int model) noexcept {return sideWah(model) || wideDeck(model);}
 inline bool topLegend(int model) noexcept {return model==15 || model==32 || model==33 || model==38 || model==46;}
 inline int frontControls(int model) {
@@ -34,7 +35,7 @@ inline int frontControls(int model) {
 // The drawing origin is the top left of the unscaled design canvas.
 inline Bounds canvas(int model,bool compact=false) {
     if(compact || !fullHeight(model))return {0,0,200,242};
-    return {0,0,wideDeck(model)?310:200,530};
+    return {0,0,wideDeck(model)?wideDeckWidth:200,530};
 }
 inline Layout layout(int model,bool compact=false) {
     using S=Shape;using A=Actuator;using T=ControlType;
@@ -42,6 +43,7 @@ inline Layout layout(int model,bool compact=false) {
     const auto body=[&](S shape,int w,int h) {
         l.shape=shape;l.body=canvas(model,compact).withSizeKeepingCentre(w,h);
     };
+    const auto wideBody=[&]{body(S::treadle,compact?192:wideDeckWidth,compact?236:wideDeckHeight);};
     const auto title=[&](int y,int w,int x=100,int h=22){l.name={x-w/2,y,w,h};};
     const auto light=[&](int x,int y,int d=13){l.led={x-d/2,y-d/2,d,d};};
     const auto foot=[&](int x,int y,int w,int h,A kind=A::stud) {
@@ -292,15 +294,16 @@ inline Layout layout(int model,bool compact=false) {
         case 43:
             // Tel-Ray style. The centre rocker carries the engraving.
             // The nameplate above it is the unobstructed drag handle.
+            wideBody();
             if(compact) {
-                body(S::treadle,192,236);control(0,100,31,116,178,T::tread);
+                control(0,100,31,116,178,T::tread);
                 foot(100,7,28,23,A::toggle);light(122,18,10);l.art={133,10,57,16};
                 control(1,23,109,36,44,T::dial,"LEVEL");
                 control(2,177,160,36,48,T::stomp,"WAH");
                 control(3,23,160,36,48,T::stomp,"BOOST");
                 title(211,104,100,19);break;
             }
-            body(S::treadle,310,496);control(0,155,53,226,418,T::tread);
+            control(0,155,53,226,418,T::tread);
             foot(155,21,36,32,A::toggle);light(188,37,13);l.art={207,27,90,20};
             control(1,22,317,40,57,T::dial,"LEVEL");
             control(2,288,413,40,54,T::stomp,"WAH");
@@ -353,19 +356,22 @@ inline Layout layout(int model,bool compact=false) {
             control(0,63,69,37,47,T::dial,"VOL");control(1,137,69,37,47);
             control(5,100,72,34,42,T::lever);l.art={60,117,80,34};title(151,109,100,22);
             foot(100,175,40,39);light(138,193,12);break;
-        case 51:
-            // 165 x 197 mm pitch deck. Keep the axis of the encoder directly
-            // below the toggle. The grip is the folded step below the title.
-            if(compact) {
-                body(S::treadle,196,234);control(0,62,5,101,228,T::tread);
-                control(1,153,52,21,29);control(2,153,22,21,28,T::lever);
-                title(116,76,153,18);l.art={115,139,75,20};
-                light(170,190,10);foot(170,196,31,32,A::plunger);break;
-            }
-            body(S::treadle,310,370);control(0,94,81,160,366,T::tread);
-            control(1,239,148,32,45);control(2,239,107,32,40,T::lever);
-            title(254,119,239,31);l.art={179,296,120,35};
-            light(267,379,13);foot(267,388,49,48,A::plunger);break;
+        case 51: {
+            // Red Arc shares Power Wah's chassis size. Project its separate
+            // control column from the same coordinates as the interval keys.
+            wideBody();
+            const auto part=[&](int x,int y,int w,int h) {
+                const auto X=[&](int u){return l.body.getX()+juce::roundToInt(float(u*l.body.getWidth())/wideDeckWidth);};
+                const auto Y=[&](int v){return l.body.getY()+juce::roundToInt(float(v*l.body.getHeight())/wideDeckHeight);};
+                return Bounds::leftTopRightBottom(X(x),Y(y),X(x+w),Y(y+h));
+            };
+            l.controls[0]={part(14,4,160,486),T::tread};
+            l.controls[1]={part(222,88,34,50),T::dial};
+            l.controls[2]={part(222,37,34,47),T::lever};
+            l.name=part(178,228,121,36);l.art=part(177,289,118,41);
+            l.led=part(260,394,14,14);l.foot=part(241,416,52,53);l.actuator=A::plunger;
+            break;
+        }
         default: l.body={0,0,200,242};l.name={10,87,180,65};break;
     }
     return l;
@@ -391,7 +397,7 @@ inline Bays arrange(const std::array<int,pedalBoardCapacity>& models) {
         if(wide[size_t(col)])++count;
     }
     const int gap=count?12:15;
-    constexpr int deckWidths[]{0,310,256,226,210,202};
+    constexpr int deckWidths[]{0,wideDeckWidth,256,226,210,202};
     const int deck=deckWidths[count];
     int x=shell(0).getX(),remaining=pedalParallelSplit-count;
     int available=shell(pedalParallelSplit-1).getRight()-x-gap*(pedalParallelSplit-1)-count*deck;

@@ -114,6 +114,24 @@ inline void run() {
     for(int count:found)check(count==1,"Pedal missing or duplicated across menu categories");
     check(ticked==1,"Selected pedal repeated across categories");
     check(!selector.selectMenuResult(0) && !selector.selectMenuResult(pedalModelCount+1),"Invalid pedal menu result accepted");
+    for(int opposite:{0,1}) {
+        PedalBoardState state;state.instances[0].model=29;state.instances[5].model=opposite;
+        const auto choices=pedalStudio::replacementMenu(selector,state,0);
+        int shown=0;bool cancel=false,identified=false;
+        for(juce::PopupMenu::MenuItemIterator it(choices,true);it.next();) {
+            const auto& item=it.getItem();
+            if(item.isSectionHeader && item.text.contains("Angry Blue"))identified=true;
+            if(item.itemID==pedalModelCount+1){cancel=item.text=="Cancel";continue;}
+            if(item.itemID<=0)continue;
+            const int model=item.itemID-1;
+            check(model>0 && model<pedalModelCount,"Replace exposes a removal or unknown choice");
+            const bool treadle=model==30 || model==43 || model==47 || model==51;
+            check(item.isEnabled==(!opposite || !treadle),"Replace menu permits a collision or blocks a valid pedal");
+            check(item.isTicked==(model==29),"Replace menu marks the wrong current model");
+            ++shown;
+        }
+        check(identified && cancel && shown==51,"Replace menu lost its title, cancel action or model inventory");
+    }
     for(int family=0;family<int(modelFamilies.size());++family) {
         const auto names=effectFamilyMenuNames(family);
         check(names.size()==effectSelectableCount(family),"Rack effect alias inventory incomplete");

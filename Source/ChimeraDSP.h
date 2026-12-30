@@ -123,6 +123,13 @@ public:
     }
     // Audio thread: see Cab::setInstantSwap.
     void setInstantCabinetSwap(bool value) noexcept { for(auto& cab:cabs) cab.setInstantSwap(value); }
+    // Called on the audio thread immediately after process(). work contains
+    // each lane after gain, polarity, solo/mute and the Dual blend weight.
+    float lastLanePeak(int lane) const noexcept {
+        if(lane<0 || lane>static_cast<int>(previousMode) || lane>=3)return 0.f;
+        const auto& data=work[size_t(lane)];
+        return data.getMagnitude(0,data.getNumSamples());
+    }
     float lowReduction() const {return lowCompressor.reduction();}
     void setDynamicsAnalysis(DynamicsAnalysis* value) noexcept {lowCompressor.setAnalysis(value);}
     int latency() const { return amps[0].latency(); }

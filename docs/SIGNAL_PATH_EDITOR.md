@@ -12,17 +12,17 @@ in this order — **PRE**, **HEAD**, **CAB**, **DYNAMICS**, **POST**, **FINAL EQ
 cabinet room, where selecting a rig reveals its speaker and microphone controls.
 
 The fourth tab, **DYNAMICS**, reopens the last dynamics section you used in
-the editor. The same eight tabs appear in Studio and Mixer. To edit **TONE EQ**,
+the editor. The same eight tabs appear in Studio and the compact layout. To edit **TONE EQ**,
 use the shortcut on the lower strip in Studio or below the dynamics controls
-in Mixer. You can also open its block in **ROUTING**. **FINAL EQ** keeps its
+in the compact layout. You can also open its block in **ROUTING**. **FINAL EQ** keeps its
 own tab. These shortcuts leave the signal order and the Gate, Expander and
 Transpose settings unchanged.
 
-**MIXER** opens the full mixer and utilities. **STUDIO** returns to the larger
-workspace for the current stage. Studio PRE shows both rows of five together.
-Click the pedal name to select a model, double-click a knob for numeric entry
+**MIXER** opens the [rig mixer](RIG_MIXER.md) in a separate window.
+Settings offers **Show compact layout** and **Return to Studio layout**. Studio PRE shows both rows of five together.
+Click **REPLACE** to change the model, double-click a knob for numeric entry
 and drag the illustration to move a pedal. Use the footswitch for bypass and
-open the detail view for MIDI Learn. In MIXER, select a group of five and drag
+open the detail view for MIDI Learn. In the compact layout, select a group of five and drag
 the title strip to move a pedal. See [PRE controls and
 routing](PEDAL_BOARD_DSP.md).
 

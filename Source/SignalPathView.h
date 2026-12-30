@@ -61,10 +61,15 @@ public:
         if(studio && compact) {
             const bool lit=getToggleState() || hover || down;
             const auto gold=juce::Colour(0xffffce82);
-            g.setColour(lit?gold:juce::Colour(0xffe6dfd3));
-            g.setFont(juce::FontOptions(14.f,lit?juce::Font::bold:juce::Font::plain));
-            g.drawFittedText(label,getLocalBounds().reduced(2,0),juce::Justification::centred,1);
-            if(getToggleState())g.fillRect(12,getHeight()-6,getWidth()-24,3);
+            if(lit) {
+                g.setGradientFill(juce::ColourGradient(gold.withAlpha(.01f),0,0,gold.withAlpha(down?.24f:.115f),0,float(getHeight()),false));
+                g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(2,3),4);
+            }
+            g.setColour(lit?gold:juce::Colour(0xffede7db));
+            auto font=juce::Font(juce::FontOptions(18.5f,juce::Font::bold));
+            font.setExtraKerningFactor(.025f);g.setFont(font);
+            g.drawFittedText(label,getLocalBounds().reduced(3,0),juce::Justification::centred,1,.80f);
+            if(getToggleState())g.fillRect(8,getHeight()-6,getWidth()-16,3);
             if(hasKeyboardFocus(true))g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2),4,1);
             return;
         }
@@ -146,7 +151,7 @@ public:
         if(changed){refresh();if(auto* b=buttonFor(id))b->grabKeyboardFocus();}
         return changed;
     }
-    // Whether the graph draws a movable block (an unused POST slot 2-4 is hidden).
+    // Whether the graph draws a movable block (unused, unpinned POST blocks are hidden).
     bool drawn(spectralforge::OrderRegion region,int module) const {return region==spectralforge::OrderRegion::tone || processor.postBlockShown(module);}
     // The position of the nearest drawn block before (-1) or after (+1) this one, or -1.
     int neighbour(const Placement& place,int direction) const {
@@ -169,7 +174,7 @@ public:
     juce::PopupMenu addMenu() const {
         juce::PopupMenu menu;const auto names=spectralforge::postModuleNames();
         for(int section=0;section<spectralforge::postModuleCount;++section){
-            int used=1;for(int slot=1;slot<spectralforge::postSlotCount;++slot)if(processor.postBlockOn(spectralforge::postBlock(section,slot)))++used;
+            int used=0;for(int slot=0;slot<spectralforge::postSlotCount;++slot)if(processor.postBlockShown(spectralforge::postBlock(section,slot)))++used;
             menu.addItem(300+section,names[section]+"  ("+juce::String(used)+" of "+juce::String(spectralforge::postSlotCount)+" in use)",used<spectralforge::postSlotCount);
         }
         return menu;
@@ -322,6 +327,7 @@ public:
             expandButton->setName("Routing / inspect complete signal path");
             expandButton->setTitle(expandButton->getName());
             expandButton->setDescription("Inspect Input, Gate, Transpose, Tuner tap, PRE order, amp and cabinet branches, EQ, POST, Doubler, Click and Output. Select a block to open its controls.");
+            expandButton->getProperties().set("primaryAction",true);
             expandButton->setTooltip("View the complete signal path, including global utilities and rig branches.");
             expandButton->setWantsKeyboardFocus(true);
             expandButton->onClick=[this]{if(expand)expand();};addAndMakeVisible(*expandButton);
@@ -469,7 +475,7 @@ private:
         menu.addSubMenu("Order presets",presets);
         if(place->region==spectralforge::OrderRegion::post){
             menu.addSubMenu("Insert an effect after this block",addMenu());
-            if(spectralforge::postBlockSlot(place->module)>0)menu.addItem(8,"Remove this block (switch it off)");
+            if(!processor.postBlockPinned(place->module))menu.addItem(8,"Remove this block (switch it off)");
         }
         menu.addSeparator();
         menu.addItem(5,"Undo order change",processor.canUndoOrder());menu.addItem(6,"Redo order change",processor.canRedoOrder());
@@ -479,7 +485,12 @@ private:
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target),[safe,id](int result){
             if(!safe||result==0)return;
             if(result>=300){safe->addPostBlock(result-300,id);return;}
-            if(result==8){if(const auto place=movable(id)){safe->processor.setPostBlockOn(place->module,false);safe->refresh();}return;}
+            if(result==8){
+                if(const auto block=movable(id);block && block->region==spectralforge::OrderRegion::post && !safe->processor.postBlockPinned(block->module)){
+                    safe->processor.setPostBlockOn(block->module,false);safe->refresh();
+                }
+                return;
+            }
             if(result>=200){safe->orderCommand(id,OrderCommand::preset,result-200);return;}
             if(result>=100){safe->orderCommand(id,OrderCommand::position,result-100);return;}
             static constexpr std::array<OrderCommand,7> commands{OrderCommand::earlier,OrderCommand::later,OrderCommand::first,OrderCommand::last,OrderCommand::undo,OrderCommand::redo,OrderCommand::reset};
@@ -521,7 +532,8 @@ private:
     }
     // Restore/automation notifications must refresh topology even before the
     // editor timer or ComboBox attachments deliver their presentation update.
-    static constexpr std::array<const char*,8> routingParameters{{"gateAfterRig","expAfterRig","mode","dualtype","boardParallel","boardEnabled","postParallel","postSplit"}};
+    static constexpr std::array<const char*,12> routingParameters{{"gateAfterRig","expAfterRig","mode","dualtype","boardParallel","boardEnabled",
+        "postParallel","postSplit","postChainLo","postChainHi","postPinnedLo","postPinnedHi"}};
     ChimeraProcessor& processor;bool compact,studio{};juce::String selected;
     juce::String dragId;juce::Point<int> dragPoint;int dropSlot{-1};
     spectralforge::signalPath::Snapshot current;

@@ -119,7 +119,8 @@ ROUTING graph, so a unit can be moved where it is edited.
   - They are **not automatable** (order is not an automation target).
 - Version hint 56 adds [global POST routing](POST_FOUR_SLOTS.md#post-routing).
   `postParallel` and `postSplit` are saved settings. Only `postBlend` is
-  automatable among the three. Older projects use SERIAL.
+  automatable among the three. Version 59 appends per-block A/B membership
+  and persistent panel masks. Earlier split positions remain valid on recall.
 - **Stable identities:** a module keeps its own parameter bank. Moving it
   never exchanges banks or redirects automation. A move writes only slot
   parameters, each as one complete host gesture, and no other parameter
@@ -140,9 +141,9 @@ ROUTING graph, so a unit can be moved where it is edited.
 - **Order:** the processor runs each region's modules in their slot order.
   - In the tone block, the Auto Set taps stay at each module's input, so Auto
     Set measures what each module hears.
-  - PARALLEL feeds the same POST input to chains A and B. A ENDS AT sets
-    the final position in A, counting the full saved order. B runs the
-    remaining positions. The slider sets B's fraction of the aligned mix.
+  - PARALLEL feeds the same POST input to chains A and B. Use CASE A
+    or CASE B to edit one rack case at a time. Each case follows its own
+    member order. Selecting a case leaves both signals active. The slider sets B's fraction of the aligned mix.
   - Each POST meter reads its own module's output. DELAY's meter includes
     CREATIVE only when the matching slot directly follows it in the same chain.
 - **Click-safe change:** when a region's order changes during playback, its

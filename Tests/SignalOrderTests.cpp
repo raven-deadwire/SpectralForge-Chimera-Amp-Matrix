@@ -6,6 +6,7 @@
 #include "PluginProcessor.h"
 #include "ParameterLayoutChecks.h"
 #include "PostParallelTests.h"
+#include "RigMixerTests.h"
 #include "SignalPath.h"
 #include "SignalPathView.h"
 #include "PluginEditor.h"
@@ -1195,7 +1196,7 @@ void reverbDecay() {
 }
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
-    try {model();postParallelTests::run();toneRegion();postRegion();clickSafe();recallAndUndo();staleInput();pathAndCommands();dragging();postPageDrag();keyDelay();
+    try {model();postParallelTests::run();rigMixerTests::run();toneRegion();postRegion();clickSafe();recallAndUndo();staleInput();pathAndCommands();dragging();postPageDrag();keyDelay();
         secondSlotsBank();secondSlotsOldState();secondSlotsIndependent();secondSlotsBypass();secondSlotsLatency();secondSlotsOrder();secondSlotsState();secondSlotsPage();
         extraSlotsBank();extraSlotsAudio();extraSlotsOldState();extraSlotsAdd();extraSlotsPage();
         reverbControlsBank();reverbControlsAudio();reverbControlsState();reverbShape();reverbDecay();reverbShapeMore();reverbCharacter();reverbShimmer();reverbKey();reverbDraw();reverbKeyMidi();reverbKeyAuto();}

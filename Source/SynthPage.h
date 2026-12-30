@@ -128,9 +128,9 @@ public:
     }
     void resized() override {
         auto r=getLocalBounds();
-        if(label.isVisible())label.setBounds(r.removeFromTop(10));
+        if(label.isVisible())label.setBounds(r.removeFromTop(largeType?16:10));
         if(incDec){value.setFont(juce::FontOptions(11.f,juce::Font::bold));slider.setBounds(r.removeFromRight(34));value.setBounds(r);return;}
-        value.setBounds(r.removeFromBottom(11));
+        value.setBounds(r.removeFromBottom(largeType?16:11));
         slider.setBounds(r);
     }
     void setIncDec(const juce::String& suffix={}){
@@ -138,12 +138,18 @@ public:
         incDec=true;slider.setTextValueSuffix(suffix);slider.setSliderStyle(juce::Slider::IncDecButtons);slider.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);
         showValue();resized();
     }
+    void setLargeType(bool large){
+        largeType=large;
+        label.setFont(juce::FontOptions(large?11.5f:9.f,juce::Font::bold));
+        value.setFont(juce::FontOptions(large?12.f:9.5f));
+        resized();
+    }
     void setCompact(){label.setVisible(false);resized();}
     void setLabel(const juce::String& text){if(label.getText()!=text){label.setText(text,juce::dontSendNotification);slider.setName(text);slider.setTooltip(text);}}
     juce::Slider slider;
 private:
     void showValue(){value.setText(slider.getTextFromValue(slider.getValue()),juce::dontSendNotification);}
-    juce::Label label,value;std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;bool incDec{};
+    juce::Label label,value;std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;bool incDec{},largeType{};
 };
 class Choice final : public juce::ComboBox {
 public:
@@ -580,6 +586,9 @@ public:
     explicit SynthPage(ChimeraProcessor& owner):processor(owner),state(owner.parameters()),filter(state,owner.getSampleRate()>0?owner.getSampleRate():48000.0),
         ampEnvelope(state,"synthAmp"),modEnvelope(state,"synthModEnv"),lfoGraphs{LfoGraph(state,owner,0),LfoGraph(state,owner,1)},seqGraph(state,owner),scope(owner) {
         setComponentID("synthPage");setTitle("Synth");setLookAndFeel(&look);
+        easyButton.setComponentID("synthEasyView");easyButton.setName("Switch synth editor");
+        easyButton.setTooltip("Browse sounds and edit tone, envelope and level");
+        easyButton.onClick=[this]{setEasyMode(!easyMode);};addAndMakeVisible(easyButton);
         // Header: on, engine type and character, routing, patch, voices
         on=add(std::make_unique<Toggle>(state,"synthOn","SYNTH ON"));
         type=add(std::make_unique<Segmented>(state,"synthType",juce::StringArray{"DVERGR ANALOG","SEIDR DYNAMIC","MIMIR IMPACT"},"Engine type"));
@@ -778,6 +787,37 @@ public:
         startTimerHz(20);
     }
     ~SynthPage() override {stopTimer();processor.cancelSynthCapture();setLookAndFeel(nullptr);}   // a recording does not outlive the page that shows it
+    // EASY is a different layout for the same attached controls. Keep each
+    // oscillator, sample, effect order and modulation row alive in FULL.
+    bool isEasyMode() const noexcept {return easyMode;}
+    void setEasyMode(bool easy) {
+        if(easyMode==easy)return;
+        if(easy && processor.synthCaptureEngine().currentState()!=SynthCapture::idle)return;
+        easyMode=easy;
+        easyButton.setButtonText(easy?"FULL":"EASY");
+        easyButton.setToggleState(easy,juce::dontSendNotification);
+        easyButton.setTooltip(easy?"Return to the full synth editor":"Browse sounds and edit tone, envelope and level");
+        dragEffect=dragPlace=-1;
+        for(auto* k:easyKnobs())k->setLargeType(easy);
+        const char* names[]{"ATTACK","DECAY","SUSTAIN","RELEASE"};
+        for(int i=0;i<4;++i)envKnobs[0][size_t(i)]->setLabel(easy?juce::String(names[i]):juce::String(names[i]).substring(0,1));
+        filterKnobs[1]->setLabel(easy?"RESONANCE":"RES");
+        masterKnobs[4]->setLabel(easy?"THRESHOLD":"THRESH");
+        presetList.setRowHeight(easy?24:17);
+        if(easy){
+            fullVisible.clear();
+            for(auto* c:getChildren())if(c->isVisible() && c!=&easyButton){
+                fullVisible.push_back(c);c->setVisible(false);
+            }
+            disarmPresetButtons();presetStatus.setText({},juce::dontSendNotification);
+            refreshPresets();
+        }else{
+            for(auto* c:getChildren())if(c!=&easyButton)
+                c->setVisible(std::find(fullVisible.begin(),fullVisible.end(),c)!=fullVisible.end());
+            fullVisible.clear();
+        }
+        resized();repaint();
+    }
     // Loads a factory patch by its index.
     void applyPatch(int index) {if(index>=0&&index<int(synthPatches().size()))applyPreset(index);}
     // Loads a preset from the list: every synth parameter except those
@@ -871,6 +911,7 @@ public:
         filterPresets();syncCurrentPreset(true);
     }
     void paint(juce::Graphics& g) override {
+        if(easyMode){paintEasy(g);return;}
         const bool studio=studioSurface::enabled(*this);
         if(studio) {
             g.fillAll(juce::Colour(0xff0d0c0c));
@@ -910,11 +951,13 @@ public:
         }
     }
     void resized() override {
+        if(easyMode){layoutEasy();return;}
         auto top=getLocalBounds().removeFromTop(26);
-        on->setBounds(top.removeFromLeft(80).reduced(0,1));top.removeFromLeft(6);
-        type->setBounds(top.removeFromLeft(298).reduced(0,1));top.removeFromLeft(6);
+        easyButton.setBounds(top.removeFromRight(66).reduced(0,1));top.removeFromRight(3);
+        on->setBounds(top.removeFromLeft(72).reduced(0,1));top.removeFromLeft(6);
+        type->setBounds(top.removeFromLeft(258).reduced(0,1));top.removeFromLeft(6);
         character->setBounds(top.removeFromLeft(124).reduced(0,2));top.removeFromLeft(6);
-        source->setBounds(top.removeFromLeft(118).reduced(0,1));top.removeFromLeft(6);
+        source->setBounds(top.removeFromLeft(112).reduced(0,1));top.removeFromLeft(6);
         insert->setBounds(top.removeFromLeft(118).reduced(0,1));top.removeFromLeft(6);
         presetPrev.setBounds(top.removeFromLeft(16).reduced(2,6));top.removeFromLeft(2);presetButton.setBounds(top.removeFromLeft(104).reduced(0,1));top.removeFromLeft(2);
         presetNext.setBounds(top.removeFromLeft(16).reduced(2,6));top.removeFromLeft(6);
@@ -1130,7 +1173,7 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
         if(now!=shownCapture){shownCapture=now;repaint();}
     }
     void mouseDown(const juce::MouseEvent& e) override {
-        if(!e.mods.isPopupMenu() || e.eventComponent==nullptr || e.eventComponent==this)return;
+        if(easyMode || !e.mods.isPopupMenu() || e.eventComponent==nullptr || e.eventComponent==this)return;
         const int target=modTargetFor(e.eventComponent->getComponentID());if(target<=0)return;
         juce::PopupMenu menu;const auto sources=synthModSourceNamesB();const auto name=synthModTargetNamesB()[target];
         menu.addSectionHeader("MODULATE "+name.toUpperCase()+" WITH");
@@ -1154,6 +1197,7 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
     // Shows each oscillator's Wave or Sample controls, and the character
     // tooltip of the selected type. Called on layout, patch loads and by the timer.
     void updateModes() {
+        if(easyMode)return;
         for(int o=0;o<synthOscCount;++o){
             auto& p=oscPanels[size_t(o)];const bool sample=state.getRawParameterValue(synthOscID(o,"Mode"))->load()>.5f;
             p.table->sync();
@@ -1172,6 +1216,64 @@ static const std::array<std::pair<const char*,int>,8> direct{{{"synthFM",targetF
         character->setTooltip(juce::String(tips[juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()))])+". At 0 % every type is the plain voice.");
     }
 private:
+    std::array<Knob*,11> easyKnobs() const {
+        return {filterKnobs[0],filterKnobs[1],filterKnobs[2],envKnobs[0][0],envKnobs[0][1],envKnobs[0][2],envKnobs[0][3],
+                masterKnobs[4],masterKnobs[1],masterKnobs[2],masterKnobs[0]};
+    }
+    std::array<juce::Rectangle<int>,4> easyPanels() const {
+        auto r=getLocalBounds().withTrimmedTop(40);
+        const auto browser=r.removeFromLeft(364);r.removeFromLeft(8);
+        const auto master=r.removeFromBottom(148);r.removeFromBottom(8);
+        const auto tone=r.removeFromLeft((r.getWidth()-8)/2);r.removeFromLeft(8);
+        return {browser,tone,r,master};
+    }
+    void paintEasy(juce::Graphics& g) {
+        const auto areas=easyPanels();
+        const char* titles[]{"PRESETS","TONE","AMP ENVELOPE","TRACKING & OUTPUT"};
+        g.fillAll(juce::Colour(0xff0e0d0d));
+        studioSurface::plate(g,getLocalBounds().withHeight(32).toFloat());
+        for(size_t i=0;i<areas.size();++i){
+            studioSurface::plate(g,areas[i].toFloat());
+            auto r=areas[i].reduced(14,8).removeFromTop(22);
+            g.setColour(studioSurface::gold);g.setFont(juce::FontOptions(13.f,juce::Font::bold));
+            g.drawText(titles[i],r,juce::Justification::centredLeft);
+            if(i==2){
+                g.setColour(mutedColour);g.setFont(juce::FontOptions(12.f));
+                g.drawText(presetShownText=="PRESETS"?"":presetShownText,r.withTrimmedLeft(125),juce::Justification::centredRight);
+            }
+        }
+    }
+    void layoutEasy() {
+        const auto place=[](juce::Component* c,juce::Rectangle<int> r){c->setBounds(r);c->setVisible(true);};
+        auto headerBar=getLocalBounds().removeFromTop(32).reduced(2);
+        const auto left=[&](juce::Component* c,int width){place(c,headerBar.removeFromLeft(width));headerBar.removeFromLeft(6);};
+        left(on,90);left(type,320);left(character,150);left(source,126);left(insert,178);left(output,160);
+        place(&easyButton,headerBar);
+        const auto panels=easyPanels();
+        auto browser=panels[0].reduced(12,9);
+        auto head=browser.removeFromTop(22);
+        place(&presetUndo,head.removeFromRight(94));head.removeFromRight(8);
+        place(&presetNext,head.removeFromRight(26).reduced(4,3));place(&presetPrev,head.removeFromRight(26).reduced(4,3));
+        browser.removeFromTop(8);
+        auto choices=browser.removeFromTop(26);place(&presetBank,choices.removeFromLeft(166));choices.removeFromLeft(8);place(&presetType,choices);
+        browser.removeFromTop(6);place(&presetSearch,browser.removeFromTop(25));browser.removeFromTop(6);
+        place(&presetStatus,browser.removeFromBottom(23));browser.removeFromBottom(3);place(&presetList,browser);
+        const auto knobs=easyKnobs();
+        const auto row=[&](juce::Rectangle<int> area,int first,int count){
+            for(int i=0;i<count;++i)place(knobs[size_t(first+i)],area.removeFromLeft(area.getWidth()/(count-i)).reduced(3,0));
+        };
+        auto tone=panels[1].reduced(12,8);
+        auto switches=tone.removeFromTop(23);place(filterType,switches.removeFromRight(160));switches.removeFromRight(6);place(filterOn,switches.removeFromRight(82));
+        tone.removeFromTop(8);place(&filter,tone.removeFromTop(80));tone.removeFromTop(10);
+        row(tone,0,3);
+        auto env=panels[2].reduced(12,8).withTrimmedTop(31);
+        place(&ampEnvelope,env.removeFromTop(80));env.removeFromTop(10);row(env,3,4);
+        auto master=panels[3].reduced(12,8);master.removeFromTop(25);
+        place(&scope,master.removeFromLeft(294));master.removeFromLeft(10);
+        header[1]->setCompact();header[1]->setIncDec(" OCT");
+        place(header[1],master.removeFromLeft(84).withSizeKeepingCentre(84,28));
+        master.removeFromLeft(6);row(master,7,4);
+    }
     // Panels: three oscillators and the filter across the top; envelopes,
     // LFOs, the matrix, sub / noise and scope / master across the bottom.
     std::array<std::pair<juce::Rectangle<int>,const char*>,10> panels() const {
@@ -1195,6 +1297,7 @@ private:
     juce::Rectangle<int> presetPanel() const {const auto p=panels();return p[4].first.getUnion(p[8].first);}
     // 0: envelopes, LFOs, matrix, sub / noise. 1: the effect rack. 2: the preset browser.
     void setLowerView(int view) {
+        if(easyMode)setEasyMode(false);
         lowerView=juce::jlimit(0,2,view);
         fxButton.setToggleState(lowerView==1,juce::dontSendNotification);presetButton.setToggleState(lowerView==2,juce::dontSendNotification);
         for(auto* c:voiceView)c->setVisible(lowerView==0);
@@ -1250,7 +1353,7 @@ private:
         bool edited=false;for(const auto& [parameter,normal]:presetTargets)edited=edited||std::abs(parameter->getValue()-normal)>1e-5f;
         presetEdited=edited;
         const auto text=currentPreset.isEmpty()?juce::String("PRESETS"):currentPreset+(edited?" *":"");
-        if(text!=presetShownText){presetShownText=text;presetButton.setButtonText(text);
+        if(text!=presetShownText){presetShownText=text;if(easyMode)repaint();presetButton.setButtonText(text);
             presetButton.setTooltip(currentPreset.isEmpty()?juce::String("Open the preset browser"):"Loaded preset: "+currentPreset+(edited?" (changed since it was loaded)":"")+". Press to open the preset browser.");}
     }
     void selectCurrentRow() {
@@ -1306,6 +1409,11 @@ private:
     }
     void timerCallback() override {
         if(!isShowing())return;
+        easyButton.setEnabled(easyMode || processor.synthCaptureEngine().currentState()==SynthCapture::idle);
+        if(easyMode){
+            updateCapture();syncCurrentPreset(false);updateModulatedKnobs();
+            filter.repaint();ampEnvelope.repaint();scope.repaint();return;
+        }
         if(effectOrder()!=shownFxOrder){resized();repaint();}   // a preset, the host or A/B changed the rack's order
         if(const int t=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));t!=shownType){shownType=t;repaint();}
         updateModes();
@@ -1353,6 +1461,7 @@ private:
     SynthLook look;   // declared first: destroyed after every child that uses it
     ChimeraProcessor& processor;juce::AudioProcessorValueTreeState& state;
     std::vector<std::unique_ptr<juce::Component>> owned;std::vector<juce::Component*> children;std::vector<Knob*> header;
+    juce::TextButton easyButton{"EASY"};bool easyMode{};std::vector<juce::Component*> fullVisible;
     int shownType{};   // the engine whose panel and strip are drawn
     juce::Component* on{};juce::Component* type{};juce::Component* output{};juce::Slider* character{};juce::Component* source{};juce::Component* insert{};
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> characterAttachment;
