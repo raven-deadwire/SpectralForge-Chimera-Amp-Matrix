@@ -19,7 +19,7 @@ inline void run(const juce::File& directory) {
         require(raw!=nullptr,"Missing mixer state");
         return raw->load();
     };
-    const auto near=[](float first,float second){return std::abs(first-second)<.001f;};
+    const auto withinTolerance=[](float first,float second){return std::abs(first-second)<.001f;};
     for(const auto* key:{"mode","gateon","ampon1","ampon2","ampon3","cab1","cab2","cab3",
                          "liveLimiterOn","limiterMode","roomOn","input","output","cabtype1","cabBtype1"})set(key,0);
     p.setRateAndBufferSizeDetails(48000,frames);
@@ -79,14 +79,14 @@ inline void run(const juce::File& directory) {
     slider("liveLimiterCeiling").setValue(-12.,juce::sendNotificationSync);
     const float limited=play(96,.76f);
     const float ceiling=juce::Decibels::decibelsToGain(-12.f);
-    require(near(value("liveLimiterCeiling"),-12.f) && limited>ceiling*.92f && limited<=ceiling+.0001f,
+    require(withinTolerance(value("liveLimiterCeiling"),-12.f) && limited>ceiling*.92f && limited<=ceiling+.0001f,
             "Mixer ceiling did not limit the actual output");
     require(panel.reductionTenths()>0 && p.commonDynamics().limitReduction.load()>0.f,
             "Audible limiting did not register on the master strip");
     require(p.outputLoudness().integrated()>LoudnessMeter::silent,"Loudness did not accumulate");
     click("resetLoudness");
     play(1,0.f);
-    require(p.outputLoudness().integrated()==LoudnessMeter::silent && near(value("liveLimiterCeiling"),-12.f),
+    require(p.outputLoudness().integrated()==LoudnessMeter::silent && withinTolerance(value("liveLimiterCeiling"),-12.f),
             "Reset failed to clear the reading or changed the ceiling");
     set("limiterMode",1);panel.refresh();
     require(!panel.truePeakMode(),"Mixer announced true peak before the DSP switched");
@@ -101,7 +101,7 @@ inline void run(const juce::File& directory) {
     set("ocab1_Aon",0);set("ocab1_Bon",1);panel.refresh();
     require(!slider("cabblend1").isEnabled() && panel.blendCaption()=="MIC B ONLY","Missing single-mic B state");
     set("ocab1_Aon",1);panel.refresh();
-    require(slider("cabblend1").isEnabled() && near(value("cabblend1"),.63f),"Mic activation lost the stored blend");
+    require(slider("cabblend1").isEnabled() && withinTolerance(value("cabblend1"),.63f),"Mic activation lost the stored blend");
     set("ocab1_Bon",0);set("ampon1",1);set("roomOn",1);set("roomSend1",33);set("roomReturn",-8);
     set("input",1.5f);set("output",-2.f);set("rigFader1",-2.5f);
     p.setAmpModel(0,spectralforge::firstOriginalAmpModel);
@@ -127,9 +127,9 @@ inline void run(const juce::File& directory) {
     require(value("solo3")<.5f,"Matrix did not clear the third solo");
     set("ampon1",1);panel.refresh();
     require(slider("lowampmix").isEnabled() && slider("roomSend1").isEnabled()
-            && near(value("lowampmix"),.44f) && near(value("roomSend1"),24),"Restoring LOW lost the saved blend or send");
+            && withinTolerance(value("lowampmix"),.44f) && withinTolerance(value("roomSend1"),24),"Restoring LOW lost the saved blend or send");
     set("lowampmix",0);panel.refresh();
-    require(slider("lowampmix").isEnabled() && !slider("roomSend1").isEnabled() && near(value("roomSend1"),24),
+    require(slider("lowampmix").isEnabled() && !slider("roomSend1").isEnabled() && withinTolerance(value("roomSend1"),24),
             "A zero LOW amp blend should leave mix editable and keep the dormant send");
     set("lowampmix",.44f);set("ampon3",1);set("rigFader1",-1.f);set("rigFader3",-3.f);
     set("roomSend3",43);set("postParallel",1);set("postBlend",.40f);set("x1",135);set("x2",1450);

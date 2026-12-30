@@ -41,35 +41,35 @@ inline void run() {
         }
         return b.getRMSLevel(0,0,frames);
     };
-    const auto near=[](float value,float expected){
+    const auto withinTolerance=[](float value,float expected){
         return std::abs(value-expected)<.003f*expected;
     };
     const auto minusSix=juce::Decibels::decibelsToGain(-6.f);
     const auto legacy=play();
     check(legacy>.0001f && p.rigMeter(0)==0.f,"Mixer metered with no observer or legacy fixture was silent");
     set("rigFader1",-6);p.observeRigLevels(true);
-    check(near(play(2,64),legacy*minusSix),"Legacy fader did not reduce RMS by 6 dB");
+    check(withinTolerance(play(2,64),legacy*minusSix),"Legacy fader did not reduce RMS by 6 dB");
     const auto peak=p.rigMeter(0);
     check(peak>0 && p.rigMeter(1)==0.f && p.rigMeter(2)==0.f,"Classic metered the wrong lanes");
     set("rigFader1",0);p.observeRigLevels(true);p.observeRigLevels(false);
-    check(near(play(),legacy) && near(p.rigMeter(0)*minusSix,peak),"Lane meter ignored fader or lost a second observer");
+    check(withinTolerance(play(),legacy) && withinTolerance(p.rigMeter(0)*minusSix,peak),"Lane meter ignored fader or lost a second observer");
 
     set(ampNativeEnabledID(0),1);
     const auto native=play();
-    check(near(native*juce::Decibels::decibelsToGain(-3.f),legacy),"Native path inherited legacy Level");
+    check(withinTolerance(native*juce::Decibels::decibelsToGain(-3.f),legacy),"Native path inherited legacy Level");
     set("rigFader1",-6);
-    check(near(play(),native*minusSix),"Native fader did not reduce RMS by 6 dB");
+    check(withinTolerance(play(),native*minusSix),"Native fader did not reduce RMS by 6 dB");
     set("rigFader1",0);set("mode",1);set("dualtype",0);set("dualblend",.5f);
     // Ignore the amp/cab switch transient, since held peaks decay over 400 ms.
     p.observeRigLevels(false);play();p.observeRigLevels(true);
     const auto dual=play(2,64);
     std::cout<<"MEASURE RMS legacy "<<legacy<<" native "<<native<<" dual "<<dual
              <<" peak 1 "<<p.rigMeter(0)<<" peak 2 "<<p.rigMeter(1)<<"\n";
-    check(near(dual,native) && near(p.rigMeter(0),p.rigMeter(1)),"Dual weights or lane meters disagree");
+    check(withinTolerance(dual,native) && withinTolerance(p.rigMeter(0),p.rigMeter(1)),"Dual weights or lane meters disagree");
     set("rigFader2",-6);
-    check(near(play(),dual*(1.f+minusSix)*.5f),"Second fader changed first rig");
+    check(withinTolerance(play(),dual*(1.f+minusSix)*.5f),"Second fader changed first rig");
     set("solo2",1);
-    check(near(play(),dual*minusSix*.5f),"Solo changed blend weight or passed another rig");
+    check(withinTolerance(play(),dual*minusSix*.5f),"Solo changed blend weight or passed another rig");
     set("mute2",1);
     check(play()<1.e-6f,"Muted solo lane leaked into the main mix");
     set("mute2",0);set("solo2",0);set("rigFader2",0);set("polarity2",1);
@@ -79,7 +79,7 @@ inline void run() {
     check(high>.0001f && p.rigMeter(2)>0.f,"Matrix high band did not play");
     p.observeRigLevels(false);const auto frozen=p.rigMeter(2);
     set("rigFader3",-6);
-    check(near(play(16),high*minusSix) && p.rigMeter(2)==frozen,"Third fader or observer shutdown failed");
+    check(withinTolerance(play(16),high*minusSix) && p.rigMeter(2)==frozen,"Third fader or observer shutdown failed");
 
     set("rigFader1",-22.6f);set("rigFader2",4.3f);
     juce::MemoryBlock saved;
