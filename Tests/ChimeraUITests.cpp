@@ -650,10 +650,11 @@ int main(int argc, char** argv)
     {
         // Processor serialization is independent of a native window/display.
         // Keep this a separately named test; it does not satisfy the UI gate.
-        if(argc==3 && juce::String(argv[1])=="--native-state-only") {
+        if(argc==3 && (juce::String(argv[1])=="--native-state-only" || juce::String(argv[1])=="--board-state-only")) {
             const juce::File directory(argv[2]);
             require(directory.createDirectory().wasOk(),"Cannot create native state evidence directory");
-            nativeStateTests::run(directory);
+            if(juce::String(argv[1])=="--board-state-only")runBoardStateTests(directory);
+            else nativeStateTests::run(directory);
             return 0;
         }
         if(argc==3 && juce::String(argv[1])=="--artwork-only") {
@@ -938,7 +939,7 @@ int main(int argc, char** argv)
                     for(auto* child:canvas->getChildren())if(child->isVisible())
                         require(editor.getLocalBounds().contains(editor.getLocalArea(child,child->getLocalBounds())),"FX page control outside editor");
                     if(juce::String(tab)=="PRE") {
-                        auto* board=canvas->findChildWithID("universalPedalBoard");require(board && board->isVisible(),"PRE does not display the current five-slot board");
+                        auto* board=canvas->findChildWithID("universalPedalBoard");require(board && board->isVisible(),"PRE does not display the current board");
                         for(const auto* id:{"legacyPreControls","boardEnabled","preorder","gainorder"})
                             if(auto* obsolete=canvas->findChildWithID(id))require(!obsolete->isVisible(),"Obsolete PRE control is visible");
                         for(int batch=0;batch<8;++batch) {
@@ -1009,7 +1010,7 @@ int main(int argc, char** argv)
                 for(auto* child:board->getChildren())if(child->isVisible()) {
                     require(board->getLocalBounds().contains(child->getBounds()),"Detail control outside the fixed board bounds");
                     require(editor.getLocalBounds().contains(editor.getLocalArea(child,child->getLocalBounds())),"Detail control outside scaled editor");
-                    if(auto* button=dynamic_cast<juce::TextButton*>(child);button && button->getButtonText()=="BACK TO 5 PEDALS")canReturn=button->isEnabled();
+                    if(auto* button=dynamic_cast<juce::TextButton*>(child);button && button->getButtonText()=="BACK TO PEDALS")canReturn=button->isEnabled();
                 }
                 std::vector<juce::Slider*> sliders;pedalMenuTests::visibleSliders(*board,sliders);
                 for(auto* slider:sliders) {
@@ -1019,8 +1020,8 @@ int main(int argc, char** argv)
                 require(canReturn && (int)sliders.size()==expectedControls+1,"Detail panel is missing controls or its return action"); // Includes LOW TAP.
             };
             clickBoardButton("DETAIL / MIDI");checkDetailPanel(3);saveSnapshot(editor,directory,"Universal-detail");
-            // Capture every newly added pitch type in the same five-slot board.
-            clickBoardButton("BACK TO 5 PEDALS");
+            // Capture every newly added pitch type on the same board page.
+            clickBoardButton("BACK TO PEDALS");
             universal.setPedalModel(0,38);universal.setPedalModel(1,39);
             {juce::AudioBuffer<float> audio(2,256);audio.clear();juce::MidiBuffer midi;universal.processBlock(audio,midi);}
             juce::MessageManager::getInstance()->runDispatchLoopUntil(160);saveSnapshot(editor,directory,"Correction-octavers");
@@ -1030,7 +1031,7 @@ int main(int argc, char** argv)
             clickBoardButton("ALL CONTROLS");checkDetailPanel(12);saveSnapshot(editor,directory,"Correction-EQ-detail");
             editor.setSize(885,585);juce::MessageManager::getInstance()->runDispatchLoopUntil(80);checkDetailPanel(12);saveSnapshot(editor,directory,"Correction-EQ-detail-75pct");
             editor.setSize(1180,780);
-            clickBoardButton("BACK TO 5 PEDALS");
+            clickBoardButton("BACK TO PEDALS");
             const int fourControlModels[]{27,21,19,15,28};
             for(int owner=0;owner<5;++owner)universal.setPedalModel(owner,fourControlModels[owner]);
             set(universal,spectralforge::pedalBypassID(2,19),1);
@@ -1043,7 +1044,7 @@ int main(int argc, char** argv)
             editor.setSize(885,585);juce::MessageManager::getInstance()->runDispatchLoopUntil(80);checkDetailPanel(4);
             saveSnapshot(editor,directory,"Correction-four-knobs-detail-75pct");
             editor.setSize(1180,780);
-            clickBoardButton("BACK TO 5 PEDALS");
+            clickBoardButton("BACK TO PEDALS");
             const int fiveControlModels[]{6,8,12,14,20};
             for(int owner=0;owner<5;++owner)universal.setPedalModel(owner,fiveControlModels[owner]);
             set(universal,spectralforge::pedalBypassID(2,12),1);
@@ -1060,7 +1061,7 @@ int main(int argc, char** argv)
                 spectrumEntry->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(100);checkDetailPanel(5);
                 pedalMenuTests::checkFiveKnobLayout(*board,0,fiveControlModels[0],&editor);
                 saveSnapshot(editor,directory,scale?"Correction-five-knobs-detail-75pct":"Correction-five-knobs-detail");
-                clickBoardButton("BACK TO 5 PEDALS");
+                clickBoardButton("BACK TO PEDALS");
             }
             editor.setSize(1180,780);
             std::cout<<"PASS: actual pedal detail/return actions and all 12 EQ controls inside the fixed board at 100/75 percent\n";

@@ -1359,11 +1359,12 @@ void controllerBoost() {
     const auto full=runBoost(boostOnly);
     const auto& a=full.analysis;const auto* step=stepOf(full.status,P::boost);
     check(full.status.phase==P::done && full.status.passes==std::vector<P>{P::boost} && step && step->changed && step->result.contains("Green Drive in slot 5"),"Boost pass did not run or report");
-    // The default board order puts owner 5 last, right before the amp.
+    // The untouched board preserves the released boost position.
     const auto id=[](int c){return spectralforge::pedalControlID(4,boostPedalModel,c);};
     check(a.engaged && near(value(full.values,spectralforge::pedalModelID(4)),float(boostPedalModel),.01f) && value(full.values,spectralforge::pedalBypassID(4,boostPedalModel))<.5f
           && near(value(full.values,id(0)),a.setting.drive,.011f) && near(value(full.values,id(1)),a.setting.tone,.011f) && near(value(full.values,id(2)),a.setting.level,.011f),"Applied boost does not match the analysis");
-    for(int owner=0;owner<4;++owner)check(value(full.values,spectralforge::pedalModelID(owner))==value(full.before,spectralforge::pedalModelID(owner)),"Another board slot changed");
+    for(int owner=0;owner<spectralforge::pedalBoardCapacity;++owner)if(owner!=4)
+        check(value(full.values,spectralforge::pedalModelID(owner))==value(full.before,spectralforge::pedalModelID(owner)),"Another board slot changed");
     bool undone=true;for(size_t i=0;i<full.before.size();++i)undone&=near(full.undone[i],full.before[i],1e-6f);
     check(undone,"UNDO AUTO did not remove the boost");
     // Strength scales the drive and the level change in dB.
@@ -1385,6 +1386,18 @@ void controllerBoost() {
     check(stepOf(drive.status,P::boost)->result.contains("already on the board") && drive.values==drive.before,"A boost was added next to a drive");
     const auto chorus=runBoost(boostOnly,setter(spectralforge::pedalModelID(4),32)); // Classic Chorus
     check(stepOf(chorus.status,P::boost)->result.contains("no free board slot") && chorus.values==chorus.before,"A boost went before a later pedal");
+    const auto extended=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalModel(9,32);p.movePedalTo(6,9);});
+    const auto* extendedStep=stepOf(extended.status,P::boost);
+    check(extendedStep && extendedStep->changed && extendedStep->result.contains("Green Drive in slot 10")
+          && value(extended.values,spectralforge::pedalModelID(6))==boostPedalModel
+          && value(extended.values,spectralforge::pedalModelID(9))==32,
+          "Extended PRE boost did not follow the owner at position ten");
+    const auto extraDrive=runBoost(boostOnly,setter(spectralforge::pedalModelID(8),3));
+    check(stepOf(extraDrive.status,P::boost) && stepOf(extraDrive.status,P::boost)->result.contains("already on the board")
+          && extraDrive.values==extraDrive.before,"Boost ignored a drive on the second PRE page");
+    const auto parallel=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalParallel(true);});
+    check(stepOf(parallel.status,P::boost) && !stepOf(parallel.status,P::boost)->changed && parallel.values==parallel.before,
+          "Auto Set inserted a boost in a single branch of the parallel board");
     const auto dual=runBoost(boostOnly,setter("mode",1));
     check(stepOf(dual.status,P::boost)->result.contains("Dual and Matrix") && dual.values==dual.before,"Dual routing got a boost");
     std::cout<<"MEASURE auto set boost controller: "<<step->result<<'\n';

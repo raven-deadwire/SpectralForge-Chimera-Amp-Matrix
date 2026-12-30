@@ -228,7 +228,7 @@ public:
             const auto add=[&](const juce::String& id){if(const auto* n=current.find(id))visible.push_back(*n);};
             // This strip is an editing workflow. The unabridged routing model
             // remains in current and is inspected in the separate graph.
-            bool preActive=false;for(const auto& n:current.nodes)if(n.id.startsWith("pre."))preActive|=n.active;
+            bool preActive=false;for(const auto& n:current.nodes)if(n.id.startsWith("pre.") && n.id!="pre.merge")preActive|=n.active;
             visible.push_back({"pre","PRE",preActive?"ACTIVE":"BYPASSED","Open the PRE pedalboard.",Target::pre,-1,-1,preActive});
             const juce::String modeName=current.mode==0?"CLASSIC":current.mode==1?(current.dualCross?"DUAL CROSSOVER":"DUAL BLEND"):"MATRIX";
             bool headActive=false,cabActive=false;
@@ -325,7 +325,14 @@ public:
             const auto* a=current.find(e.from);const auto* b=current.find(e.to);if(!a||!b)continue;
             const auto from=a->bounds.toFloat(),to=b->bounds.toFloat();juce::Path path;
             auto start=from.getCentre(),end=to.getCentre();
-            if(e.tap && e.to=="gate"){
+            if(e.tap && e.to=="clean") {
+                // The dashed LOW feed uses the gap below the tapped row,
+                // then runs down the clear channel to the left of slot 6.
+                start={from.getCentreX(),from.getBottom()};end={to.getCentreX(),to.getY()};
+                const auto y=from.getY()<70.f?91.f:151.f;
+                path.startNewSubPath(start);path.lineTo(start.x,y);
+                path.lineTo(306.f,y);path.lineTo(306.f,151.f);path.lineTo(end.x,151.f);path.lineTo(end);
+            }else if(e.tap && e.to=="gate"){
                 start={from.getX(),from.getCentreY()};end={to.getX(),to.getCentreY()};
                 path.startNewSubPath(start);path.lineTo(2.f,start.y);path.lineTo(2.f,end.y);path.lineTo(end);
             }else if(e.from=="merge" && e.to=="gate"){
@@ -336,7 +343,10 @@ public:
                 path.startNewSubPath(start);path.lineTo(1110.f,start.y);path.lineTo(1110.f,end.y);path.lineTo(end);
             }else if(e.to=="split"){
                 start={from.getRight(),from.getCentreY()};end={to.getX(),to.getCentreY()};path.startNewSubPath(start);
-                path.lineTo(1128.f,start.y);path.lineTo(1128.f,280.f);path.lineTo(1116.f,280.f);path.startNewSubPath(1104.f,280.f);path.lineTo(6.f,280.f);path.lineTo(6.f,end.y);path.lineTo(end);
+                // Clear the single rig at y=270 or pass between the multi-rig rows.
+                const float y=current.mode==0?250.f:280.f;
+                path.lineTo(1128.f,start.y);path.lineTo(1128.f,y);path.lineTo(1116.f,y);
+                path.startNewSubPath(1104.f,y);path.lineTo(6.f,y);path.lineTo(6.f,end.y);path.lineTo(end);
             }else if(to.getY()==from.getY() && to.getX()<from.getX()){
                 start={from.getX(),from.getCentreY()};end={to.getRight(),to.getCentreY()};path.startNewSubPath(start);path.lineTo(end);
             }else if(to.getX()>from.getX()){start=juce::Point<float>(from.getRight(),from.getCentreY());end=juce::Point<float>(to.getX(),to.getCentreY());path.startNewSubPath(start);const float x=(start.x+end.x)*.5f;path.lineTo(x,start.y);path.lineTo(x,end.y);path.lineTo(end);}
@@ -434,7 +444,7 @@ private:
     }
     // Restore/automation notifications must refresh topology even before the
     // editor timer or ComboBox attachments deliver their presentation update.
-    static constexpr std::array<const char*,4> routingParameters{{"gateAfterRig","expAfterRig","mode","dualtype"}};
+    static constexpr std::array<const char*,6> routingParameters{{"gateAfterRig","expAfterRig","mode","dualtype","boardParallel","boardEnabled"}};
     ChimeraProcessor& processor;bool compact;juce::String selected;
     juce::String dragId;juce::Point<int> dragPoint;int dropSlot{-1};
     spectralforge::signalPath::Snapshot current;

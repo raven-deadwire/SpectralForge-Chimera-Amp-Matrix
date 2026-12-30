@@ -977,7 +977,7 @@ void ChimeraEditor::updateModeUI()
     lastBoostAfterDrive=gainOrder.getSelectedId()==2;if(lastBoostAfterDrive)std::swap(pedalOrder[3],pedalOrder[4]);
     lastBoardEnabled=processor.parameters().getRawParameterValue("boardEnabled")->load()>.5f;
     preEngineStatus.setVisible(page==1 && !tunerViewOpen);
-    preEngineStatus.setText("5-SLOT PRE  /  select and edit each pedal",juce::dontSendNotification);
+    preEngineStatus.setText("10-SLOT PRE    /    Drag a title to reorder. Drop on the other parallel path to swap.",juce::dontSendNotification);
     boardPanel.setVisible(page==1 && !tunerViewOpen);
     preOrder.setVisible(false);gainOrder.setVisible(false);
     const int nextMode=(int)processor.parameters().getRawParameterValue("mode")->load();

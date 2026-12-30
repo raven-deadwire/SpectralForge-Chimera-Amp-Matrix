@@ -75,7 +75,9 @@ assert actual == expected, f"model count contract mismatch: expected {expected},
 expected_presets = CONTRACT["preset_counts"]
 actual_presets = {"factory": factory_count, "signature": signature_count, "total": preset_total}
 assert actual_presets == expected_presets, f"preset count contract mismatch: expected {expected_presets}, got {actual_presets}"
-assert CONTRACT["pre_board_capacity"] == 5, "PRE board capacity contract changed"
+capacity = re.search(r"\bpedalBoardCapacity\s*=\s*(\d+)", pedal)
+assert capacity and int(capacity.group(1)) == CONTRACT["pre_board_capacity"] == 10, "PRE board capacity contract changed"
+assert re.search(r"\breleasedPedalBoardCapacity\s*=\s*5\b", pedal), "Released PRE owner count changed"
 assert "Bassman Valve" not in presets, "Preset descriptions retain the stale pre-catalog Bassman Valve alias"
 for preset_name in ("Finger Round", "G+B Air / Weight", "B+B Warm / Definition"):
     assert re.search(r'\{"' + re.escape(preset_name) + r'"[^\n]+"[^\n]*Vintage Valve', presets), \

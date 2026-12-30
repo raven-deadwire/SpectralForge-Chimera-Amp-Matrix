@@ -34,7 +34,29 @@ inline void topology(ChimeraProcessor& p) {
         if(mode==2){require(edge(s,"low.comp","low.di")&&edge(s,"low.comp","amp.context3")&&edge(s,"amp.context3","cab.context3")&&edge(s,"cab.context3","low.blend")&&edge(s,"low.di","low.blend")&&edge(s,"low.blend","level.context3"),"Matrix LOW branch/blend order differs from DSP");require(!edge(s,"split","amp.context3"),"Wet PRE falsely feeds LOW");}
     }
     set(p,"mode",2);set(p,"boardLowTap",0);auto s=read(p);require(edge(s,"transpose","clean"),"Tap zero is not before PRE");
-    const auto board=p.pedalBoardState();set(p,"boardLowTap",5);s=read(p);require(edge(s,"pre.owner"+juce::String(board.order[4]),"clean"),"Tap five is not after PRE");
+    const auto board=p.pedalBoardState();set(p,"boardLowTap",5);s=read(p);require(edge(s,"pre.owner"+juce::String(board.order[4]),"clean"),"Tap five is not after PRE position five");
+    p.movePedalTo(board.order[9],4);p.setPedalLowTap(10);s=read(p);
+    auto previous=juce::String("transpose");
+    for(const int owner:p.pedalBoardState().order) {
+        const auto current="pre.owner"+juce::String(owner);
+        require(edge(s,previous,current),"Routing omitted a PRE position or did not follow a cross-page move");
+        previous=current;
+    }
+    require(edge(s,previous,"split") && edge(s,previous,"clean"),"Tap ten is not aligned with the end of PRE");
+    p.setPedalParallel(true);s=read(p);
+    const auto parallel=p.pedalBoardState();
+    const auto ownerAt=[&](int i){return "pre.owner"+juce::String(parallel.order[size_t(i)]);};
+    for(int start:{0,5}) {
+        require(edge(s,"transpose",ownerAt(start)) && edge(s,ownerAt(start+4),"pre.merge"),"Parallel PRE branch is not connected to input and mix");
+        for(int i=start;i<start+4;++i)require(edge(s,ownerAt(i),ownerAt(i+1)),"Parallel PRE branch order changed");
+    }
+    require(!edge(s,ownerAt(4),ownerAt(5)) && edge(s,"pre.merge","split") && edge(s,"pre.merge","clean"),
+            "Parallel routing or final LOW tap still follows the series board");
+    for(int tap:{1,5,6,9}) {
+        p.setPedalLowTap(tap);s=read(p);
+        require(edge(s,ownerAt(tap-1),"clean"),"Parallel LOW tap did not follow its branch");
+    }
+    p.setPedalParallel(false);
     set(p,"boardEnabled",0);set(p,"preorder",0);set(p,"gainorder",1);s=read(p);require(edge(s,"pre.legacy3","pre.legacy4")&&edge(s,"pre.legacy4","clean")&&edge(s,"pre.legacy0","pre.legacy6"),"Legacy PRE order/tap differs from DSP");
     set(p,"gateAfterRig",1);s=read(p);require(edge(s,"merge","gate")&&edge(s,"gate","tone.eq")&&edge(s,"input","gate"),"Post gate/detector displayed at wrong point");
     // Gate 2 takes the side opposite the main gate; the Expander has its own.

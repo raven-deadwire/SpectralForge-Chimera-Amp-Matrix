@@ -5,7 +5,7 @@
 #include <cmath>
 #include <juce_core/juce_core.h>
 namespace spectralforge {
-inline constexpr int pedalBoardCapacity=5, pedalMaxControls=12, pedalModelCount=52;
+inline constexpr int releasedPedalBoardCapacity=5, pedalBoardCapacity=10, pedalMaxControls=12, pedalModelCount=52;
 // Models below this keep their parameters in the released layout; later ones append (PedalBoardParameters.h).
 inline constexpr int releasedPedalModelCount=40;
 struct PedalControlSpec { const char* id; const char* label; float minimum, maximum, initial, interval; bool connected; const char* choices; };
@@ -70,9 +70,81 @@ inline juce::String pedalModelID(int owner) { return "board"+juce::String(owner)
 inline juce::String pedalBypassID(int owner,int model) { return "board"+juce::String(owner)+"_m"+juce::String(model)+"_bypass"; }
 inline juce::String pedalOrderID(int position) { return "boardOrder"+juce::String(position); }
 struct PedalInstanceState { int model{}; bool bypass{}; std::array<float,pedalMaxControls> controls{}; };
-struct PedalBoardState { bool enabled{}; int lowTap{2}; std::array<int,pedalBoardCapacity> order{0,1,2,3,4}; std::array<PedalInstanceState,pedalBoardCapacity> instances{}; };
-inline PedalInstanceState defaultPedalInstance(int model) { PedalInstanceState s; s.model=juce::jlimit(0,pedalModelCount-1,model); const auto& m=pedalModel(s.model); for(int i=0;i<m.controlCount;++i)s.controls[(size_t)i]=m.controls[(size_t)i].initial; return s; }
-// Fail closed: invalid/duplicate order entries are filled with unused owners.
-inline void sanitisePedalBoard(PedalBoardState& state) { std::array<bool,5> seen{}; for(auto& id:state.order) { if(id<0 || id>=5 || seen[(size_t)id])id=-1; else seen[(size_t)id]=true; } for(auto& id:state.order)if(id<0)for(int j=0;j<5;++j)if(!seen[(size_t)j]) { id=j;seen[(size_t)j]=true;break; } state.lowTap=juce::jlimit(0,5,state.lowTap); for(auto& instance:state.instances) { if(instance.model<0 || instance.model>=pedalModelCount)instance.model=0; const auto& m=pedalModel(instance.model); for(int c=0;c<m.controlCount;++c) { auto& v=instance.controls[(size_t)c]; const auto& p=m.controls[(size_t)c]; v=std::isfinite(v)?juce::jlimit(p.minimum,p.maximum,v):p.initial; } } }
+inline constexpr int pedalParallelSplit=pedalBoardCapacity/2;
+static_assert(pedalBoardCapacity==2*pedalParallelSplit);
+using PedalOrder=std::array<int,pedalBoardCapacity>;
+inline constexpr PedalOrder defaultPedalOrder() noexcept {
+    PedalOrder order{};
+    for(int i=0;i<pedalBoardCapacity;++i)order[size_t(i)]=i;
+    return order;
+}
+struct PedalBoardState {
+    bool enabled{};
+    int lowTap{2};
+    PedalOrder order=defaultPedalOrder();
+    std::array<PedalInstanceState,pedalBoardCapacity> instances{};
+    bool parallel{};
+    float blend{.5f}; // 0 = A, 1 = B
+};
+inline PedalInstanceState defaultPedalInstance(int model) {
+    PedalInstanceState s;
+    s.model=juce::jlimit(0,pedalModelCount-1,model);
+    const auto& m=pedalModel(s.model);
+    for(int i=0;i<m.controlCount;++i)s.controls[size_t(i)]=m.controls[size_t(i)].initial;
+    return s;
+}
+// Keep the valid owners in place. Fill damaged or duplicate entries in ID order.
+template<int count>
+inline constexpr void repairPedalOrder(PedalOrder& order) noexcept {
+    static_assert(count>0 && count<=pedalBoardCapacity);
+    std::array<bool,count> seen{};
+    for(int i=0;i<count;++i) {
+        auto& id=order[size_t(i)];
+        if(id<0 || id>=count || seen[size_t(id)])id=-1;
+        else seen[size_t(id)]=true;
+    }
+    int unused=0;
+    for(int i=0;i<count;++i)if(order[size_t(i)]<0) {
+        while(seen[size_t(unused)])++unused;
+        order[size_t(i)]=unused++;
+    }
+}
+// Positions 0..4 retain their released permutation and host normalization.
+// Each appended owner stores its insertion rank among owners 0 through itself.
+// Its default rank is its own index, preserving old orders unmodified.
+inline constexpr PedalOrder decodePedalOrder(PedalOrder stored) noexcept {
+    repairPedalOrder<releasedPedalBoardCapacity>(stored);
+    for(int owner=releasedPedalBoardCapacity;owner<pedalBoardCapacity;++owner) {
+        const int rank=stored[size_t(owner)];
+        if(rank<0 || rank>owner) {stored[size_t(owner)]=owner;continue;}
+        for(int i=owner;i>rank;--i)stored[size_t(i)]=stored[size_t(i-1)];
+        stored[size_t(rank)]=owner;
+    }
+    return stored;
+}
+inline constexpr PedalOrder encodePedalOrder(PedalOrder order) noexcept {
+    repairPedalOrder<pedalBoardCapacity>(order);
+    for(int owner=pedalBoardCapacity-1;owner>=releasedPedalBoardCapacity;--owner) {
+        int rank=0;
+        while(order[size_t(rank)]!=owner)++rank;
+        for(int i=rank;i<owner;++i)order[size_t(i)]=order[size_t(i+1)];
+        order[size_t(owner)]=rank;
+    }
+    return order;
+}
+inline void sanitisePedalBoard(PedalBoardState& state) noexcept {
+    repairPedalOrder<pedalBoardCapacity>(state.order);
+    state.lowTap=juce::jlimit(0,pedalBoardCapacity,state.lowTap);
+    state.blend=std::isfinite(state.blend)?juce::jlimit(0.f,1.f,state.blend):.5f;
+    for(auto& instance:state.instances) {
+        if(instance.model<0 || instance.model>=pedalModelCount)instance.model=0;
+        const auto& m=pedalModel(instance.model);
+        for(int c=0;c<m.controlCount;++c) {
+            auto& v=instance.controls[size_t(c)];
+            const auto& p=m.controls[size_t(c)];
+            v=std::isfinite(v)?juce::jlimit(p.minimum,p.maximum,v):p.initial;
+        }
+    }
+}
 inline constexpr const char* pedalBoardDSPStatus="Experimental original DSP curves; hardware taper/circuit/capture matching is not verified. Variable Mu SEP/R controls and Dynamic Wah modes remain disabled. Spectral octaver adds 42.7-46.4 ms at supported rates and has limited low-chord tracking.";
 }

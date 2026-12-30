@@ -117,7 +117,9 @@ void voiceFactoryNative(int index,Getter get,Setter set) {
     constexpr const char* models[]{"compmodel","filtermodel","fuzzmodel","boostmodel","drivemodel"};
     constexpr const char* enabled[]{"precompon","filteron","fuzzon","booston","preon"};
     constexpr int first[]{6,11,16,21,1};
-    for(int owner=0;owner<5;++owner) {
+    // Five legacy effect families. Additional owners start empty, with
+    // their inactive pedal settings preserved by factoryNativeSnapshot.
+    for(int owner=0;owner<releasedPedalBoardCapacity;++owner) {
         const int model=first[owner]+int(get(models[owner]));auto p=defaultPedalInstance(model);
         auto& v=p.controls;
         const auto level=[](float db){return juce::jlimit(0.f,1.f,.5f*std::pow(10.f,db/40.f));};

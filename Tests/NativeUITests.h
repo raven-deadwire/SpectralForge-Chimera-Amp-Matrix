@@ -529,7 +529,7 @@ inline void dynamicsEditors(const juce::File& directory,bool queueStress=false) 
         auto* preStatus=find<juce::Label>(*board,"boardCompressorStatus");
         require(!inactivePre->analyzerHasData() && preStatus && preStatus->isShowing() && preStatus->getText().contains("INACTIVE"),
                 "Inactive native PRE compressor displayed the legacy path's audio or omitted its inactive state");
-        navigate([&]{require(!board->openCompressorDetails(5),"Invalid PRE compressor owner was accepted");});
+        navigate([&]{require(!board->openCompressorDetails(pedalBoardCapacity),"Invalid PRE compressor owner was accepted");});
         require(processor.dynamicsAnalysis().preOwner.load()==1,"Invalid owner navigation changed the displayed compressor");
         for(int owner=0;owner<5;++owner) {
             navigate([&]{require(board->openCompressorDetails(owner),"Existing PRE compressor editor is inaccessible");});

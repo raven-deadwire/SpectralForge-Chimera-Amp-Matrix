@@ -174,7 +174,7 @@ inline void run() {
     for(auto* child:board.getChildren())if(child!=close && child->isVisible())
         check(!close->getBounds().intersects(child->getBounds()),"Return button overlaps a visible pedal-detail control");
     close->triggerClick();settle();
-    check(first->isVisible() && !close->isVisible(),"Pedal detail view did not return to five slots");
+    check(first->isVisible() && !close->isVisible(),"Pedal detail view did not return to its board page");
 
     // Every four-control pedal uses two columns and two rows on its card and
     // detailed view, independently of which family supplies the DSP.
@@ -243,6 +243,7 @@ inline void run() {
     check(processor.pedalBoardState().enabled,"A deliberate keyboard pedal edit did not activate its audio path");
     {   // Drag to reorder: a real pointer gesture on the title strip.
         const auto dragStorage=std::make_unique<ChimeraProcessor>();auto& dragProcessor=*dragStorage;
+        auto* mode=dragProcessor.parameters().getParameter("mode");mode->setValueNotifyingHost(mode->convertTo0to1(2.f));
         dragProcessor.setPedalModel(0,26);dragProcessor.setPedalModel(1,31);dragProcessor.setPedalModel(2,29);
         PedalBoardPanel dragBoard(dragProcessor);dragBoard.setBounds(0,0,1140,416);dragBoard.setVisible(true);dragBoard.visibilityChanged();settle();
         const auto source=juce::Desktop::getInstance().getMainMouseSource();const auto start=juce::Time::getCurrentTime();bool snapped=false;
@@ -288,6 +289,61 @@ inline void run() {
         check(!dragBoard.isDraggingPedal(),"An empty slot can be dragged");
         dragBoard.mouseUp(juce::MouseEvent(source,juce::Point<float>(30.f,200.f),juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),1.f,0.f,0.f,0.f,0.f,&dragBoard,&dragBoard,juce::Time::getCurrentTime(),empty.toFloat(),start,1,true));
         check(dragProcessor.pedalBoardState().order==after.order,"Dragging an empty slot changed the order");
+        const auto button=[&](const juce::String& id) {
+            auto* control=dynamic_cast<juce::Button*>(dragBoard.findChildWithID(id));
+            check(control && control->isVisible() && control->isEnabled() && dragBoard.getLocalBounds().contains(control->getBounds()),
+                  "PRE page navigation or action missing, disabled or clipped");
+            return control;
+        };
+        const auto click=[&](const juce::String& id){button(id)->triggerClick();settle();};
+        const auto checkPage=[&](int page) {
+            for(int position=0;position<pedalBoardCapacity;++position) {
+                auto* box=dynamic_cast<PedalSelector*>(dragBoard.findChildWithID("boardModelAt"+juce::String(position)));
+                check(box && box->isVisible()==(position/5==page),"Wrong five positions displayed on this PRE page");
+                if(box->isVisible())check(box->isEnabled() && dragBoard.getLocalBounds().contains(box->getBounds()),"Visible PRE selector inaccessible");
+                button("boardJump"+juce::String(position));
+            }
+        };
+        const auto values=[&]{std::vector<float> v;for(auto* q:dragProcessor.getParameters())v.push_back(q->getValue());return v;};
+        const auto snapshot=values();
+        click("boardPage2");checkPage(1);click("boardPage1");checkPage(0);click("boardJump9");checkPage(1);
+        check(values()==snapshot,"PRE page navigation wrote a parameter");
+        auto* last=dynamic_cast<PedalSelector*>(dragBoard.findChildWithID("boardModelAt9"));
+        check(last && last->selectMenuResult(41) && dragProcessor.pedalBoardState().instances[9].model==40,"Last PRE selector is disconnected");
+        click("boardBypassAt9");check(dragProcessor.pedalBoardState().instances[9].bypass,"Last PRE bypass targeted another owner");
+        click("boardDetailAt9");click("boardDetailClose");checkPage(1);
+        click("boardPage1");
+        check(drag(3,button("boardJump9")->getBounds().getCentre())==9,"PRE drag cannot target the second page");
+        checkPage(1);
+        const auto across=dragProcessor.pedalBoardState();
+        check(across.order==PedalOrder{1,2,3,4,5,6,7,8,9,0} && last->getSelectedId()==27 && across.instances[9].bypass,
+              "Cross-page drag lost the model, order or bypass state");
+        check(drag(9,button("boardJump3")->getBounds().getCentre())==3 && dragProcessor.pedalBoardState().order==after.order,
+              "Dragging back to the first page failed to restore the order");
+        checkPage(0);
+        auto* tap=dynamic_cast<juce::Slider*>(dragBoard.findChildWithID("boardLowTapControl"));
+        check(tap && tap->isEnabled() && tap->getMinimum()==0 && tap->getMaximum()==10,"Matrix LOW tap does not span both pages");
+        tap->setValue(10,juce::sendNotificationSync);
+        check(dragProcessor.pedalBoardState().lowTap==10,"Matrix LOW slider did not select position ten");
+        click("boardUndo");check(tap->getValue()==after.lowTap,"Undo left the extended LOW slider stale");
+        click("boardRedo");check(tap->getValue()==10,"Redo did not restore the extended LOW slider");
+        auto* blend=dynamic_cast<juce::Slider*>(dragBoard.findChildWithID("boardBlend"));
+        check(blend && !blend->isVisible(),"Serial PRE exposed a parallel blend");
+        click("boardParallel");
+        check(dragProcessor.pedalBoardState().parallel && blend->isVisible() && blend->isEnabled()
+              && dragBoard.getLocalBounds().contains(blend->getBounds()),"Parallel routing did not expose the A/B blend");
+        blend->setValue(.75,juce::sendNotificationSync);
+        check(std::abs(dragProcessor.pedalBoardState().blend-.75f)<1.e-5f,"PRE blend slider is disconnected from the processor");
+        dragProcessor.parameters().getParameter("boardBlend")->setValueNotifyingHost(.25f);settle();
+        check(std::abs(blend->getValue()-.25)<1.e-5,"Automating PRE blend did not refresh the slider");
+        auto swapped=after.order;std::swap(swapped[3],swapped[9]);
+        check(drag(3,button("boardJump9")->getBounds().getCentre())==9 && dragProcessor.pedalBoardState().order==swapped,
+              "Parallel drag moved other pedals into the opposite branch");
+        checkPage(1);click("boardUndo");
+        check(dragProcessor.pedalBoardState().order==after.order,"Parallel swap was not one undo action");
+        click("boardSerial");
+        check(!dragProcessor.pedalBoardState().parallel && !blend->isVisible()
+              && std::abs(dragProcessor.pedalBoardState().blend-.25f)<1.e-5f,"Series routing forgot the stored parallel blend");
     }
     std::cout<<"PASS pedal menus: "<<pedalModelCount-1<<" DSPs in 10 exclusive categories, alias-only lists with separate readable hardware captions, async selection and popup reopen, immediate load/copy without dialogs, ON/OFF, four-control 2 by 2 layouts, all "<<fiveControlModels<<" five-control models with real callbacks, creative 3 + 2 layouts, compressor spectrum editors, and user-only board activation\n";
 }

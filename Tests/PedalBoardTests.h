@@ -24,8 +24,94 @@ inline std::vector<float> render(spectralforge::PedalBoardDSP& board,spectralfor
     }
     return result;
 }
+inline void tenInSeries() {
+    using namespace spectralforge;
+    PedalBoardDSP board;board.prepare({48000,256,2});
+    PedalBoardState state;state.enabled=true;
+    // Compare directly with the original five processors, including their
+    // initial ramp and delay. Interleaved empty owners must be sample-neutral.
+    auto old=std::make_unique<PedalEffectInstance[]>(releasedPedalBoardCapacity);
+    constexpr int models[]{26,31,0,6,27};
+    for(int i=0;i<releasedPedalBoardCapacity;++i) {
+        old[i].prepare({48000,256,2});
+        state.instances[size_t(i)]=defaultPedalInstance(models[i]);
+    }
+    state.order={5,0,6,1,7,2,8,3,9,4};state.lowTap=10;
+    const int oldLatency=5*old[0].latency();
+    require(board.latency()==oldLatency && board.latency(state)==oldLatency,"Empty extra slots changed the released transport delay");
+    juce::AudioBuffer<float> signal(2,256),reference(2,256);
+    for(int block=0;block<16;++block) {
+        for(int c=0;c<2;++c)for(int n=0;n<256;++n)
+            signal.setSample(c,n,.05f*std::sin(float(block*256+n)*(.053f+.01f*c)));
+        reference.makeCopyOf(signal);
+        for(int i=0;i<releasedPedalBoardCapacity;++i)old[i].process(reference,state.instances[size_t(i)]);
+        board.process(signal,state);
+        for(int c=0;c<2;++c)for(int n=0;n<256;++n)
+            require(std::abs(signal.getSample(c,n)-reference.getSample(c,n))<1.e-6f,"Empty extra slots changed a released five-slot render");
+    }
+    // Distinct flat EQ boosts make every prefix of the serial chain measurable.
+    board.reset();
+    for(int owner=0;owner<pedalBoardCapacity;++owner) {
+        auto& instance=state.instances[size_t(owner)];instance=defaultPedalInstance(40);
+        instance.controls[9]=.2f*(owner+1);instance.controls[10]=1;
+    }
+    require(board.latency(state)==10*old[0].latency(),"Ten active pedal delays did not add in series");
+    float prefixDb=0;
+    for(int tap=0;tap<=pedalBoardCapacity;++tap) {
+        state.lowTap=tap;
+        if(tap>0)prefixDb+=.2f*(1+state.order[size_t(tap-1)]);
+        for(int block=0;block<8;++block) {
+            for(int c=0;c<2;++c)for(int n=0;n<256;++n)signal.setSample(c,n,.1f);
+            board.process(signal,state);
+        }
+        require(std::abs(signal.getSample(0,255)-.1f*juce::Decibels::decibelsToGain(11.f))<1.e-5f,
+                "The ten active boosts did not add in series");
+        require(std::abs(board.cleanOutput().getSample(0,255)-.1f*juce::Decibels::decibelsToGain(prefixDb))<1.e-5f,
+                "LOW signal does not contain exactly the processors before the selected tap");
+    }
+    std::cout<<"PASS ten serial PRE boosts, every LOW tap, five-owner audio and latency with interleaved empty slots\n";
+}
+inline void parallelPaths() {
+    using namespace spectralforge;
+    PedalBoardDSP board;board.prepare({48000,256,2});
+    PedalBoardState state;state.enabled=true;state.parallel=true;
+    // Mix independently measurable A (+5 dB) and B (+12 dB) branches.
+    // Permuting owners across lanes catches routing by owner instead of position.
+    state.order={9,1,7,3,5,0,2,4,6,8};
+    for(int position=0;position<10;++position) {
+        auto& eq=state.instances[size_t(state.order[size_t(position)])];
+        eq=defaultPedalInstance(40);eq.controls[9]=position<5?1.f:2.4f;eq.controls[10]=1;
+    }
+    const auto gain=[](float db){return juce::Decibels::decibelsToGain(db);};
+    juce::AudioBuffer<float> audio(2,256);
+    const auto process=[&] {
+        for(int n=0;n<256;++n){audio.setSample(0,n,.1f);audio.setSample(1,n,-.05f);}
+        board.process(audio,state);
+    };
+    const auto check=[&](float wet,float low) {
+        for(int block=0;block<8;++block)process();
+        for(int c=0;c<2;++c) {
+            const float input=c==0?.1f:-.05f;
+            require(std::abs(audio.getSample(c,255)-input*wet)<1.e-5f,"Parallel branches did not independently process and linearly mix the same input");
+            require(std::abs(board.cleanOutput().getSample(c,255)-input*low)<1.e-5f,"LOW tap used the wrong parallel branch, prefix or mix");
+        }
+    };
+    state.lowTap=10;state.blend=0;check(gain(5),gain(5));
+    state.blend=1;process();
+    require(audio.getSample(0,0)<.1f*gain(6) && audio.getSample(0,255)>.1f*gain(5),"Live PRE blend stepped instead of ramping between branches");
+    check(gain(12),gain(12));
+    state.blend=.25f;
+    const float mix=.75f*gain(5)+.25f*gain(12);
+    for(int tap=0;tap<=10;++tap) {
+        state.lowTap=tap;
+        check(mix,tap==10?mix:gain(tap<=5?float(tap):2.4f*(tap-5)));
+    }
+    state.instances[8].bypass=true;state.blend=1;check(gain(9.6f),gain(9.6f));
+    std::cout<<"PASS PRE parallel A/B isolation, stereo blend, bypass, live smoothing and every LOW tap\n";
+}
 inline void run() {
     using namespace spectralforge;
+    tenInSeries();parallelPaths();
     // Exercise every connected control, not just one representative per family.
     // Conditional controls are tested in the route where they actually operate.
     int audited=0,unavailable=0,unresponsive=0;
@@ -78,8 +164,10 @@ inline void run() {
         PedalBoardDSP board;board.prepare({rate,256,2});PedalBoardState state;state.enabled=true;
         // Empty slots execute only the fixed transport delay. LOW and full range
         // have identical impulse positions for every legal tap location.
-        for(int tap=0;tap<=5;++tap) {
-            board.reset();state.lowTap=tap;juce::AudioBuffer<float> b(2,256);b.clear();b.setSample(0,0,1);b.setSample(1,0,1);board.process(b,state);
+        const int legacyDelay=board.latency();
+        for(bool parallel:{false,true})for(int tap=0;tap<=pedalBoardCapacity;++tap) {
+            board.reset();state.parallel=parallel;state.lowTap=tap;juce::AudioBuffer<float> b(2,256);b.clear();b.setSample(0,0,1);b.setSample(1,0,1);board.process(b,state);
+            require(board.latency()==legacyDelay,"Empty PRE extension changed latency");
             require(board.latency()<256,"PRE delay exceeds impulse test block");
             for(int n=0;n<256;++n) {
                 require(std::abs(b.getSample(0,n)-(n==board.latency()?1.f:0.f))<1e-6f,"Empty PRE board delay is not sample-exact");
@@ -95,10 +183,15 @@ inline void run() {
         }
         // A selected spectral octave owner adds its real frame delay, including
         // bypass; other slots retain only their small base transport delay.
-        for(int position:{0,2,4})for(int tap=0;tap<=5;++tap)for(bool bypass:{false,true}) {
-            PedalBoardDSP aligned;aligned.prepare({rate,256,2});state={};state.lowTap=tap;
+        PedalBoardDSP aligned;aligned.prepare({rate,256,2});
+        for(bool parallel:{false,true})for(int position:{0,2,4,5,9})for(int tap=0;tap<=pedalBoardCapacity;++tap)for(bool bypass:{false,true}) {
+            aligned.reset();state={};state.enabled=true;state.parallel=parallel;state.lowTap=tap;
             state.instances[(size_t)position]=defaultPedalInstance(39);auto& octave=state.instances[(size_t)position];octave.controls[0]=1;octave.controls[1]=octave.controls[2]=0;octave.bypass=bypass;
-            const int total=aligned.latency(state);require(total>1000 && total<10000,"Selected octave latency is absent or imposed on all slots");
+            const int spectral=rate>64000?4096:2048;
+            const int delayA=position<5?4*(legacyDelay/5)+spectral:legacyDelay;
+            const int delayB=position<5?0:spectral;
+            const int total=aligned.latency(state);
+            require(total==(parallel?std::max(delayA,delayB):delayA+delayB),"PRE latency did not follow the longer parallel path or summed series");
             juce::AudioBuffer<float> b(2,256);
             for(int block=0;block<(total+1024+255)/256;++block) {
                 b.clear();if(block==0){b.setSample(0,0,1);b.setSample(1,0,1);}aligned.process(b,state);
@@ -110,7 +203,7 @@ inline void run() {
                 }
             }
         }
-        std::cout<<"PASS PRE board "<<rate<<" Hz: 39 available DSPs, Empty/LOW latency, selected poly latency and bypass alignment\n";
+        std::cout<<"PASS PRE board "<<rate<<" Hz: "<<pedalModelCount-1<<" available DSPs, Empty/LOW latency, selected poly latency and bypass alignment\n";
     }
     PedalBoardDSP first,second;first.prepare({48000,256,2});second.prepare({48000,256,2});
     PedalBoardState s;s.enabled=true;s.lowTap=0;
@@ -154,8 +247,16 @@ inline void run() {
         require(std::abs(a.getSample(0,255)-(.12f*.5f+.88f*c.getSample(0,255)))<1e-5f,"FET parallel blend compatibility equation changed");
         require(wetOnly.reduction()>legacy.reduction(),"Cali wet-only GR still contains hidden dry blend");
     }
-    // Five owners only; corrupt host order cannot double-process one owner.
-    s.order={4,4,-1,100,0};sanitisePedalBoard(s);std::array<bool,5> used{};for(int owner:s.order){require(owner>=0 && owner<5 && !used[(size_t)owner],"PRE invalid order was not made a permutation");used[(size_t)owner]=true;}
+    // Corrupt host order cannot double-process one owner.
+    s.order={4,4,-1,100,0,9,9,5,8,6};sanitisePedalBoard(s);std::array<bool,pedalBoardCapacity> used{};
+    for(int owner:s.order){require(owner>=0 && owner<pedalBoardCapacity && !used[(size_t)owner],"PRE invalid order was not made a permutation");used[(size_t)owner]=true;}
+    // Every source/destination pair in an already interleaved sequence.
+    for(int source=0;source<pedalBoardCapacity;++source)for(int destination=0;destination<pedalBoardCapacity;++destination) {
+        PedalOrder moved{9,0,7,1,5,3,8,4,6,2};
+        const int step=source<destination?1:-1;
+        for(int i=source;i!=destination;i+=step)std::swap(moved[size_t(i)],moved[size_t(i+step)]);
+        require(decodePedalOrder(encodePedalOrder(moved))==moved,"PRE insertion ranks lost a moved position");
+    }
     std::cout<<"PASS PRE board: duplicate owners, reorder identity, LOW membership, dedicated controls, JB-2 routes, capacity invariant\n";
 }
 } // namespace pedalBoardTests

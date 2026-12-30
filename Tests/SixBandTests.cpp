@@ -4,6 +4,7 @@
 // sidechain key per band; automation stress without solver failures; the
 // band-count switch fades; parameters, state and the processor; CPU cost.
 #include "PluginProcessor.h"
+#include "ParameterLayoutChecks.h"
 #include "MultibandDynamics.h"
 #include <algorithm>
 #include <array>
@@ -313,7 +314,7 @@ void crossoverSafety() {
 
 void parametersStateAndProcessor() {
     auto owner=std::make_unique<ChimeraProcessor>();auto& processor=*owner;auto& state=processor.parameters();
-    const int total=processor.getParameters().size()-spectralforge::expansionAmpParameterCount();int seen=0;
+    const int total=parameterLayoutTests::countThroughV53(processor);int seen=0;
     for(auto* raw:processor.getParameters())if(raw->getVersionHint()==multibandSixBandParameterVersion){
         require(raw->getParameterIndex()>=total-spectralforge::metroCleanTT800ParameterCount()-(spectralforge::postSecondSlotParameterCount()+spectralforge::creativePageTotalParameterCount+spectralforge::postExtraSlotParameterCount()+(spectralforge::synthOscCount*spectralforge::synthWavetableParametersPerOsc+spectralforge::synthFiltersParameterCount+spectralforge::synthSequencerParameterCount+(spectralforge::synthEffectsParameterCount+(spectralforge::synthTableImportParameterCount+spectralforge::postReverbControlsParameterCount+(spectralforge::postReverbShapeParameterCount+spectralforge::postReverbAfterShapeParameterCount)))))-oversamplingAutoParameterCount-truePeakLimiterParameterCount-multibandSixBandParameterCount,"Six-band bank is not last");++seen;}
     require(seen==multibandSixBandParameterCount,"Six-band bank size");

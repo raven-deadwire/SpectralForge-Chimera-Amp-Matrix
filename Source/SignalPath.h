@@ -56,18 +56,33 @@ inline Snapshot read(ChimeraProcessor& p) {
     std::array<int,5> legacy=on("preorder")?std::array<int,5>{4,3,5,6,0}:std::array<int,5>{3,4,5,6,0};
     if(on("gainorder"))std::swap(legacy[3],legacy[4]);
     const std::array<const char*,11> enable{{"preon","delayon","reverbon","precompon","filteron","fuzzon","booston","buscompon","preampon","eqon","choruson"}};
-    for(int position=0;position<5;++position) {
+    const bool parallel=board.enabled && board.parallel;
+    const auto preInput=previous;
+    juce::String pathA;
+    const int positions=board.enabled?pedalBoardCapacity:int(legacy.size());
+    for(int position=0;position<positions;++position) {
         juce::String id,label;bool active=false;
         if(board.enabled){const int owner=board.order[size_t(position)];const auto& instance=board.instances[size_t(owner)];id="pre.owner"+juce::String(owner);label=pedalMenuName(instance.model);active=instance.model!=0&&!instance.bypass;}
         else {const int family=legacy[size_t(position)];id="pre.legacy"+juce::String(family);label=effectFamilyMenuName(family,int(v(modelFamilies[size_t(family)].parameter)));active=on(enable[size_t(family)]);}
-        add(id,label,Target::pre,382+position*122,42,active,{},-1,position,"PRE position "+juce::String(position+1)+". Navigation preserves the existing instance/order.");edge(previous,id);previous=id;
+        if(parallel && position==pedalParallelSplit){pathA=previous;previous=preInput;}
+        const int column=position%pedalParallelSplit,row=position/pedalParallelSplit;
+        if(parallel)label=juce::String(row==0?"A  /  ":"B  /  ")+label;
+        add(id,label,Target::pre,382+column*122,42+row*58,active,{},-1,position,"PRE position "+juce::String(position+1)+". Navigation preserves the existing instance/order.");edge(previous,id);previous=id;
         if(position+1==(board.enabled?board.lowTap:2))cleanTap=id;
+    }
+    if(parallel) {
+        const auto b=juce::roundToInt(board.blend*100.f);
+        const auto mix=add("pre.merge","PRE BLEND",Target::pre,992,71,true,
+            "A "+juce::String(100-b)+"% / B "+juce::String(b)+"%",-1,-1,
+            "Paths A and B share the input and are time-aligned before the rig.");
+        edge(pathA,mix);edge(previous,mix);previous=mix;
+        if(board.lowTap==pedalBoardCapacity)cleanTap=mix;
     }
     // Engine replaces wet LOW with the clean, latency-aligned tap. Never draw
     // a wet PRE -> LOW amp connection that does not exist in the DSP.
     add("split",s.mode==0?"RIG INPUT":s.mode==1?(s.dualCross?"DUAL LR4":"PARALLEL"):"WET LR4",Target::rigs,16,300,true,s.mode==2?juce::String(v("x1"),0)+" / "+juce::String(v("x2"),0)+" Hz":s.dualCross?juce::String(v("dualcross"),0)+" Hz":"FULL RANGE");edge(previous,"split");
     if(s.mode==2) {
-        add("clean","CLEAN TAP",Target::pre,138,155,true,"ALIGNED",-1,-1,"After PRE position "+juce::String(board.enabled?board.lowTap:2)+"; remainder of PRE latency aligned.");edge(cleanTap,"clean",true);
+        add("clean","CLEAN TAP",Target::pre,138,155,true,"ALIGNED",-1,-1,cleanTap=="pre.merge"?juce::String("Aligned PRE blend"):cleanTap==preInput?juce::String("Aligned input before PRE"):"After PRE position "+juce::String(board.enabled?board.lowTap:2)+" (aligned)");edge(cleanTap,"clean",true);
         add("di.xo","DI LOW LR4",Target::rigs,260,155,true,juce::String(v("x1"),0)+" Hz");edge("clean","di.xo");
         add("low.tone","LOW TONE",Target::low,382,155,true,{},0);edge("di.xo","low.tone");
         add("low.comp","LOW COMP",Target::low,504,155,v("lowcomp")>0,juce::String(v("lowcomp"),2)+(v("lowcomp")>0?" / ACTIVE":" / BYPASSED"),0);edge("low.tone","low.comp");

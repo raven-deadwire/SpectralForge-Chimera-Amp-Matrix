@@ -6,7 +6,7 @@
 #include "UIRefresh.h"
 #include "DynamicsSpectrumPanel.h"
 
-// The five slots edit the real APVTS model banks. Selection and copying happen
+// Two pages of five positions edit the real APVTS model banks. Selection and copying happen
 // immediately; bank ownership, MIDI state and undo remain processor operations.
 class PedalBoardPanel final : public juce::Component, private juce::Timer {
     using SA=juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -43,18 +43,95 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         juce::Label label;BoardSlider slider;juce::TextButton midi{"MIDI"};
         std::unique_ptr<SA> attachment;
     };
+    // Retain the actual bypass button, keyboard focus and accessible ON/OFF
+    // label. The cap, pilot light and shadow are just its hardware finish.
+    struct Footswitch final : juce::TextButton {
+        using juce::TextButton::TextButton;
+        void paintButton(juce::Graphics& g,bool over,bool down) override {
+            const auto plate=getLocalBounds().toFloat().reduced(.6f);
+            g.setColour(juce::Colour(0xff101214));g.fillRoundedRectangle(plate,5.f);
+            g.setColour(juce::Colour(hasKeyboardFocus(true)||over?0xffedd198:0xff45494b));
+            g.drawRoundedRectangle(plate,5.f,1.f);
+            const auto active=isEnabled() && !getToggleState();
+            const auto dial=[&](float x,float y,float r,juce::uint32 light,juce::uint32 shade) {
+                g.setGradientFill({juce::Colour(light),x-r*.5f,y-r,juce::Colour(shade),x+r*.3f,y+r,false});
+                g.fillEllipse(x-r,y-r,r*2,r*2);
+            };
+            const auto y=plate.getCentreY();
+            const float travel=down?1.5f:0.f;
+            dial(18,y,13,0xffe5d8bf,0xff59504a);
+            dial(18,y,11,0xff181410,0xffccc5ba);
+            dial(18,y+travel,9,0xffe4d9c8,0xff332e28);
+            dial(18,y+travel-.8f,7.9f,0xfff3ebdf,0xff8c867c);
+            if(active) {
+                g.setGradientFill({juce::Colour(0xafffba39),43,y,juce::Colour(0x00ff8820),54,y,true});
+                g.fillEllipse(32,y-11,22,22);
+            }
+            dial(43,y,4.5f,0xff0e0e0d,0xff645e52);
+            dial(43,y,3.4f,active?0xfffffee7:0xff595755,active?0xffff8400:0xff1d1817);
+            g.setColour(juce::Colour(active?0xffffe4b1:0xffa6a29a));
+            g.setFont(juce::FontOptions(12.f,juce::Font::bold));
+            g.drawText(getButtonText(),50,0,getWidth()-54,getHeight(),juce::Justification::centred);
+        }
+    };
     struct Card {
-        PedalSelector model;juce::TextButton bypass{"ON"},left{"<"},right{">"},copy{"COPY"},remove{"X"},detail{"CONTROLS"},spectrumEdit{"SPECTRUM EDITOR"};
+        PedalSelector model;Footswitch bypass{"ON"};juce::TextButton left{"<"},right{">"},copy{"COPY"},remove{"X"},detail{"CONTROLS"},spectrumEdit{"SPECTRUM EDITOR"};
         juce::Label title,reference;std::array<Control,6> controls;std::unique_ptr<BA> attachment;
         int owner{-1},modelId{-1};
     };
     ChimeraProcessor& processor;
-    std::array<Card,5> cards;
+    static constexpr int capacity=spectralforge::pedalBoardCapacity, pageSize=5;
+    static_assert(capacity==2*pageSize);
+    int pageStart{};
+    std::array<Card,capacity> cards;
+    // Keep both signal paths in view. Click to edit a row or drop directly
+    // onto any destination, including an empty slot on the opposite path.
+    struct TargetButton final : juce::TextButton {
+        bool occupied{},bypassed{},pathB{};
+        void paintButton(juce::Graphics& g,bool over,bool down) override {
+            auto area=getLocalBounds().toFloat().reduced(.7f);
+            const auto ink=juce::Colour(pathB?0xffa0d9ed:0xffebc887);
+            g.setColour(ink.withAlpha(down?.34f:over?.26f:getToggleState()?.16f:.055f));
+            g.fillRoundedRectangle(area,3.f);
+            if(over || hasKeyboardFocus(true) || getToggleState()) {
+                g.setColour(ink.withAlpha(over||hasKeyboardFocus(true)?.92f:.46f));
+                g.drawRoundedRectangle(area,3.f,1.f);
+            }
+            g.setColour(occupied && !bypassed?ink:juce::Colour(0xffadb0ad));
+            g.setFont(juce::FontOptions(11.5f,juce::Font::bold));
+            g.drawFittedText(getButtonText(),getLocalBounds().reduced(3,0),juce::Justification::centred,1,.8f);
+            if(occupied && bypassed)g.drawHorizontalLine(getHeight()/2,5.f,float(getWidth()-5));
+        }
+    };
+    std::array<TargetButton,capacity> jumps;
+    juce::TextButton serial{"SERIAL"},parallel{"PARALLEL"};
+    BoardSlider blend;
+    juce::Label balance;
+    std::unique_ptr<SA> blendAttachment;
+    bool parallelMode{};
+    juce::Rectangle<int> grArea() const {
+        return detailedOwner<0?juce::Rectangle<int>(1042,398,96,17):juce::Rectangle<int>(842,7,86,25);
+    }
+    void displayBlend() {
+        const auto b=juce::roundToInt(blend.getValue()*100.0);
+        balance.setText("A  "+juce::String(100-b)+"%    /    "+juce::String(b)+"%  B",juce::dontSendNotification);
+    }
+    juce::TextButton firstPage{"1 - 5"},secondPage{"6 - 10"};
+    bool onPage(int position) const noexcept {return position>=pageStart && position<pageStart+pageSize;}
+    void followOwner(int owner,const spectralforge::PedalBoardState& state) {
+        for(int i=0;i<capacity;++i)if(state.order[size_t(i)]==owner){pageStart=(i/pageSize)*pageSize;return;}
+    }
+    void move(int owner,int direction) {
+        processor.movePedal(owner,direction);
+        followOwner(owner,processor.pedalBoardState());
+        notice.setText("Order changed. Moving across the LOW TAP changes the LOW input.",juce::dontSendNotification);
+        refresh();
+    }
     std::array<Control,spectralforge::pedalMaxControls> details;
-    juce::TextButton close{"BACK TO 5 PEDALS"},undo{"UNDO"},redo{"REDO"},detailBypass{"ON"};
+    juce::TextButton close{"BACK TO PEDALS"},undo{"UNDO"},redo{"REDO"},detailBypass{"ON"};
     juce::Label notice,detailTitle,detailReference,tapLabel,compressorStatus;
     BoardSlider tap;
-    std::unique_ptr<SA> tapAttachment;
+
     std::unique_ptr<BA> detailBypassAttachment;
     juce::Component detailContent;
     juce::Viewport detailViewport;
@@ -65,11 +142,12 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     juce::Point<int> dragPoint;
     int handleAt(juce::Point<int> point) const {
         if(detailedOwner>=0)return -1;
-        for(int position=0;position<5;++position)
+        for(int position=pageStart;position<pageStart+pageSize;++position)
             if(dragHandleBounds(position).contains(point) && cards[(size_t)position].owner>=0 && cards[(size_t)position].modelId>0)return position;
         return -1;
     }
-    spectralforge::ui::Changed<std::array<int,19>> refreshKey;
+    using BoardKey=std::array<int,6+capacity*3>;
+    spectralforge::ui::Changed<BoardKey> refreshKey;
     spectralforge::ui::Changed<int> compressorSourceKey;
     spectralforge::ui::Changed<int> reductionKey;
     static bool isCompressorModel(int model) noexcept {
@@ -114,8 +192,9 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     void duplicate(int owner) {
         const auto state=processor.pedalBoardState();int target=-1;
         for(int i:state.order)if(!state.instances[(size_t)i].model){target=i;break;}
-        if(target<0) {notice.setText("All five slots are occupied. Delete a pedal or explicitly replace a slot.",juce::dontSendNotification);return;}
-        processor.duplicatePedal(owner);refresh();
+        if(target<0) {notice.setText("All ten slots are occupied. Delete a pedal or explicitly replace a slot.",juce::dontSendNotification);return;}
+        if(processor.duplicatePedal(owner))followOwner(target,state);
+        refresh();
     }
     void addControl(Control& c,juce::Component* container=nullptr) {
         auto& parent=container?*container:static_cast<juce::Component&>(*this);
@@ -139,6 +218,16 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         c.label.setTooltip(spec.label);
         c.slider.setRange(spec.minimum,spec.maximum,spec.interval);
         const auto artwork=spectralforge::art::boardPedalStyle(model);
+        if(!showMidi) {
+            // Print labels on the pedal face. Keep the editable readouts in
+            // dark wells so they stay legible on light and polished finishes.
+            c.label.setColour(juce::Label::backgroundColourId,juce::Colours::transparentBlack);
+            c.label.setColour(juce::Label::textColourId,juce::Colour(artwork.brightFace?0xff161514:0xfff9f3e7));
+            c.label.setFont(juce::FontOptions(11.f,juce::Font::bold));
+            c.slider.setColour(juce::Slider::textBoxOutlineColourId,juce::Colours::transparentBlack);
+            c.slider.setColour(juce::Slider::textBoxBackgroundColourId,juce::Colour(0xf5101214));
+            c.slider.setColour(juce::Slider::textBoxTextColourId,juce::Colour(0xfff3e7ce));
+        }
         c.slider.getProperties().set("knobStyle",artwork.knobStyle);
         c.slider.getProperties().set("brightFace",showMidi?false:artwork.brightFace);
         c.slider.setEnabled(spec.connected);c.midi.setEnabled(spec.connected);
@@ -187,6 +276,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         const auto state=processor.pedalBoardState();detailedOwner=owner;detailedModel=owner<0 ? -1 : state.instances[(size_t)owner].model;
         detailBypassAttachment.reset();
         if(owner>=0) {
+            followOwner(owner,state);
             detailTitle.setText(spectralforge::pedalMenuName(detailedModel),juce::dontSendNotification);
             detailReference.setText(spectralforge::pedalDescription(detailedModel),juce::dontSendNotification);
             detailReference.setTooltip(detailReference.getText());
@@ -212,19 +302,38 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     void timerCallback() override {refresh(false);}
     void refresh(bool force=true) {
         if(!spectralforge::ui::visible(*this)){refreshKey.dirty=true;return;}
-        if(reductionKey.update(spectralforge::ui::tenth(displayedReduction())))repaint(838,5,96,29);
+        if(reductionKey.update(spectralforge::ui::tenth(displayedReduction())))repaint(grArea());
         const auto state=processor.pedalBoardState();
         const bool matrix=processor.parameters().getRawParameterValue("mode")->load()==2;
         if(compressorDetailsShowing() && compressorSpectrum && compressorSourceKey.update(state.enabled?1:0))
             compressorSpectrum->sourceChanged();
-        std::array<int,19> key{{matrix?1:0,detailedOwner,detailedModel}};key[18]=state.enabled?1:0;
-        for(size_t i=0;i<5;++i){key[3+i*3]=state.order[i];key[4+i*3]=state.instances[i].model;key[5+i*3]=state.instances[i].bypass?1:0;}
+        BoardKey key{{matrix?1:0,detailedOwner,detailedModel}};
+        key[key.size()-3]=state.parallel?1:0;key[key.size()-2]=state.lowTap;key.back()=state.enabled?1:0;
+        for(size_t i=0;i<cards.size();++i){key[3+i*3]=state.order[i];key[4+i*3]=state.instances[i].model;key[5+i*3]=state.instances[i].bypass?1:0;}
         if(!refreshKey.update(key) && !force)return;
         syncing=true;
         if(detailedOwner>=0 && state.instances[(size_t)detailedOwner].model!=detailedModel) {syncing=false;showDetails(-1);return;}
         bool layoutChanged=false;int count=0;for(const auto& e:state.instances)if(e.model)++count;
-        tap.setEnabled(matrix);tapLabel.setText(matrix ? "LOW TAP after slot" : "LOW TAP / Matrix only",juce::dontSendNotification);
-        for(int position=0;position<5;++position) {
+        if(!tap.isMouseButtonDown())tap.setValue(state.lowTap,juce::dontSendNotification);
+        const bool overview=detailedOwner<0;
+        if(parallelMode!=state.parallel) {
+            parallelMode=state.parallel;
+            notice.setText(parallelMode?"Drag between rows to swap pedals. An empty row passes the dry input.":"Drag a pedal title to reorder positions 1 to 10.",juce::dontSendNotification);
+        }
+        for(auto* button:{&serial,&parallel,&firstPage,&secondPage})button->setVisible(overview);
+        serial.setToggleState(!state.parallel,juce::dontSendNotification);
+        parallel.setToggleState(state.parallel,juce::dontSendNotification);
+        blend.setVisible(overview && state.parallel);
+        balance.setVisible(overview && state.parallel);
+        firstPage.setButtonText(state.parallel?"A":"1 - 5");
+        secondPage.setButtonText(state.parallel?"B":"6 - 10");
+        firstPage.setToggleState(pageStart==0,juce::dontSendNotification);
+        secondPage.setToggleState(pageStart==pageSize,juce::dontSendNotification);
+        tap.setEnabled(matrix);
+        tapLabel.setText(matrix?(state.parallel && state.lowTap==capacity?"LOW / MIX":state.parallel && state.lowTap>0?
+            (state.lowTap<=pageSize?"LOW / A":"LOW / B"):"LOW TAP"):"LOW / Matrix",juce::dontSendNotification);
+        tap.setTooltip(state.parallel?"Matrix LOW source: 0 = dry, 1-5 = path A, 6-9 = path B, 10 = merged output.":"Matrix LOW source: 0 = dry, 1-10 = after the selected position.");
+        for(int position=0;position<capacity;++position) {
             auto& card=cards[(size_t)position];const int owner=state.order[(size_t)position],model=state.instances[(size_t)owner].model;
             if(card.owner!=owner || card.modelId!=model) {
                 layoutChanged=true;
@@ -238,12 +347,22 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
                 for(int c=0;c<6;++c)bind(card.controls[(size_t)c],owner,model,cardControl(model,c),false);
                 card.model.setTooltip(model==39?"Spectral octaver: about 43-46 ms processing delay. Dense low chords can lose fundamentals.":model==38?"Monophonic octave divider. Use single notes; chord tracking is not supported.":model==51?"Treadle pitch shifter. The shifted signal lags by up to one window: 25-50 ms (Classic) or 60-85 ms (Chords), longer on low notes.":"Choose a pedal by type. Each slot keeps its own settings.");
             }
-            card.title.setText("SLOT "+juce::String(position+1)+"  /  "+(model?juce::String(spectralforge::pedalModel(model).controlCount)+" CONTROLS":"ADD A PEDAL"),juce::dontSendNotification);
-            const bool visible=detailedOwner<0;
+            card.title.setText(juce::String(state.parallel?(position<pageSize?"PATH A  /  ":"PATH B  /  "):"SLOT ")+juce::String(position+1)+"  /  "+(model?juce::String(spectralforge::pedalModel(model).controlCount)+" CONTROLS":"ADD A PEDAL"),juce::dontSendNotification);
+            auto& jump=jumps[size_t(position)];
+            jump.setVisible(detailedOwner<0);
+            jump.setToggleState(onPage(position),juce::dontSendNotification);
+            const auto description="Slot "+juce::String(position+1)+" / "+(model?spectralforge::pedalMenuName(model):juce::String("Empty"));
+            jump.setName(description);jump.setTooltip(description+" — click to reveal or drop a pedal here.");
+            jump.occupied=model!=0;jump.bypassed=state.instances[size_t(owner)].bypass;
+            jump.pathB=state.parallel && position>=pageSize;
+            const auto name=model?juce::String::fromUTF8(spectralforge::pedalModel(model).name):juce::String("+");
+            jump.setButtonText(juce::String(position+1)+"  "+(name.length()>13?name.substring(0,12)+"…":name));
+            jump.repaint();
+            const bool visible=detailedOwner<0 && onPage(position);
             for(juce::Component* c:std::initializer_list<juce::Component*>{&card.title,&card.model,&card.bypass,&card.left,&card.right,&card.copy,&card.remove,&card.detail})c->setVisible(visible);
             card.reference.setVisible(visible&&model!=0);
             card.model.setEnabled(true);
-            card.left.setEnabled(position>0);card.right.setEnabled(position<4);card.copy.setEnabled(count<5&&model!=0);card.detail.setEnabled(model!=0);
+            card.left.setEnabled(position>0);card.right.setEnabled(position+1<capacity);card.copy.setEnabled(count<capacity&&model!=0);card.detail.setEnabled(model!=0);
             // Compressor pedals keep their knobs on the card; DETAIL adds the spectrum.
             card.detail.setButtonText(spectralforge::pedalModel(model).controlCount>6?"ALL CONTROLS":"DETAIL / MIDI");
             card.spectrumEdit.setVisible(false);
@@ -273,7 +392,14 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     }
 public:
     // Viewing an existing owner must not activate the board or change its bank.
-    void navigateOwner(int owner) {if(owner>=0 && owner<5)showDetails(owner);else showDetails(-1);}
+    void navigateOwner(int owner) {
+        if(juce::isPositiveAndBelow(owner,capacity)) {
+            const auto state=processor.pedalBoardState();
+            followOwner(owner,state);
+            if(state.instances[size_t(owner)].model){showDetails(owner);return;}
+        }
+        showDetails(-1);
+    }
     bool openCompressorDetails(int owner=-1) {
         const auto state=processor.pedalBoardState();
         if(owner>=0) {
@@ -292,7 +418,38 @@ public:
         addChildComponent(compressorStatus);compressorStatus.setComponentID("boardCompressorStatus");
         compressorStatus.setFont(juce::FontOptions(10.5f));compressorStatus.setJustificationType(juce::Justification::centredRight);
         compressorStatus.setColour(juce::Label::textColourId,juce::Colour(0xffc4b28e));
-        for(int position=0;position<5;++position) {
+        serial.setComponentID("boardSerial");parallel.setComponentID("boardParallel");
+        addChildComponent(serial);addChildComponent(parallel);
+        serial.setTooltip("Feed slots 1 through 10 into the rig in order.");
+        parallel.setTooltip("Split the input into two independent chains, A (1-5) and B (6-10), then blend before the rigs.");
+        serial.onClick=[this]{processor.setPedalParallel(false);refresh();};
+        parallel.onClick=[this]{processor.setPedalParallel(true);refresh();};
+        addChildComponent(blend);addChildComponent(balance);
+        blend.setComponentID("boardBlend");blend.setName("PRE parallel blend, path B");
+        blend.setSliderStyle(juce::Slider::LinearHorizontal);blend.setTextBoxStyle(juce::Slider::NoTextBox,false,0,0);
+        blend.setTooltip("Left = A only. Right = B only. Double-click for an equal blend.");
+        blend.onUserEdit=[this]{processor.setPedalBoardEnabled(true);};
+        blendAttachment=std::make_unique<SA>(processor.parameters(),"boardBlend",blend);
+        blend.setDoubleClickReturnValue(true,.5);blend.onValueChange=[this]{displayBlend();};
+        balance.setJustificationType(juce::Justification::centred);
+        balance.setColour(juce::Label::textColourId,juce::Colour(0xfff1dec0));
+        balance.setFont(juce::FontOptions(12.f,juce::Font::bold));displayBlend();
+        tapLabel.setFont(juce::FontOptions(11.f));
+        firstPage.setComponentID("boardPage1");secondPage.setComponentID("boardPage2");
+        for(auto* button:{&firstPage,&secondPage}) {
+            addChildComponent(*button);
+            button->setTooltip("Show these five positions. Changing the view does not affect the signal.");
+            button->onClick=[this,button]{pageStart=button==&firstPage?0:pageSize;refresh();};
+        }
+        for(int position=0;position<capacity;++position) {
+            auto& jump=jumps[size_t(position)];addChildComponent(jump);
+            jump.setComponentID("boardJump"+juce::String(position));
+            jump.setButtonText(juce::String(position+1));
+            jump.onClick=[this,position]{
+                pageStart=(position/pageSize)*pageSize;refresh();
+                auto& selector=cards[size_t(position)].model;
+                if(selector.isShowing())selector.grabKeyboardFocus();
+            };
             auto& card=cards[(size_t)position];
             for(juce::Component* c:std::initializer_list<juce::Component*>{&card.title,&card.reference,&card.model,&card.bypass,&card.left,&card.right,&card.copy,&card.remove,&card.detail,&card.spectrumEdit})addAndMakeVisible(c);
             card.model.setComponentID("boardModelAt"+juce::String(position));
@@ -313,8 +470,8 @@ public:
             card.left.setComponentID("boardLeftAt"+juce::String(position));
             card.right.setComponentID("boardRightAt"+juce::String(position));
             card.model.onChange=[this,position]{auto& c=cards[(size_t)position];c.model.acceptSelection();if(!syncing&&c.owner>=0)replaceModel(c.owner,c.model.getSelectedId()-1);};
-            card.left.onClick=[this,position]{processor.movePedal(cards[(size_t)position].owner,-1);notice.setText("Order changed. Moving across the LOW TAP changes the LOW input.",juce::dontSendNotification);refresh();};
-            card.right.onClick=[this,position]{processor.movePedal(cards[(size_t)position].owner,1);notice.setText("Order changed. Moving across the LOW TAP changes the LOW input.",juce::dontSendNotification);refresh();};
+            card.left.onClick=[this,position]{move(cards[size_t(position)].owner,-1);};
+            card.right.onClick=[this,position]{move(cards[size_t(position)].owner,1);};
             card.copy.onClick=[this,position]{duplicate(cards[(size_t)position].owner);};
             card.remove.onClick=[this,position]{processor.setPedalModel(cards[(size_t)position].owner,0);refresh();};
             card.detail.onClick=[this,position]{showDetails(cards[(size_t)position].owner);};
@@ -342,17 +499,19 @@ public:
         detailTitle.setFont(juce::FontOptions(19.f,juce::Font::bold));detailReference.setFont(juce::FontOptions(11.f));
         detailReference.setColour(juce::Label::textColourId,juce::Colour(0xffaeb8ab));
         close.onClick=[this]{showDetails(-1);};undo.onClick=[this]{processor.undoPedalEdit();refresh();};redo.onClick=[this]{processor.undoPedalEdit(true);refresh();};
-        tap.setRange(0,5,1);tap.setSliderStyle(juce::Slider::LinearHorizontal);tap.setTextBoxStyle(juce::Slider::TextBoxRight,false,28,22);
-        tap.onUserEdit=[this]{processor.setPedalBoardEnabled(true);};tap.watchTextBox();
-        tapAttachment=std::make_unique<SA>(processor.parameters(),"boardLowTap",tap);
-        notice.setFont(juce::FontOptions(11.f));notice.setText("Choose a pedal by type. Move, copy or replace it in any of the five slots.",juce::dontSendNotification);
+        tap.setRange(0,capacity,1);tap.setSliderStyle(juce::Slider::LinearHorizontal);tap.setTextBoxStyle(juce::Slider::TextBoxRight,false,28,22);
+        // The two stored fields form one undoable edit. A page change or
+        // session recall only reads the combined position, including 6-10.
+        tap.setChangeNotificationOnlyOnRelease(true);
+        tap.onValueChange=[this]{if(!syncing)processor.setPedalLowTap(juce::roundToInt(tap.getValue()));};
+        notice.setFont(juce::FontOptions(11.f));notice.setText("Drag a pedal title onto a card or either row above. Click a slot to edit its row.",juce::dontSendNotification);
         startTimerHz(10);refresh();
     }
     ~PedalBoardPanel() override {stopTimer();}
     // Drag-to-reorder: press a pedal's title strip, drag sideways, release
     // over another slot. The pedal is inserted there (the ones between shift
     // over) as one undo step. Releasing outside the board cancels.
-    juce::Rectangle<int> dragHandleBounds(int position) const {return {position*230,46,220,22};}
+    juce::Rectangle<int> dragHandleBounds(int position) const {return {(position-pageStart)*230,46,220,22};}
     bool isDraggingPedal() const noexcept {return dragging;}
     int pedalDropPosition() const noexcept {return dragging?dropPosition:-1;}
     void mouseMove(const juce::MouseEvent& e) override {setMouseCursor(handleAt(e.getPosition())>=0?juce::MouseCursor::DraggingHandCursor:juce::MouseCursor::NormalCursor);}
@@ -365,9 +524,10 @@ public:
         if(dragSource<0)return;
         if(!dragging && e.getDistanceFromDragStart()<6)return;
         dragging=true;dragPoint=e.getPosition();
-        const int target=juce::jlimit(0,4,e.x/230);
-        if(target!=dropPosition){dropPosition=target;}
-        notice.setText(dropPosition==dragSource?"Release to keep the pedal in place.":"Release to move the pedal to slot "+juce::String(dropPosition+1)+". Moving across the LOW TAP changes the LOW input.",juce::dontSendNotification);
+        dropPosition=e.y>=46?pageStart+juce::jlimit(0,pageSize-1,e.x/230):dragSource;
+        for(int i=0;i<capacity;++i)if(jumps[size_t(i)].getBounds().expanded(1).contains(dragPoint))dropPosition=i;
+        const bool swap=parallelMode && !onPage(dropPosition);
+        notice.setText(dropPosition==dragSource?"Release to keep the pedal in place.":juce::String(swap?"Swap with slot ":"Move to slot ")+juce::String(dropPosition+1)+".",juce::dontSendNotification);
         repaint();
     }
     void mouseUp(const juce::MouseEvent& e) override {
@@ -375,39 +535,55 @@ public:
         if(dragging && !drop)notice.setText("Move cancelled.",juce::dontSendNotification);
         if(drop) {
             processor.movePedalTo(dragOwner,dropPosition);
+            pageStart=(dropPosition/pageSize)*pageSize;
             notice.setText("Order changed. Moving across the LOW TAP changes the LOW input.",juce::dontSendNotification);
         }
         dragging=false;dragSource=dragOwner=-1;refresh();repaint();
     }
     void visibilityChanged() override {if(isVisible())refresh();}
     void paint(juce::Graphics& g) override {
-        g.fillAll(juce::Colour(0xff171a19));
-        if(detailedOwner<0)for(int i=0;i<5;++i) {
-            const auto& card=cards[(size_t)i];const int x=i*230;
+        g.fillAll(juce::Colour(0xff0d0f11));
+        if(detailedOwner<0) {
+            for(int rail:{105,233,330}) {
+                g.setGradientFill({juce::Colour(0xff343537),0.f,float(rail),juce::Colour(0xff131415),0.f,float(rail+35),false});
+                g.fillRect(0,rail,getWidth(),35);
+            }
+        }
+        if(detailedOwner<0)for(int i=pageStart;i<pageStart+pageSize;++i) {
+            const auto& card=cards[(size_t)i];const int x=(i-pageStart)*230;
             if(card.modelId>0)spectralforge::art::boardPedal(g,{float(x),46.f,220.f,352.f},card.modelId);
             else {g.setColour(juce::Colour(0xff252a27));g.fillRoundedRectangle(float(x),46,220,352,9);}
-            g.setColour(juce::Colour(0xff111513).withAlpha(.9f));g.fillRoundedRectangle(float(x+7),51,206,66,4);
+            g.setColour(juce::Colour(0xf4111214));g.fillRoundedRectangle(float(x+6),50,208,67,5);
+            if(card.modelId>0)g.fillRoundedRectangle(float(x+6),315,208,75,5);
             if(card.modelId==0) {g.setColour(juce::Colour(0xff8ea38f));g.setFont(juce::FontOptions(36.f));g.drawText("+",x+30,143,160,62,juce::Justification::centred);g.setFont(juce::FontOptions(12.f));g.drawText("Choose any pedal above",x+12,211,196,22,juce::Justification::centred);}
         }
-        if(detailedOwner<0)for(int i=0;i<5;++i)if(cards[(size_t)i].modelId>0) {
+        if(detailedOwner<0)for(int i=pageStart;i<pageStart+pageSize;++i)if(cards[(size_t)i].modelId>0) {
             // Grip dots at the right of the title strip mark the drag handle.
             g.setColour(juce::Colour(0xff8ea38f).withAlpha(.8f));
-            for(int r=0;r<3;++r)for(int c=0;c<2;++c)g.fillEllipse(float(i*230+200+c*5),float(53+r*5),2.5f,2.5f);
+            for(int r=0;r<3;++r)for(int c=0;c<2;++c)g.fillEllipse(float((i-pageStart)*230+200+c*5),float(53+r*5),2.5f,2.5f);
         }
         g.setColour(juce::Colour(0xffc6d7bc));g.setFont(juce::FontOptions(11.f));
-        g.drawText("GR "+juce::String(displayedReduction(),1)+" dB",842,7,86,25,juce::Justification::centredRight);
+        g.drawText("GR "+juce::String(displayedReduction(),1)+" dB",grArea(),juce::Justification::centredRight);
+        if(detailedOwner<0 && !parallelMode) {
+            g.setColour(juce::Colour(0xffd8c5a0));
+            g.drawText("1 - 5   >   6 - 10   >   RIG",955,3,184,37,juce::Justification::centred);
+        }
         const auto state=processor.pedalBoardState();int poly=0;for(const auto& instance:state.instances)if(instance.model==39)++poly;
-        if(poly>0 && detailedOwner<0) {const double sampleRate=processor.getSampleRate()>0?processor.getSampleRate():48000;g.setColour(juce::Colour(0xffe6bb7b));g.drawText("PRE DELAY "+juce::String(1000.0*processor.pedalBoardLatencySamples()/sampleRate,1)+" ms / spectral octave",527,7,312,25,juce::Justification::centredLeft);}
+        if(poly>0 && detailedOwner<0) {const double sampleRate=processor.getSampleRate()>0?processor.getSampleRate():48000;g.setColour(juce::Colour(0xffe6bb7b));g.drawText("PRE DELAY "+juce::String(1000.0*processor.pedalBoardLatencySamples()/sampleRate,1)+" ms / spectral octave",715,398,320,17,juce::Justification::centredRight);}
     }
     // Drag feedback above the cards' controls.
     void paintOverChildren(juce::Graphics& g) override {
         if(dragging && detailedOwner<0) {
             const int from=dragSource,to=dropPosition;
-            g.setColour(juce::Colours::black.withAlpha(.45f));g.fillRoundedRectangle(float(from*230),46,220,352,9);
-            if(to!=from) {
+            g.setColour(juce::Colours::black.withAlpha(.45f));g.fillRoundedRectangle(float((from-pageStart)*230),46,220,352,9);
+            if(to!=from && juce::isPositiveAndBelow(to,capacity)) {
+                g.setColour(juce::Colour(0xfff5d89e));
+                g.drawRoundedRectangle(jumps[size_t(to)].getBounds().toFloat(),3.f,2.f);
+            }
+            if(to!=from && onPage(to)) {
                 // The drop marker sits on the side of the target slot the pedal
                 // will take: before it when moving left, after it when moving right.
-                const float x=juce::jlimit(0.f,float(getWidth()-4),to<from?float(to*230)-5.f:float(to*230+220)+1.f);
+                const float x=juce::jlimit(0.f,float(getWidth()-4),to<from?float((to-pageStart)*230)-5.f:float((to-pageStart)*230+220)+1.f);
                 g.setColour(juce::Colour(0xffe6bb7b));g.fillRoundedRectangle(x,46,4,352,2);
             }
             const auto name=juce::String(spectralforge::pedalModel(juce::jmax(0,cards[(size_t)from].modelId)).name);
@@ -418,7 +594,12 @@ public:
         }
     }
     void resized() override {
-        undo.setBounds(0,5,61,25);redo.setBounds(67,5,61,25);tapLabel.setBounds(145,5,168,25);tap.setBounds(313,5,200,25);notice.setBounds(0,398,1140,17);
+        undo.setBounds(0,7,52,27);redo.setBounds(55,7,52,27);
+        serial.setBounds(116,7,65,27);parallel.setBounds(183,7,84,27);
+        tapLabel.setBounds(271,8,80,25);tap.setBounds(349,7,103,27);notice.setBounds(0,398,710,17);
+        firstPage.setBounds(461,0,50,20);secondPage.setBounds(461,22,50,20);
+        for(int i=0;i<capacity;++i)jumps[size_t(i)].setBounds(514+(i%pageSize)*88,(i/pageSize)*22,86,20);
+        balance.setBounds(959,0,179,18);blend.setBounds(959,17,179,25);
         close.setBounds(937,5,203,27);detailBypass.setBounds(741,5,87,27);detailTitle.setBounds(14,44,1090,24);detailReference.setBounds(14,68,1090,18);
         const bool compressor=compressorDetailsShowing();
         if(compressor)notice.setBounds(0,398,620,17);
@@ -428,8 +609,8 @@ public:
             if(compressorSpectrum)compressorSpectrum->setBounds(8,72,1124,236);
             detailViewport.setBounds(8,314,1124,82);
         }else detailViewport.setBounds(0,87,1140,309);
-        for(int position=0;position<5;++position) {
-            auto& c=cards[(size_t)position];const int x=position*230;
+        for(int position=0;position<capacity;++position) {
+            auto& c=cards[(size_t)position];const int x=(position%pageSize)*230;
             c.title.setBounds(x+9,51,202,16);c.model.setBounds(x+9,68,202,29);
             c.reference.setBounds(x+9,98,202,18);
             for(int k=0;k<6;++k) {
@@ -438,11 +619,11 @@ public:
                 // Five controls keep the lower centre empty: 3 above, 2 at the
                 // outer columns below. Four controls retain their 2 x 2 grid.
                 const int column=count==5&&k==4?2:k%3;
-                const int left=count==4?x+17+(k%2)*107:compact?x+7+column*70:x+(count==1 || k==2?71:17+k*107);
+                const int left=count==4?x+26+(k%2)*90:compact?x+15+column*64:x+(count==1 || k==2?71:26+k*90);
                 const int top=count==4?121+(k/2)*96:compact?121+(k/3)*96:count<3?145:k==2?215:119;
-                const int width=count==4?78:compact?66:78,height=compact?74:76;
+                const int width=count==4?78:compact?62:78,height=compact?74:76;
                 c.controls[(size_t)k].label.setBounds(left,top,width,18);c.controls[(size_t)k].slider.setBounds(left,top+18,width,height);
-                c.controls[(size_t)k].slider.setTextBoxStyle(juce::Slider::TextBoxBelow,false,compact?65:78,18);
+                c.controls[(size_t)k].slider.setTextBoxStyle(juce::Slider::TextBoxBelow,false,compact?59:69,18);
                 c.controls[(size_t)k].slider.watchTextBox();
             }
             c.left.setBounds(x+9,320,31,25);c.right.setBounds(x+44,320,31,25);c.copy.setBounds(x+80,320,62,25);c.remove.setBounds(x+147,320,64,25);

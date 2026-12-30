@@ -5,6 +5,7 @@
 // independence, balance, TubeSim harmonics and gain-reduction metering; no
 // allocation.
 #include "PluginProcessor.h"
+#include "ParameterLayoutChecks.h"
 #include "EffectSelectionCatalog.h"
 #include <cmath>
 #include <cstdlib>
@@ -26,7 +27,11 @@ void operator delete[](void* p,std::size_t) noexcept {std::free(p);}
 namespace {
 using namespace spectralforge;
 constexpr int paraEQ=40,multiComp=41,tightBoost=42,powerWah=43,bassSynth=44,dreadfulPeril=45,sevenEQ=46,multiWah=47,octaveFuzz=48,violetRage=49,fireDrake=50,pitchBend=51;
-bool expansionID(const juce::String& id){for(int m=releasedPedalModelCount;m<pedalModelCount;++m)if(id.startsWith("board") && id.contains("_m"+juce::String(m)+"_"))return true;return false;}
+bool expansionID(const juce::String& id) {
+    if(!id.startsWith("board") || !id.contains("_m"))return false;
+    const int owner=id.substring(5).getIntValue(),model=id.fromFirstOccurrenceOf("_m",false,false).getIntValue();
+    return owner>=0 && owner<releasedPedalBoardCapacity && model>=releasedPedalModelCount && model<pedalModelCount;
+}
 void require(bool ok,const char* message) {if(!ok)throw std::runtime_error(message);}
 using Controls=std::array<float,12>;
 Controls neutral() {Controls c{};const auto i=defaultPedalInstance(paraEQ);for(size_t k=0;k<c.size();++k)c[k]=i.controls[k];return c;}
@@ -41,7 +46,7 @@ void catalogAndMenu() {
     std::cout<<"PASS Para EQ catalog: model 40, 11 controls, Equalizer menu, starts flat\n";
 }
 void parametersAppend() {
-    auto p=std::make_unique<ChimeraProcessor>();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();
+    auto p=std::make_unique<ChimeraProcessor>();const int total=parameterLayoutTests::countThroughV53(*p);
     // The banks need not be last: later releases append after them.
     int first=-1;for(auto* raw:p->getParameters())if(const auto* q=dynamic_cast<juce::AudioProcessorParameterWithID*>(raw);q && expansionID(q->paramID)){first=raw->getParameterIndex();break;}
     require(first>=0,"No expansion parameter found");
@@ -62,7 +67,50 @@ void parametersAppend() {
     }
     require(seen==pedalExpansionParameterCount,"Expansion banks incomplete");
     require(lastA<firstB,"A PRE B bank sits among the PRE A banks");
-    for(int owner=0;owner<5;++owner)require(p->parameters().getParameter(pedalBypassID(owner,paraEQ))!=nullptr && p->parameters().getParameter(pedalControlID(owner,paraEQ,9))!=nullptr,"Para EQ bank missing for an owner");
+    // Independently enumerate each ID in owner order, including Empty bypass.
+    // The first five retain their original ordinal, version and normalization.
+    static_assert(releasedPedalBoardCapacity==5 && pedalBoardCapacity==10);
+    static_assert(extraPedalParameterVersion==55 && extraPedalParameterCount==5*(203+88)+3);
+    const auto checkID=[&](const juce::String& id,int index,int version,bool automatable) {
+        auto* q=p->parameters().getParameter(id);
+        if(!q || q->getParameterIndex()!=index || q->getVersionHint()!=version || q->isAutomatable()!=automatable)
+            throw std::runtime_error("PRE host contract changed for "+id.toStdString());
+        return q;
+    };
+    const auto structural=[&](const juce::String& id,int index,int version,int upper,int initial) {
+        const auto* q=checkID(id,index,version,false);
+        require(q->convertFrom0to1(0.f)==0 && q->convertFrom0to1(1.f)==upper && q->getNumSteps()==upper+1
+                && q->convertFrom0to1(q->getDefaultValue())==initial,"PRE structural range or default changed");
+    };
+    structural("boardLowTap",143,1,5,2);
+    int extra=p->getParameters().size()-extraPedalParameterCount;
+    int groupA=first,groupB=first+5*(12+6+2+5+9+11);
+    for(int owner=0;owner<pedalBoardCapacity;++owner) {
+        const bool released=owner<releasedPedalBoardCapacity;
+        int original=144+203*owner;
+        int& base=released?original:extra;
+        const auto prefix="board"+juce::String(owner);
+        structural(prefix+"Model",base++,released?1:55,255,0);
+        structural("boardOrder"+juce::String(owner),base++,released?1:55,released?4:owner,owner);
+        for(int model=0;model<pedalModelCount;++model) {
+            const int version=!released?55:model<40?1:model<46?16:17;
+            int& index=version==16?groupA:version==17?groupB:base;
+            const auto bank=prefix+"_m"+juce::String(model)+"_";
+            checkID(bank+"bypass",index++,version,true);
+            const auto& spec=pedalModel(model);
+            for(int c=0;c<spec.controlCount;++c) {
+                const auto& control=spec.controls[size_t(c)];
+                checkID(bank+juce::String(control.id).replaceCharacter('.','_'),index++,version,control.connected);
+            }
+        }
+    }
+    structural("boardLowTapExtra",extra++,55,5,0);
+    structural("boardParallel",extra++,55,1,0);
+    const auto* blend=checkID("boardBlend",extra++,55,true);
+    require(blend->convertFrom0to1(0.f)==0 && blend->convertFrom0to1(1.f)==1 && blend->getDefaultValue()==.5f,
+            "PRE parallel mix range or default changed");
+    require(extra==p->getParameters().size(),"Extra PRE banks do not fill the appended version 55 block");
+    std::cout<<"PASS ten PRE owners: preserved released IDs and ranges, "<<extraPedalParameterCount<<" appended parameters at version 55\n";
     std::cout<<"PASS expansion parameters: "<<pedalExpansionParameterCount<<" appended as one contiguous block after every released parameter, PRE A at version 16 then PRE B at 17\n";
 }
 // Steady-state gain of a sine through the EQ, in dB.
@@ -114,7 +162,7 @@ void boardIntegration() {
     // Through the PRE board DSP in owner 2 at position 0: the model processes,
     // a bypassed slot does not.
     PedalBoardDSP board;board.prepare({48000,256,2});
-    PedalBoardState state;state.enabled=true;state.instances[2]=defaultPedalInstance(paraEQ);state.order={2,0,1,3,4};
+    PedalBoardState state;state.enabled=true;state.instances[2]=defaultPedalInstance(paraEQ);state.order={2,0,1,3,4,5,6,7,8,9};
     state.instances[2].controls[9]=12;state.instances[2].controls[10]=1;   // boost 12 dB, EQ flat
     juce::AudioBuffer<float> b(2,256);double in=0,out=0;long t=0;
     for(int block=0;block<200;++block){
@@ -711,6 +759,17 @@ void noAllocation() {
     allocations=0;countAllocations=true;
     for(int i=0;i<200;++i){for(int n=0;n<128;++n){const float x=.2f*float(std::sin(.03*(i*128+n)));b.setSample(0,n,x);b.setSample(1,n,x);}pb.process(b,bendControls(float(i%10)/9.f,i%21,(i/50)%2));}
     countAllocations=false;require(allocations==0,"Pitch Bend allocates while processing");
+    PedalBoardDSP board;board.prepare({48000,256,2});
+    PedalBoardState state;state.enabled=true;
+    for(auto& instance:state.instances)instance=defaultPedalInstance(paraEQ);
+    state.instances[9]=defaultPedalInstance(39);state.instances[9].bypass=true;
+    allocations=0;countAllocations=true;
+    for(bool parallel:{false,true,false})for(int tap=0;tap<=pedalBoardCapacity;++tap) {
+        state.parallel=parallel;state.lowTap=tap;state.blend=float(tap)/pedalBoardCapacity;
+        std::rotate(state.order.begin(),state.order.begin()+1,state.order.end());
+        board.process(b,state);
+    }
+    countAllocations=false;require(allocations==0,"Ten-slot PRE allocates on mode, latency, order, LOW tap or mix changes");
     std::cout<<"PASS Expansion A and B pedals: no allocation while automating or switching\n";
 }
 }

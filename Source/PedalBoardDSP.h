@@ -1,5 +1,6 @@
 #pragma once
 #include "FXChain.h"
+#include <memory>
 #include "PedalBoardCatalog.h"
 #include "PedalOctaverDSP.h"
 #include "PedalParaEQDSP.h"
@@ -238,6 +239,9 @@ public:
     int latency(int model)const{return model==39?juce::jmax(fixedLatency,polyOctaver.latency()):fixedLatency;}
     int maximumLatency()const{return juce::jmax(fixedLatency,polyOctaver.latency());}
     float reduction()const{return appliedGR;}
+    // Dropping an extension slot also drops its delay line. Clear history once,
+    // so reusing the slot cannot replay dry audio or an old compressor meter.
+    void retireIfNeeded() {if(lastModel!=0)reset();}
     void reset() {drive.reset();fuzz.reset();compressor.reset();boost.reset();modulation.reset();newDrive.reset();monoOctaver.reset();polyOctaver.reset();paraEQ.reset();multiComp.reset();tightBoost.reset();powerWah.reset();bassSynth.reset();dreadfulPeril.reset();sevenEQ.reset();multiWah.reset();octaveFuzz.reset();violetRage.reset();fireDrake.reset();pitchBend.reset();for(auto& bank:eq)for(auto& f:bank)f.reset();envelopeFilter.reset();dryDelay.reset();padding.reset();envelope=0;lastModel=0;filterClock=0;appliedGR=0;wet.setCurrentAndTargetValue(0);}
     void process(juce::AudioBuffer<float>& b,const PedalInstanceState& state) {
         const int slotLatency=latency(state.model);dryDelay.setDelay(float(slotLatency));
@@ -253,38 +257,155 @@ public:
 };
 
 class PedalBoardDSP {
-    std::array<PedalEffectInstance,pedalBoardCapacity> instances;
-    juce::AudioBuffer<float> clean;
-    juce::dsp::DelayLine<float,juce::dsp::DelayLineInterpolationTypes::None> cleanAlignment{1024};
-    int slotDelay{},reportedLatency{};float gr{};
+    // Allocate the large, independent per-owner DSP banks once, off the audio
+    // thread. The processor and the standalone test harness can live on a stack.
+    std::unique_ptr<PedalEffectInstance[]> instances=std::make_unique<PedalEffectInstance[]>(pedalBoardCapacity);
+    static bool unusedExtension(size_t owner,int model) noexcept {
+        return owner>=releasedPedalBoardCapacity && (model<=0 || model>=pedalModelCount);
+    }
+    int slotLatency(size_t owner,int model) const noexcept {
+        // Released owners always contributed their fixed delay, even on Empty.
+        // An installed pedal still contributes its delay when bypassed.
+        return unusedExtension(owner,model)?0:instances[owner].latency(model);
+    }
+    using Alignment=juce::dsp::DelayLine<float,juce::dsp::DelayLineInterpolationTypes::None>;
+    juce::AudioBuffer<float> clean,branchB;
+    Alignment cleanAlignment,alignA,alignB;
+    juce::SmoothedValue<float> blend;
+    int reportedLatency{};float gr{};
     DynamicsAnalysis* analysis{};std::array<std::atomic<float>,pedalBoardCapacity> ownerReduction{};
+    bool routingKnown{},lastParallel{};
+    int lastTap{};
+    PedalOrder lastOrder{};
+    std::array<int,pedalBoardCapacity> lastModels{};
+
+    static void align(Alignment& delay,juce::AudioBuffer<float>& buffer,int samples) {
+        // Keep history advancing even for an already aligned path.
+        delay.setDelay(float(samples));
+        juce::dsp::AudioBlock<float> block(buffer);
+        juce::dsp::ProcessContextReplacing<float> context(block);
+        delay.process(context);
+    }
+    void updateRouting(const PedalBoardState& state) {
+        // Host restore and direct board users can switch without UI callbacks.
+        // Never feed a branch with an old serial tail, or another branch's delay.
+        if(routingKnown && lastParallel!=state.parallel)reset();
+        if(state.parallel) {
+            bool changed=lastOrder!=state.order;
+            for(size_t i=0;i<state.instances.size();++i) {
+                const auto model=state.instances[i].model;
+                if(lastModels[i]!=model)changed=true;
+                lastModels[i]=model;
+            }
+            if(routingKnown && changed)reset();
+            if(routingKnown && lastTap!=state.lowTap)cleanAlignment.reset();
+            lastOrder=state.order;
+            if(routingKnown)blend.setTargetValue(state.blend);
+            else blend.setCurrentAndTargetValue(state.blend);
+        }
+        routingKnown=true;lastParallel=state.parallel;lastTap=state.lowTap;
+    }
+    // The tap latency counts only the prefix of its own branch.
+    int processChain(juce::AudioBuffer<float>& buffer,const PedalBoardState& state,
+                     int first,int end,int& tapLatency) {
+        int elapsed=0;
+        for(int position=first;position<end;++position) {
+            const auto owner=size_t(state.order[size_t(position)]);
+            const auto& pedal=state.instances[owner];
+            const int model=pedal.model;
+            if(unusedExtension(owner,model))instances[owner].retireIfNeeded();
+            else {
+                DynamicsAnalysis::Scope capture(analysis && analysis->preOwner.load(std::memory_order_relaxed)==int(owner) && ((model>=6 && model<=10) || model==41)?analysis:nullptr,DynamicsStage::preCompressor,buffer);
+                instances[owner].process(buffer,pedal);
+            }
+            elapsed+=slotLatency(owner,model);
+            const float reduction=instances[owner].reduction();
+            ownerReduction[owner].store(reduction,std::memory_order_relaxed);
+            gr=juce::jmax(gr,reduction);
+            if(position+1==state.lowTap && !(state.parallel && state.lowTap==pedalBoardCapacity)) {
+                clean.makeCopyOf(buffer,true);
+                tapLatency=elapsed;
+            }
+        }
+        return elapsed;
+    }
 public:
-    void prepare(const juce::dsp::ProcessSpec& spec) {for(auto& instance:instances)instance.prepare(spec);slotDelay=instances[0].latency();reportedLatency=pedalBoardCapacity*slotDelay;clean.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);cleanAlignment.setMaximumDelayInSamples(pedalBoardCapacity*instances[0].maximumLatency());cleanAlignment.prepare(spec);reset();}
-    void reset(){for(auto& instance:instances)instance.reset();cleanAlignment.reset();gr=0;for(auto& meter:ownerReduction)meter.store(0,std::memory_order_relaxed);}
+    void prepare(const juce::dsp::ProcessSpec& spec) {
+        for(int owner=0;owner<pedalBoardCapacity;++owner)instances[size_t(owner)].prepare(spec);
+        reportedLatency=releasedPedalBoardCapacity*instances[0].latency();
+        clean.setSize(int(spec.numChannels),int(spec.maximumBlockSize));
+        branchB.setSize(int(spec.numChannels),int(spec.maximumBlockSize));
+        cleanAlignment.setMaximumDelayInSamples(maximumLatency());
+        cleanAlignment.prepare(spec);
+        for(auto* delay:{&alignA,&alignB}) {
+            delay->setMaximumDelayInSamples(pedalParallelSplit*instances[0].maximumLatency());
+            delay->prepare(spec);
+        }
+        blend.reset(spec.sampleRate,.020);
+        reset();
+    }
+    void reset() {
+        for(int owner=0;owner<pedalBoardCapacity;++owner) {
+            if(owner<releasedPedalBoardCapacity)instances[size_t(owner)].reset();
+            else instances[size_t(owner)].retireIfNeeded();
+            ownerReduction[size_t(owner)].store(0,std::memory_order_relaxed);
+        }
+        cleanAlignment.reset();alignA.reset();alignB.reset();
+        routingKnown=false;gr=0;
+    }
     int latency()const{return reportedLatency;}
     int maximumLatency()const{return pedalBoardCapacity*instances[0].maximumLatency();}
-    int latency(const PedalBoardState& state)const {int total=0;for(size_t owner=0;owner<instances.size();++owner)total+=instances[owner].latency(state.instances[owner].model);return total;}
+    int latency(const PedalBoardState& state)const noexcept {
+        if(!state.parallel) {
+            int total=0;
+            for(size_t owner=0;owner<state.instances.size();++owner)
+                total+=slotLatency(owner,state.instances[owner].model);
+            return total;
+        }
+        auto order=state.order;
+        repairPedalOrder<pedalBoardCapacity>(order);
+        int a=0,b=0;
+        for(int i=0;i<pedalBoardCapacity;++i) {
+            const auto owner=size_t(order[size_t(i)]);
+            (i<pedalParallelSplit?a:b)+=slotLatency(owner,state.instances[owner].model);
+        }
+        return juce::jmax(a,b);
+    }
     void setAnalysis(DynamicsAnalysis* value) noexcept {analysis=value;}
     float compressorReduction()const{return gr;}
     float compressorReduction(int owner)const noexcept {return owner>=0 && owner<pedalBoardCapacity?ownerReduction[size_t(owner)].load():0.f;}
     const juce::AudioBuffer<float>& cleanOutput()const{return clean;}
     void process(juce::AudioBuffer<float>& b,PedalBoardState state) {
-        sanitisePedalBoard(state);reportedLatency=latency(state);gr=0;
+        sanitisePedalBoard(state);
+        updateRouting(state);
+        gr=0;
+        int tapLatency=0;
         if(state.lowTap==0)clean.makeCopyOf(b,true);
-        for(int position=0;position<pedalBoardCapacity;++position) {
-            const auto owner=(size_t)state.order[(size_t)position];
-            {
-                const int model=state.instances[owner].model;
-                DynamicsAnalysis::Scope capture(analysis && analysis->preOwner.load(std::memory_order_relaxed)==int(owner) && ((model>=6 && model<=10) || model==41)?analysis:nullptr,DynamicsStage::preCompressor,b);
-                instances[owner].process(b,state.instances[owner]);
+        if(!state.parallel) {
+            reportedLatency=processChain(b,state,0,pedalBoardCapacity,tapLatency);
+        } else {
+            // Split before either branch writes to the input. Even at a solo
+            // endpoint both paths keep running for a continuous blend change.
+            branchB.makeCopyOf(b,true);
+            const int a=processChain(b,state,0,pedalParallelSplit,tapLatency);
+            const int other=processChain(branchB,state,pedalParallelSplit,pedalBoardCapacity,tapLatency);
+            reportedLatency=juce::jmax(a,other);
+            align(alignA,b,reportedLatency-a);
+            align(alignB,branchB,reportedLatency-other);
+            auto* const* left=b.getArrayOfWritePointers();
+            const auto* const* right=branchB.getArrayOfReadPointers();
+            for(int n=0;n<b.getNumSamples();++n) {
+                const float mix=blend.getNextValue();
+                for(int c=0;c<b.getNumChannels();++c)
+                    left[c][n]=(1.f-mix)*left[c][n]+mix*right[c][n];
             }
-            ownerReduction[owner].store(instances[owner].reduction(),std::memory_order_relaxed);gr=juce::jmax(gr,instances[owner].reduction());
-            if(position+1==state.lowTap)clean.makeCopyOf(b,true);
+            // Position 10 is the merge. A ends at 5, B prefix taps occupy 6..9.
+            if(state.lowTap==pedalBoardCapacity) {
+                clean.makeCopyOf(b,true);
+                tapLatency=reportedLatency;
+            }
         }
-        int remainder=0;for(int position=state.lowTap;position<pedalBoardCapacity;++position) {const auto owner=(size_t)state.order[(size_t)position];remainder+=instances[owner].latency(state.instances[owner].model);}
-        cleanAlignment.setDelay(float(remainder));
-        // Keep the alignment history advancing even at the final tap.
-        juce::dsp::AudioBlock<float> block(clean);juce::dsp::ProcessContextReplacing<float> context(block);cleanAlignment.process(context);
+        align(cleanAlignment,clean,reportedLatency-tapLatency);
     }
 };
 } // namespace spectralforge

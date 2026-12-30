@@ -1053,8 +1053,10 @@ spectralforge::appendSynthFxOrderParameter(p);
 spectralforge::appendPostReverbDrawParameters(p);
 spectralforge::appendPostReverbKeyMidiParameters(p);
 spectralforge::appendPostReverbKeyAutoParameters(p);
-// Six heads (models 31-36), version hint 54: appended last (docs/AMP_EXPANSION_36.md).
+// Six heads (models 31-36), version hint 54 (docs/AMP_EXPANSION_36.md).
 spectralforge::appendNewAmpNativeParameters(p,spectralforge::firstExpansionAmpModel,spectralforge::ampModelCount,spectralforge::expansionAmpParameterVersion);
+// Additional PRE owners and the LOW tap extension follow the entire v54 prefix.
+spectralforge::appendExtraPedalParameters(p);
 return p;
 }
 
@@ -1519,7 +1521,9 @@ void ChimeraProcessor::seedNativeSelections(bool seedBoard,bool seedAmps,bool se
     if(!seedBoard)return;
     constexpr int families[]{3,4,5,6,0},first[]{6,11,16,21,1};
     constexpr const char* on[]{"precompon","filteron","fuzzon","booston","preon"};
-    for(int owner=0;owner<5;++owner) {
+    // Only the released owners have a corresponding legacy pedal family.
+    // Appended owners use the Empty and identity defaults from restoreCore.
+    for(int owner=0;owner<spectralforge::releasedPedalBoardCapacity;++owner) {
         const int model=first[owner]+juce::jlimit(0,4,(int)modelParameters[(size_t)families[owner]]->load());
         setRawParameter(spectralforge::pedalModelID(owner),float(model));
         setRawParameter(spectralforge::pedalBypassID(owner,model),state.getRawParameterValue(on[owner])->load()>.5f?0.f:1.f);
@@ -1583,8 +1587,34 @@ void ChimeraProcessor::setPedalBoardEnabled(bool enabled) {
     setRawParameter("boardEnabled",enabled?1.f:0.f);
     boardEditSequence.fetch_add(1,std::memory_order_release);switchPending.store(true);
 }
+void ChimeraProcessor::setPedalParallel(bool parallel) {
+    const auto board=boardParameters.read();
+    if(board.enabled && board.parallel==parallel)return;
+    rememberPedalEdit();beginSwitch();
+    boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
+    if(board.parallel!=parallel)setRawParameter("boardParallel",parallel?1.f:0.f);
+    if(!board.enabled)setRawParameter("boardEnabled",1.f);
+    boardEditSequence.fetch_add(1,std::memory_order_release);
+    switchPending.store(true);
+}
+void ChimeraProcessor::setPedalLowTap(int position) {
+    if(position<0 || position>spectralforge::pedalBoardCapacity)return;
+    const auto board=boardParameters.read();
+    if(board.enabled && board.lowTap==position)return;
+    const int base=juce::jmin(position,spectralforge::releasedPedalBoardCapacity);
+    rememberPedalEdit();
+    if(!board.enabled)beginSwitch();
+    // The audio callback keeps its previous snapshot until both fields and
+    // any first-use activation of the board have been published together.
+    boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
+    if(boardParameters.lowTap->load()!=float(base))setRawParameter("boardLowTap",float(base));
+    if(boardParameters.lowTapExtra->load()!=float(position-base))setRawParameter("boardLowTapExtra",float(position-base));
+    if(!board.enabled)setRawParameter("boardEnabled",1.f);
+    boardEditSequence.fetch_add(1,std::memory_order_release);
+    if(!board.enabled)switchPending.store(true);
+}
 void ChimeraProcessor::setPedalModel(int owner,int model) {
-    if(owner<0 || owner>=5 || model<0 || model>=spectralforge::pedalModelCount || !spectralforge::pedalModel(model).implemented)return;
+    if(owner<0 || owner>=spectralforge::pedalBoardCapacity || model<0 || model>=spectralforge::pedalModelCount || !spectralforge::pedalModel(model).implemented)return;
     rememberPedalEdit();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
     midiLearn.store(-1);
     // Retire controller bindings for this owner when an explicit replacement is made.
@@ -1606,26 +1636,34 @@ void ChimeraProcessor::setPedalModel(int owner,int model) {
 }
 void ChimeraProcessor::movePedal(int owner,int direction) {
     const auto board=boardParameters.read();
-    for(int i=0;i<5;++i)if(board.order[(size_t)i]==owner) {movePedalTo(owner,i+direction);return;}
+    for(int i=0;i<spectralforge::pedalBoardCapacity;++i)if(board.order[(size_t)i]==owner) {movePedalTo(owner,i+direction);return;}
 }
-// Takes the owner out of the order and inserts it at the destination; the
-// pedals between shift by one. One undo step; owners (and their parameter
-// banks and MIDI bindings) stay the same.
+// Insert within one chain. A transfer between parallel branches only swaps
+// the two endpoints, keeping every other pedal in its branch. Both operations
+// are one undo step and retain each owner's parameter banks and MIDI bindings.
 void ChimeraProcessor::movePedalTo(int owner,int destination) {
     const auto board=boardParameters.read();int position=-1;
-    for(int i=0;i<5;++i)if(board.order[(size_t)i]==owner)position=i;
-    if(position<0 || destination<0 || destination>=5 || destination==position)return;
+    for(int i=0;i<spectralforge::pedalBoardCapacity;++i)if(board.order[(size_t)i]==owner)position=i;
+    if(position<0 || destination<0 || destination>=spectralforge::pedalBoardCapacity || destination==position)return;
     auto order=board.order;
-    const int step=destination>position?1:-1;
-    for(int i=position;i!=destination;i+=step)order[(size_t)i]=order[(size_t)(i+step)];
-    order[(size_t)destination]=owner;
+    if(board.parallel && (position<spectralforge::pedalParallelSplit)!=(destination<spectralforge::pedalParallelSplit)) {
+        std::swap(order[size_t(position)],order[size_t(destination)]);
+    } else {
+        const int step=destination>position?1:-1;
+        for(int i=position;i!=destination;i+=step)order[size_t(i)]=order[size_t(i+step)];
+        order[size_t(destination)]=owner;
+    }
     rememberPedalEdit();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
-    for(int i=0;i<5;++i)if(order[(size_t)i]!=board.order[(size_t)i])setRawParameter(spectralforge::pedalOrderID(i),float(order[(size_t)i]));
+    const auto stored=spectralforge::encodePedalOrder(order);
+    for(int i=0;i<spectralforge::pedalBoardCapacity;++i) {
+        const auto rank=float(stored[size_t(i)]);
+        if(boardParameters.order[size_t(i)]->load()!=rank)setRawParameter(spectralforge::pedalOrderID(i),rank);
+    }
     setRawParameter("boardEnabled",1);
     boardEditSequence.fetch_add(1,std::memory_order_release);
 }
 bool ChimeraProcessor::duplicatePedal(int owner) {
-    if(owner<0 || owner>=5)return false;
+    if(owner<0 || owner>=spectralforge::pedalBoardCapacity)return false;
     const auto board=boardParameters.read();const auto source=board.instances[(size_t)owner];if(!source.model)return false;
     int target=-1;for(int i:board.order)if(!board.instances[(size_t)i].model) {target=i;break;}
     if(target<0)return false;
@@ -1646,9 +1684,21 @@ void ChimeraProcessor::undoPedalEdit(bool redo) {
     auto& from=redo ? boardRedo : boardUndo;auto& to=redo ? boardUndo : boardRedo;if(from.empty())return;
     juce::ValueTree current("BOARD_EDIT");
     for(auto child:state.copyState())if(child.getProperty("id").toString().startsWith("board"))current.appendChild(child.createCopy(),nullptr);
-    to.push_back(current);const auto next=from.back();from.pop_back();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
-    for(auto child:next)setRawParameter(child.getProperty("id").toString(),float(child.getProperty("value")));
+    to.push_back(current);const auto next=from.back();from.pop_back();
+    const auto board=boardParameters.read();
+    const auto enabledInSnapshot=[&](const char* id) {
+        return float(next.getChildWithProperty("id",id).getProperty("value"))>.5f;
+    };
+    const bool reroute=board.parallel!=enabledInSnapshot("boardParallel") || board.enabled!=enabledInSnapshot("boardEnabled");
+    if(reroute)beginSwitch();
+    boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
+    for(auto child:next) {
+        const auto id=child.getProperty("id").toString();
+        const float saved=float(child.getProperty("value"));
+        if(const auto* raw=state.getRawParameterValue(id);raw && raw->load()!=saved)setRawParameter(id,saved);
+    }
     boardEditSequence.fetch_add(1,std::memory_order_release);
+    if(reroute)switchPending.store(true);
 }
 
 void ChimeraProcessor::measureStage(int index,const juce::AudioBuffer<float>& buffer) {

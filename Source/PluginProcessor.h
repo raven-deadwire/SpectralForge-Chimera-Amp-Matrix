@@ -272,6 +272,8 @@ public:
     int transposeQuality() const { return transposeQualityMode.load(); }
     spectralforge::PedalBoardState pedalBoardState() const { return boardParameters.read(); }
     void setPedalBoardEnabled(bool enabled);
+    void setPedalLowTap(int position);
+    void setPedalParallel(bool parallel);
     int pedalBoardLatencySamples()const{return pedalBoard.latency(boardParameters.read());}
     void setPedalModel(int owner,int model);
     void movePedal(int owner,int direction);
