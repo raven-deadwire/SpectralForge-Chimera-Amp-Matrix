@@ -1,5 +1,6 @@
 #pragma once
 #include "CommonDynamics.h"
+#include "StudioSurface.h"
 #include "ThreeBandSaturation.h"
 #include "FilterModulation.h"
 #include "DynamicsSpectrumPanel.h"
@@ -304,8 +305,13 @@ public:
         autoUndo.setBounds(sideX+230,getHeight()-40,std::max(1,sideWidth-230),28);updateAutoView();repaint();
     }
     void paint(juce::Graphics& g) override {
-        const juce::Colour muted(0xff9fb4ad),text(0xffd9ebe3),line(0xff273b3d);
-        g.fillAll(juce::Colour(0xff121a1d));g.setColour(line);g.drawHorizontalLine(38,12.f,float(getWidth()-12));
+        const bool studio=studioSurface::enabled(*this);
+        const auto muted=studio?studioSurface::legend:juce::Colour(0xff9fb4ad);
+        const auto text=studio?studioSurface::gold:juce::Colour(0xffd9ebe3);
+        const auto line=studio?studioSurface::edge:juce::Colour(0xff273b3d);
+        if(studio)studioSurface::plate(g,getLocalBounds().toFloat(),true);
+        else g.fillAll(juce::Colour(0xff121a1d));
+        g.setColour(line);g.drawHorizontalLine(38,12.f,float(getWidth()-12));
         {
             const int sideX=std::max(600,getWidth()-338);g.drawVerticalLine(sideX-10,85.f,float(getHeight()-12));
             g.setFont(juce::FontOptions(12.f));g.setColour(muted);
@@ -482,7 +488,7 @@ private:
         }
     }
     void drawNote(juce::Graphics& g,int x,int y,const juce::String& text) const {
-        g.setColour(juce::Colour(0xff9fb4ad));g.setFont(juce::FontOptions(12.f));
+        g.setColour(studioSurface::enabled(*this)?studioSurface::legend:juce::Colour(0xff9fb4ad));g.setFont(juce::FontOptions(12.f));
         g.drawFittedText(text,x,y,getWidth()-x-16,std::max(1,getHeight()-y-12),juce::Justification::topLeft,4);
     }
     void timerCallback() override {if(isShowing())refresh();}

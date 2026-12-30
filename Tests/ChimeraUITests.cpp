@@ -19,6 +19,7 @@
 #include "UIRefreshTests.h"
 #include "SignalPathUITests.h"
 #include "SmallScreenUITests.h"
+#include "PedalStudioUITests.h"
 #include "PrecisionTunerUITests.h"
 #include "PrecisionTunerTimingProbe.h"
 #include "CommonDynamicsUITests.h"
@@ -731,6 +732,7 @@ int main(int argc, char** argv)
         if(argc>2 && juce::String(argv[2])=="--native-dynamics-only"){nativeUITests::dynamicsEditors(directory);return 0;}
         if(argc>2 && juce::String(argv[2])=="--native-dynamics-queue-only"){nativeUITests::dynamicsEditors(directory,true);return 0;}
         if(argc>2 && juce::String(argv[2])=="--pedal-menus-only"){pedalMenuTests::run();return 0;}
+        if(argc>2 && juce::String(argv[2])=="--pre-studio-only"){pedalStudioTests::run(directory);return 0;}
         int suiteFailures=0;
         const auto runSuite=[&](const char* name,auto&& run) {
             std::cout<<"RUN suite "<<name<<std::endl;
@@ -743,6 +745,7 @@ int main(int argc, char** argv)
         runSuite("amp selectors",[]{ampSelectorTests::run();});
         runSuite("amp selection state",[]{ampSelectionStateTests::run();});
         runSuite("pedal menus and power",[]{pedalMenuTests::run();});
+        runSuite("PRE studio",[&]{pedalStudioTests::run(directory);});
         runSuite("native state",[&]{nativeStateTests::run(directory);});
         runSuite("UI refresh",[&]{uiRefreshTests::run(directory);});
         runSuite("native panels",[&]{runNativeUITests(directory);});

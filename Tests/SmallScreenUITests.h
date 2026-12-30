@@ -218,10 +218,19 @@ inline void run(const juce::File& directory) {
             signalPathTests::click(button);
             signalPathTests::compactDestination(*editor,*path,stage,"small screen");
             ++actions;
+            auto* mixer=find<juce::Button>(*editor,"preMixer");
+            require(mixer && mixer->isShowing() && editor->isStudio(),"Small-screen studio mixer entry missing");
+            reachable(*editor,*viewport,*mixer);
+            const bool pre=juce::String(stage)=="pre";
+            if(pre)selectStudioView(*editor,false);
             for(const auto* name:{"gate","expander","compressor","limiter","multiband","deesser"}) {
                 auto* entry=find<juce::TextButton>(*editor,"commonDynamics.open."+juce::String(name));
                 require(entry && entry->isShowing() && entry->isEnabled(),"Top-bar entry is unavailable from a signal-path page");
                 reachable(*editor,*viewport,*entry);
+            }
+            if(pre) {
+                reachable(*editor,*viewport,*mixer);
+                selectStudioView(*editor,true);
             }
             // Right/bottom edges of the complete layout must be reachable.
             viewport->setViewPosition(100000,100000);

@@ -1049,10 +1049,16 @@ inline void editorNavigation(const juce::File& screenshots) {
     }
     navigationUnchanged(*processor,[&] {
         auto& pre=pageButton(canvas,"PRE");
+        auto& board=component<PedalBoardPanel>(canvas,"universalPedalBoard");
+        auto& mixer=component<juce::Button>(canvas,"preMixer");
+        require(board.isShowing() && board.isStudio() && !dualType->isVisible(),
+            "Dual mode change dismissed the PRE studio or exposed the mixer above it");
+        click(mixer,[&]{return !board.isStudio();});
         require(dispatchUntil([&]{return pre.getToggleState() && dualType->isVisible();}),
             "Dual mode UI did not update while the PRE page was selected");
         require(findComponent(canvas,"cabRoomOverview")==&initialRoom && !initialRoom.isVisible(),
             "Selecting Dual while on PRE exposed or replaced the hidden cabinet room");
+        click(mixer,[&]{return board.isStudio() && !dualType->isVisible();});
     });
     for(int mode=0;mode<=2;++mode) {
         automate(*processor,"mode",float(mode));

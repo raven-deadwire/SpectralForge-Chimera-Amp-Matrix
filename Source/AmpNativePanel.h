@@ -6,6 +6,7 @@
 #include "HardwareArtwork.h"
 #include "AmpSelector.h"
 #include "UIRefresh.h"
+#include "StudioSurface.h"
 #include "LowCompressorPanel.h"
 
 class AmpNativePanel final : public juce::Component {
@@ -140,7 +141,11 @@ public:
         expand.setBounds(getWidth()-55,shown?14:0,52,24);
         const int header=shown?43:detailed?0:28;
         viewport.setBounds(0,header,getWidth(),juce::jmax(0,getHeight()-header));
-        const int available=juce::jmax(100,getWidth()-11),columns=lowOverview?3:model==spectralforge::niflheimrAmpModel && detailed?7:juce::jmax(2,available/110),cell=available/columns;
+        const bool studio=!detailed && spectralforge::studioSurface::enabled(*this);
+        const int available=juce::jmax(100,getWidth()-11);
+        const int columns=lowOverview?3:model==spectralforge::niflheimrAmpModel && detailed?7:
+                          juce::jmax(2,available/(studio?98:110));
+        const int cell=available/columns;
         int visible=0;
         std::vector<bool> placed(controls.size(),false);
         const auto place=[&](size_t index){if(placed[index])return;placed[index]=true;auto& control=controls[index];if(control->isVisible()){control->setBounds((visible%columns)*cell,(visible/columns)*103,cell-3,100);++visible;}};

@@ -1,34 +1,30 @@
 # Signal-path navigation and editing
 
-Updated 2026-10-11 KST. Planned from the owner's connected-icon SIGNAL PATH
-reference and request to open Chimera on the amplifier head.
-
 > **1.4 constrained order editor:** implemented on `claude/signal-order-editor`;
 > see [SIGNAL_ORDER_1_4.md](SIGNAL_ORDER_1_4.md).
 
 ## Product behavior
 
-A persistent strip shows the signal path and the selected editing area.
-Clicking an amp opens its controls; clicking a cabinet opens that rig's
-speaker/microphone controls; selecting PRE, POST, EQ or dynamics opens its
-corresponding editor. Show real enabled/bypassed state and meaningful model
-names. Navigation must not modify audio state.
+A new **FULL EDITOR** opens in **Studio** with **CAB** selected. If Easy view
+opens first, choose **FULL EDITOR**. The top strip offers eight editing stages
+in this order — **PRE**, **HEAD**, **CAB**, **TONE EQ**, **POST**, **FINAL EQ**,
+**CREATIVE** and **SYNTH**. HEAD shows the active amp controls. CAB opens the
+cabinet room, where selecting a rig reveals its speaker and microphone controls.
 
-Open a new editor on **RIGS / amplifier view**, not PRE. Restore the saved
-routing mode, selected models and sound. Classic displays its existing amp
-surface; Dual/Matrix initially use their RIGS overview. Later head focus
-opens the selected lane without changing the mode. Opening or recreating the
-editor, selecting a navigation icon and resizing must not write audio
-parameters. Project/preset restoration and deliberate knob or bypass edits
-retain their normal state and parameter behavior.
+**MIXER** opens the full mixer and utilities. **STUDIO** returns to the larger
+workspace for the current stage. On PRE, click the pedal name to select a model,
+double-click a knob for numeric entry and drag the illustrated middle to move a
+pedal. In the compact Mixer board, drag the title strip. See [PRE controls and
+routing](PEDAL_BOARD_DSP.md).
 
-The compact strip may fold the rig section into one RIGS block. Expanding it
-must reveal Classic's single rig, Dual's two paths or Matrix's crossover and
-LOW/MID/HIGH paths. Show the LOW clean-DI branch separately from AMP/CAB and
-its actual blend point. The later multiband dynamics module is a separate
-global processor, not another label for Matrix.
+The strip selects editors. **ROUTING** shows the actual signal path, including
+bypassed stages, Classic, Dual or Matrix branches, the Matrix LOW DI blend and
+the separate Mic A/B blend inside CAB. Multiband dynamics is a separate global
+processor. CREATIVE and SYNTH each have their own placement controls. Changing
+views, selecting a stage or resizing the editor preserves the current sound,
+routing mode and model selections.
 
-## Stages and timing
+## Original implementation timeline
 
 | Stage | Window | User can do | Completion condition |
 |---|---|---|---|
@@ -111,8 +107,8 @@ input, bus-layout, automation and restore acceptance before exposure.
 
 - Use recognizable stage/model names, a selected-state highlight, connected
   arrows and an accessible active/bypass indication.
-- Keep actual processing order distinct from tab order. The amp is the startup
-  view even though PRE remains before it in the signal path.
+- CAB is the initial full-editor view. PRE still processes the signal before
+  the amp, regardless of which stage is visible.
 - Show valid drop positions before committing; an invalid drop leaves sound
   and saved state untouched.
 - Give room heads and cabinets separate focus targets without intercepting

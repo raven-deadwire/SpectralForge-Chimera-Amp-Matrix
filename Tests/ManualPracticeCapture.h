@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginEditor.h"
+#include "EditorSurface.h"
 #include "IRBrowserPanel.h"
 #include "ReleaseInfo.h"
 #include <cmath>
@@ -222,6 +223,7 @@ inline int run(ChimeraProcessor& p, ChimeraEditor& e, const juce::File& director
         e.setVisible(true);
         waitFor([&]{ return e.isShowing() && e.getPeer(); }, "Full Editor has no native peer");
         require(e.getWidth() == 1180 && e.getHeight() == 780 && !e.easyModeActive(), "Unexpected Full Editor layout");
+        selectStudioView(e,false);
         auto heads = dual(p, e);
         auto library = cabinet(p, e);
         auto band = dynamics(p, e);

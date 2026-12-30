@@ -46,8 +46,18 @@ inline std::array<juce::Slider*,5> checkFiveKnobLayout(juce::Component& board,in
         check(knob!=nullptr,"Five-knob view omits a model control");
         check(board.getLocalBounds().contains(board.getLocalArea(knob,knob->getLocalBounds())),"Five-knob pedal clips outside the board");
         if(editor)check(editor->getLocalBounds().contains(editor->getLocalArea(knob,knob->getLocalBounds())),"Five-knob pedal clips outside the scaled editor");
-        for(auto* child:knob->getParentComponent()->getChildren())if(child!=knob && child->isVisible())
+        for(auto* child:knob->getParentComponent()->getChildren())if(child!=knob && child->isVisible()) {
+            // In the studio the knob's own caption alternates with the value
+            // in the same readout. It must leave the slider's hit area intact.
+            auto* panel=dynamic_cast<PedalBoardPanel*>(knob->getParentComponent());
+            auto* caption=dynamic_cast<juce::Label*>(child);
+            if(panel && panel->isStudio() && caption && caption->getText()==knob->getName()
+               && caption->getBounds()==knob->getBounds().withTrimmedTop(knob->getHeight()-18)) {
+                check(!caption->hitTest(1,1),"Studio knob caption intercepts the editable readout");
+                continue;
+            }
             check(!knob->getBounds().intersects(child->getBounds()),"Five-knob pedal overlaps another visible label or control");
+        }
     }
     if(compressorModel(model)) {
         auto* spectrum=dynamic_cast<spectralforge::DynamicsSpectrumPanel*>(board.findChildWithID("boardCompressorSpectrum"));
@@ -67,6 +77,22 @@ inline std::array<juce::Slider*,5> checkFiveKnobLayout(juce::Component& board,in
     check(knobs[3]->getY()==knobs[4]->getY() && knobs[3]->getY()>knobs[0]->getBottom(),"Five-knob pedal must have a separate two-knob bottom row");
     check(knobs[3]->getX()==knobs[0]->getX() && knobs[4]->getX()==knobs[2]->getX(),"Five-knob pedal bottom knobs must align left and right with the centre empty");
     return knobs;
+}
+inline int dragPedal(PedalBoardPanel& dragBoard,int from,juce::Point<int> to,bool* snapped=nullptr) {
+    const auto check=[](bool value,const char* reason){if(!value)throw std::runtime_error(reason);};
+    const auto source=juce::Desktop::getInstance().getMainMouseSource();const auto start=juce::Time::getCurrentTime();
+    const auto grab=dragBoard.dragHandleBounds(from).getCentre();
+    check(dragBoard.getComponentAt(grab)==&dragBoard,"A child covers the pedal drag handle");
+    const auto event=[&](juce::Point<int> point,bool dragged){return juce::MouseEvent(source,point.toFloat(),juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
+        1.f,0.f,0.f,0.f,0.f,&dragBoard,&dragBoard,juce::Time::getCurrentTime(),grab.toFloat(),start,1,dragged);};
+    dragBoard.mouseDown(event(grab,false));dragBoard.mouseDrag(event({(grab.x+to.x)/2,to.y},true));dragBoard.mouseDrag(event(to,true));
+    const int shown=dragBoard.pedalDropPosition();
+    // One mid-drag picture for review, beside the other UI snapshots.
+    if(const auto directory=juce::File::getCurrentWorkingDirectory().getChildFile("ui-snapshots");snapped && !*snapped && directory.isDirectory()) {
+        *snapped=true;const auto file=directory.getChildFile("PRE-board-drag.png");file.deleteFile();
+        if(auto stream=file.createOutputStream()){juce::PNGImageFormat png;png.writeImageToStream(dragBoard.createComponentSnapshot(dragBoard.getLocalBounds()),*stream);}
+    }
+    dragBoard.mouseUp(event(to,true));juce::MessageManager::getInstance()->runDispatchLoopUntil(40);return shown;
 }
 inline void run() {
     using namespace spectralforge;
@@ -247,19 +273,7 @@ inline void run() {
         dragProcessor.setPedalModel(0,26);dragProcessor.setPedalModel(1,31);dragProcessor.setPedalModel(2,29);
         PedalBoardPanel dragBoard(dragProcessor);dragBoard.setBounds(0,0,1140,416);dragBoard.setVisible(true);dragBoard.visibilityChanged();settle();
         const auto source=juce::Desktop::getInstance().getMainMouseSource();const auto start=juce::Time::getCurrentTime();bool snapped=false;
-        const auto drag=[&](int from,juce::Point<int> to) {
-            const auto grab=dragBoard.dragHandleBounds(from).getCentre();
-            check(dragBoard.getComponentAt(grab)==&dragBoard,"A child covers the pedal drag handle");
-            const auto event=[&](juce::Point<int> point,bool dragged){return juce::MouseEvent(source,point.toFloat(),juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
-                1.f,0.f,0.f,0.f,0.f,&dragBoard,&dragBoard,juce::Time::getCurrentTime(),grab.toFloat(),start,1,dragged);};
-            dragBoard.mouseDown(event(grab,false));dragBoard.mouseDrag(event({(grab.x+to.x)/2,to.y},true));dragBoard.mouseDrag(event(to,true));
-            const int shown=dragBoard.pedalDropPosition();
-            // One mid-drag picture for review, beside the other UI snapshots.
-            if(const auto directory=juce::File::getCurrentWorkingDirectory().getChildFile("ui-snapshots");!snapped && directory.isDirectory()) {
-                snapped=true;const auto file=directory.getChildFile("PRE-board-drag.png");file.deleteFile();
-                if(auto stream=file.createOutputStream()){juce::PNGImageFormat png;png.writeImageToStream(dragBoard.createComponentSnapshot(dragBoard.getLocalBounds()),*stream);}
-            }
-            dragBoard.mouseUp(event(to,true));settle();return shown;};
+        const auto drag=[&](int from,juce::Point<int> to){return dragPedal(dragBoard,from,to,&snapped);};
         const auto before=dragProcessor.pedalBoardState();
         check(drag(0,{3*230+100,200})==3,"Dragging over slot 4 does not target it");
         const auto after=dragProcessor.pedalBoardState();

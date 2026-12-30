@@ -27,6 +27,7 @@ bool chooseRackDemo(juce::Component& root,const juce::String& name) {
     return false;
 }
 bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
+    selectStudioView(dynamic_cast<ChimeraEditor&>(editor),false);
     auto* post=dynamic_cast<juce::Button*>(componentWithId(editor,"path.post"));
     if(post==nullptr || !post->isShowing() || !post->onClick){std::cerr<<"POST capture: visible navigation control missing\n";return false;}
     post->onClick();pumpPostUi();

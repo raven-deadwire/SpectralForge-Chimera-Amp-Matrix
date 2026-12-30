@@ -8,6 +8,7 @@
 #include "SignalPath.h"
 #include "SignalPathView.h"
 #include "PluginEditor.h"
+#include "EditorSurface.h"
 #include "PostRackDrag.h"
 #include <algorithm>
 #include <cmath>
@@ -331,6 +332,23 @@ void postPageDrag() {
         const auto local=grip.getLocalPoint(canvas,at).toFloat(),start=grip.getLocalPoint(canvas,downAt).toFloat();const auto now=juce::Time::getCurrentTime();
         return juce::MouseEvent(source,local,juce::ModifierKeys(down?juce::ModifierKeys::leftButtonModifier:0),1,0,0,0,0,&grip,&grip,now,start,now,1,local.getDistanceFrom(start)>6);};
     const auto gripCentre=[&](postRack::Grip& grip){return canvas->getLocalPoint(&grip,grip.getLocalBounds().getCentre());};
+    // Drop on a real transformed rack row before checking the released
+    // absolute mixer coordinates below. A shifted grip alone must not pass.
+    require(editor->isStudio(),"POST did not open in the studio");
+    auto& studioGrip=overlay->grip(postDynamicsModule);
+    const auto studioSource=gripCentre(studioGrip);
+    require(canvas->getLocalArea(dynamicsRow,dynamicsRow->getLocalBounds()).contains(studioSource),
+            "Studio drag grip is displaced from its row");
+    const auto studioTarget=canvas->getLocalPoint(eqRow,eqRow->getLocalBounds().getCentre());
+    studioGrip.mouseDown(event(studioGrip,studioSource,studioSource,true));
+    studioGrip.mouseDrag(event(studioGrip,studioTarget,studioSource,true));
+    require(overlay->dropModule()==postEQModule,"Studio hover did not target the displayed EQ row");
+    studioGrip.mouseUp(event(studioGrip,studioTarget,studioSource,false));
+    require(p->requestedOrder().post==PostOrder::initial().placed(postDynamicsModule,2) && p->undoOrder(),
+            "Studio POST drop did not commit one undoable move");
+    selectStudioView(*editor,false);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+    require(dynamicsRow->getBoundsInParent()==postRack::rowBounds(0),"Mixer did not restore released POST geometry");
     // 1. Drag POST dynamics over the reverb row, then the delay row, and drop.
     auto& dynamics=overlay->grip(postDynamicsModule);const auto start=gripCentre(dynamics);
     require(postRack::rowBounds(0).contains(start),"The dynamics grip is not on its row");
@@ -678,6 +696,7 @@ void secondSlotsPage() {
     auto p=make();auto editor=std::make_unique<ChimeraEditor>(*p);editor->setSize(1180,780);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
     findType<SignalPathView>(*editor)->buttonFor("post")->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+    selectStudioView(*editor,false);
     auto* selector=dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot4"));auto* row2=findID(*editor,"postSlotRow1_2");auto* delay1=findID(*editor,"delaymodel");
     auto* overlay=dynamic_cast<postRack::Overlay*>(findID(*editor,"postRackDrag"));
     require(selector!=nullptr && row2!=nullptr && delay1!=nullptr && overlay!=nullptr,"Slot switch, DELAY 2 row or drag layer missing");

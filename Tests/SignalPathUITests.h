@@ -147,6 +147,13 @@ template<class T> inline T* named(juce::Component& root,const juce::String& name
     return nullptr;
 }
 inline void globalUtilities(juce::Component& editor,SignalPathView& strip) {
+    auto& full=dynamic_cast<ChimeraEditor&>(editor);
+    auto* mixer=find<juce::Button>(editor,"preMixer");
+    require(mixer && mixer->isShowing() && mixer->isEnabled() && editorBoundsReachable(editor,*mixer),
+            "Mixer action is inaccessible from this workflow stage");
+    auto* board=find<PedalBoardPanel>(editor,"universalPedalBoard");
+    const bool fullBoard=board && board->isShowing() && board->isStudio();
+    if(fullBoard)selectStudioView(full,false);
     // Existing global controls are located outside the workflow, including the
     // persistent tuner action in the footer. Merely inspecting them cannot mute.
     for(const auto* text:{"TRANSPOSE","TUNER"}) {
@@ -173,6 +180,7 @@ inline void globalUtilities(juce::Component& editor,SignalPathView& strip) {
     auto* transpose=named<juce::Slider>(editor,"Transpose semitones");
     require(gateEditor && gateEditor->isShowing() && gateEditor->isEnabled(),"Dynamics (gate) editor entry is unavailable");
     require(transpose && transpose->isShowing() && transpose->isEnabled(),"Transpose control is unavailable");
+    if(fullBoard)selectStudioView(full,true);
 }
 inline void key(juce::Component& owner,const juce::KeyPress& press) {
     auto* peer=owner.getPeer();require(peer,"Signal path keyboard test has no native peer");
@@ -229,8 +237,12 @@ inline void compactDestination(juce::Component& editor,SignalPathView& strip,con
             +", pointer="+juce::Desktop::getMousePosition().toString()+presentation).toStdString());
     }
     const auto visible=[&](const char* componentID){auto* c=find(editor,componentID);return c && c->isShowing();};
-    if(id=="pre")require(visible("universalPedalBoard") && !visible("postNativePanel0") && !visible("toneEQ_panel"),
-                         "PRE workflow action did not open the pedalboard");
+    if(id=="pre"){
+        auto* board=find<PedalBoardPanel>(editor,"universalPedalBoard");
+        require(board && board->isShowing() && board->isStudio()==dynamic_cast<ChimeraEditor&>(editor).isStudio()
+                && !visible("postNativePanel0") && !visible("toneEQ_panel"),
+                "PRE workflow action did not open the pedalboard in the current presentation");
+    }
     else if(id=="head" || id=="cab") {
         const bool heads=id=="head";const int count=strip.snapshot().mode+1;
         require(find(editor,"cabRigControls")==nullptr && !visible("universalPedalBoard") && !visible("postNativePanel0") && !visible("toneEQ_panel"),
@@ -457,6 +469,13 @@ inline void run(const juce::File& folder) {
         keyboardOrder(*graph,detailOrder);
         for(const auto& node:nodes){auto* b=find<juce::TextButton>(*graph,"path."+node.id);require(b,"Navigation block missing");click(*b);if(!b->getToggleState())throw std::runtime_error("Native pointer click did not select block "+node.id.toStdString());
             accessibleButton(*b,node.label);
+            if(node.target==Target::transpose || node.target==Target::utilities) {
+                const auto* name=node.target==Target::transpose?"Transpose semitones":"doublertime";
+                auto* slider=named<juce::Slider>(*editor,name);
+                require(!editor->isStudio() && slider && slider->isShowing(),
+                        "Expanded utility route did not reveal its mixer control");
+                selectStudioView(*editor,true);
+            }
             if(node.target==Target::tuner) {
                 auto expected=before;
                 expected[size_t(p->parameters().getParameter("tuneron")->getParameterIndex())]=1.f;

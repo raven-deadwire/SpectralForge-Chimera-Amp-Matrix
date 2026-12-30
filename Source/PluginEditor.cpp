@@ -9,6 +9,7 @@
 #include "PluginEditor.h"
 #include "DiagnosticsPanel.h"
 #include "HardwareArtwork.h"
+#include "StudioSurface.h"
 #include "AmpCatalog.h"
 #include "FactoryPresets.h"
 #include "SupportPanel.h"
@@ -111,13 +112,30 @@ ChimeraLookAndFeel::ChimeraLookAndFeel()
     setColour(juce::PopupMenu::backgroundColourId,panel); setColour(juce::PopupMenu::textColourId,ink);
     setColour(juce::PopupMenu::highlightedBackgroundColourId,accent); setColour(juce::PopupMenu::highlightedTextColourId,background);
     setColour(juce::TextButton::textColourOffId,ink); setColour(juce::TextButton::textColourOnId,background);
+    setColour(juce::ScrollBar::thumbColourId,accent);
     setColour(juce::TooltipWindow::backgroundColourId,ink); setColour(juce::TooltipWindow::textColourId,background);
 }
 juce::Font ChimeraLookAndFeel::getTextButtonFont(juce::TextButton& b,int) { return juce::FontOptions((bool)b.getProperties()["primaryAction"]?14.5f:(bool)b.getProperties()["utilityDock"]?13.f:11.5f,juce::Font::bold); }
 juce::Font ChimeraLookAndFeel::getComboBoxFont(juce::ComboBox&) { return juce::FontOptions(14.f); }
+static bool isStudioSwitch(juce::Button& b)
+{
+    const auto id=b.getComponentID();
+    return !(bool)b.getProperties()["pedalPower"] && ((bool)b.getProperties()["utilityDock"]
+        || id=="preMixer" || id=="signalPathExpand" || id.startsWith("board")
+        || id=="tunerOpen" || id.startsWith("commonDynamics.open."));
+}
 void ChimeraLookAndFeel::drawButtonBackground(juce::Graphics& g,juce::Button& button,const juce::Colour&,bool hover,bool down)
 {
     auto area=button.getLocalBounds().toFloat().reduced(.5f);
+    if((studio || button.findParentComponentOfClass<EasyModeView>()!=nullptr) && isStudioSwitch(button)) {
+        const bool lit=button.getToggleState() || (bool)button.getProperties()["utilityActive"];
+        const auto gold=juce::Colour(0xffe4c18b);
+        g.setColour(juce::Colour(down?0xff11100e:hover?0xff383736:0xff1c1d1e));
+        g.fillRoundedRectangle(area,3.f);
+        g.setColour(button.hasKeyboardFocus(true)?gold:juce::Colour(0xff4d4a45));g.drawRoundedRectangle(area,3.f,1.f);
+        if(lit){g.setColour(gold);g.fillRect(area.reduced(5.f,0.f).removeFromBottom(2.f));}
+        return;
+    }
     if((bool)button.getProperties()["readout"]) {if(button.hasKeyboardFocus(true)){g.setColour(accent);g.drawRoundedRectangle(area,2.f,1.f);}return;}
     if((bool)button.getProperties()["pedalPower"]) {
         auto colour=button.findColour(button.getToggleState()?juce::TextButton::buttonOnColourId:juce::TextButton::buttonColourId);
@@ -161,6 +179,12 @@ void ChimeraLookAndFeel::drawLinearSlider(juce::Graphics& g,int x,int y,int widt
 }
 void ChimeraLookAndFeel::drawRotarySlider(juce::Graphics& g,int x,int y,int width,int height,float value,float start,float end,juce::Slider& slider)
 {
+    if(slider.getComponentID().startsWith("easy.knob.") ||
+       (studio && (slider.findParentComponentOfClass<AmpNativePanel>()!=nullptr || slider.getName()=="Input gain"
+                   || slider.getName()=="Output gain" || slider.getName()=="Transpose semitones"))) {
+        spectralforge::pedalStudio::dial(g,{float(x),float(y),float(width),float(height)},value,true,slider.isMouseOverOrDragging(true));
+        return;
+    }
     const float radius=juce::jmin(float(width),float(height))*.41f;
     const juce::Point<float> centre(float(x)+width*.5f,float(y)+height*.5f);
     const float angle=start+value*(end-start),inner=radius*.78f;
@@ -206,6 +230,11 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     easyOpen.setTooltip("Switch to Easy view: presets, six main knobs, Auto Set and tuner. Your tone settings stay as they are; MATCH switches off.");
     easyOpen.onClick=[this]{setEasyMode(true,true);};
     add(boardPanel);add(preEngineStatus);
+    add(mixerButton);mixerButton.setComponentID("preMixer");
+    mixerButton.setName("Toggle full mixer and studio view");
+    mixerButton.onClick=[this]{mixerOpen=!mixerOpen;updateModeUI();};
+    studioIn.setComponentID("studioInputMeter");studioOut.setComponentID("studioOutputMeter");
+    canvas.addChildComponent(studioIn);canvas.addChildComponent(studioOut);
     preEngineStatus.setComponentID("preEngineStatus");
     preEngineStatus.setFont(juce::FontOptions(11.f));preEngineStatus.setColour(juce::Label::textColourId,ink);
     title.setText("SpectralForge Chimera",juce::dontSendNotification);title.setVisible(false);
@@ -634,6 +663,7 @@ void ChimeraEditor::navigateSignalPath(spectralforge::signalPath::Node node)
     pathSelections[size_t(modeNow)]=node.id;
     switch(node.target){
         case Target::pre:page=1;break;
+        case Target::utilities:case Target::transpose:mixerOpen=true;break;
         case Target::post:page=2;break;
         case Target::synth:page=4;break;
         case Target::creative:page=5;break;
@@ -732,8 +762,8 @@ void ChimeraEditor::filesDropped(const juce::StringArray& files,int x,int y)
         if(lane>=0) { processor.loadIR(lane,juce::File(files[0])); timerCallback(); }
         return;
     }
-    if(page!=0) return;
-    const auto point=canvas.getLocalPoint(this,juce::Point<int>{x,y});x=point.x;y=point.y;
+    if(page!=0 || tunerViewOpen) return;
+    const auto point=canvas.getLocalPoint(this,juce::Point<int>{x,y});x=point.x;y=point.y+(isStudio()?studioLift:0);
     const int count=lastMode==0 ? 1 : lastMode==1 ? 2 : 3;
     if(y<330 || y>742) return;
     const int width=(1140-14*(count-1))/count;
@@ -751,7 +781,7 @@ void ChimeraEditor::syncOversamplingChoice()
 {
     // Standalone's muted-input guide sits over the header; Auto Set cannot
     // listen to a muted input anyway, so the header button waits for it.
-    headerAutoSet.setVisible(!inputGuide.isVisible());
+    headerAutoSet.setVisible(!inputGuide.isVisible() && !isPedalStudio());
     const auto& state=processor.parameters();
     const bool automatic=state.getRawParameterValue("oversamplingAuto")!=nullptr && state.getRawParameterValue("oversamplingAuto")->load()>.5f;
     const int stored=juce::jlimit(0,3,juce::roundToInt(state.getRawParameterValue("oversampling")->load()));
@@ -781,7 +811,7 @@ void ChimeraEditor::timerCallback()
         lane.nativePanel->refreshIfNeeded();
         if(!lane.head->isShowing())continue;
         lane.head->refresh();
-        if(lastMode==0 && lane.head->getHeight()!=lane.head->classicOverviewHeight())
+        if(!isStudio() && lastMode==0 && lane.head->getHeight()!=lane.head->classicOverviewHeight())
             lane.head->setSize(lane.head->getWidth(),lane.head->classicOverviewHeight());
     }
     for(auto& post:postPanels)post->refreshIfNeeded();
@@ -804,6 +834,7 @@ void ChimeraEditor::repaintDesign(juce::Rectangle<int> area)
 {
     // The canvas owns artwork and controls, so JUCE applies the same scale,
     // scroll offset and viewport clipping to paint, invalidation and hit tests.
+    if(isStudio() && area.getY()>=298 && area.getY()<743)area.translate(0,-studioLift);
     canvas.repaint(area.expanded(1));
 }
 void ChimeraEditor::refreshVisibleState()
@@ -868,8 +899,12 @@ void ChimeraEditor::refreshMeters()
 {
     using spectralforge::ui::tenth;
     const auto meterKey=[](float level) {return std::array<int,2>{{spectralforge::ui::tenth(juce::Decibels::gainToDecibels(level,-90.f)),level>=1.f?1:0}};};
-    if(inputMeterKey.update(meterKey(processor.inputMeter())))repaintDesign({30,124,119,110});
-    if(outputMeterKey.update(meterKey(processor.outputMeter())))repaintDesign({974,124,176,110});
+    if(isStudio()) {
+        studioIn.update(processor.inputMeter(),juce::Colour(0xffffce82));
+        studioOut.update(processor.outputMeter(),juce::Colour(0xffffce82));
+    }
+    if(!isStudio() && inputMeterKey.update(meterKey(processor.inputMeter())))repaintDesign({30,124,119,110});
+    if(!isStudio() && outputMeterKey.update(meterKey(processor.outputMeter())))repaintDesign({974,124,176,110});
     {   // Studio loudness: integrated and true-peak max since reset; momentary
         // and short-term in the tooltip. Updates every 100 ms in the processor.
         const auto& meter=processor.outputLoudness();
@@ -887,14 +922,17 @@ void ChimeraEditor::refreshMeters()
         transposeMode.setSelectedId(processor.transposeQuality()+1,juce::dontSendNotification);
     if(page==0 && lastMode==2 && lowMeterKey.update(tenth(processor.lowCompMeter()))) {
         lanes[0].cabStatus.setText("GR "+juce::String(processor.lowCompMeter(),1)+" dB | DRIVE 0 | "+lanes[0].status,juce::dontSendNotification);
-        repaintDesign({37,638,336,5});
+        repaintDesign({37,732,336,5});
     }
     if(page==2)for(int p=3;p<6;++p)if(postMeterKeys[(size_t)p-3].update(meterKey(processor.postModuleLevel(p))))repaintDesign({315,rackRowY(p)+13,140,38});
 
     const auto cpu="AUDIO "+juce::String(processor.cpuLoad(),1)+"%  |  PEAK "+juce::String(processor.cpuPeakLoad(),1)+"%";
     if(cpuText.update(cpu)){callbackLoad.setText(cpu,juce::dontSendNotification);callbackLoad.setColour(juce::Label::textColourId,processor.cpuPeakLoad()>=100?juce::Colours::salmon:muted);}
     const auto transport=(hostTempo.getToggleState()?"HOST ":"TEMPO ")+juce::String(processor.currentTempo(),1)+" BPM  |  "+juce::String(processor.getLatencySamples())+" SAMPLES";
-    if(transportText.update(transport))repaintDesign({902,763,254,15});
+    if(transportText.update(transport)) {
+        if(!isStudio())repaintDesign({902,763,254,15});
+        else if(!isPedalStudio())canvas.repaint(692,675,158,20);
+    }
 }
 void ChimeraEditor::updateHardwareStyles()
 {
@@ -973,6 +1011,13 @@ void ChimeraEditor::updateDynamicsEntries()
 }
 void ChimeraEditor::updateModeUI()
 {
+    // Restore the old page's hidden utility controls before calculating the next one.
+    if(!isPedalStudio()) {
+        for(auto& control:folded)if(control)control->setVisible(true);
+        folded.clear();
+    }
+    look.studio=isStudio();
+    canvas.getProperties().set("chimeraStudio",isStudio());
     lastEnvelopeFirst=preOrder.getSelectedId()==2;pedalOrder=lastEnvelopeFirst ? std::array<int,5>{4,3,5,6,0} : std::array<int,5>{3,4,5,6,0};
     lastBoostAfterDrive=gainOrder.getSelectedId()==2;if(lastBoostAfterDrive)std::swap(pedalOrder[3],pedalOrder[4]);
     lastBoardEnabled=processor.parameters().getRawParameterValue("boardEnabled")->load()>.5f;
@@ -1044,7 +1089,7 @@ void ChimeraEditor::updateModeUI()
         lane.header.setText(matrix ? (i==0 ? "01 / LOW" : i==1 ? "02 / MID" : "03 / HIGH") : "RIG "+juce::String(i+1),juce::dontSendNotification);
         if(!matrix) lane.range.setText("Full-range input",juce::dontSendNotification);
     }
-    mode.setVisible(true);routingHelp.setVisible(true);dualType.setVisible(lastMode==1);dualLabel.setVisible(lastMode==1 && page==0);
+    mode.setVisible(true);routingHelp.setVisible(page!=4 && page!=5);dualType.setVisible(lastMode==1);dualLabel.setVisible(lastMode==1 && page==0);
     dualBlend.setVisible(lastMode==1 && !lastDualCross && page==0);dualFrequency.setVisible(lastMode==1 && lastDualCross && page==0);
     dualLabel.setText(lastDualCross ? "LOW / HIGH CROSSOVER" : "RIG 1 : RIG 2",juce::dontSendNotification);
     tunerOn.setVisible(false);tunerMute.setVisible(false);globalSliders[5].setVisible(false);delaySync.setVisible(page==2 && !tunerViewOpen && shownSlot[spectralforge::postDelayModule]==0);
@@ -1067,12 +1112,17 @@ void ChimeraEditor::paint(juce::Graphics& g)
 }
 void ChimeraEditor::paintCanvas(juce::Graphics& g)
 {
+    juce::Graphics::ScopedSaveState view(g);
+    if(isStudio()) {
+        paintChassis(g);
+        if(isPedalStudio() || tunerViewOpen)return;
+        g.addTransform(juce::AffineTransform::translation(0.f,-float(studioLift)));
+    } else {
     g.fillAll(background);
     spectralforge::art::raster(g,spectralforge::art::Surface::workbench,{0,0,1180,780});
     g.setColour(background.withAlpha(.40f));g.fillRect(0,0,1180,780);
     g.setColour(accent.withAlpha(.7f));g.fillRect(20,20,2,36);
     text(g,"SOUND A / B",490,11,163,14,8.5f,muted);
-    if(brandEmblem.isValid())g.drawImageWithin(brandEmblem,25,5,62,60,juce::RectanglePlacement::centred);
     if(wordmark.isValid())g.drawImageWithin(wordmark,96,4,365,59,juce::RectanglePlacement::centred);
     else {text(g,"SPECTRALFORGE",106,5,350,15,10.f);text(g,"CHIMERA",103,17,360,45,36.f,ink);}
     text(g,"OVERSAMPLING",816,8,110,22,10.f); text(g,"SIZE",986,8,64,22,10.f);
@@ -1087,6 +1137,7 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
     text(g,juce::String(juce::Decibels::gainToDecibels(processor.outputMeter(),-90.f),1)+" dBFS",976,210,152,22,11.f,processor.outputMeter()>=1 ? juce::Colours::salmon : muted);
     text(g,"INPUT MODE",638,88,108,16,9.f);text(g,"PRESET",770,88,160,16,9.f);
     text(g,"MODE",664,8,140,22,10.f);
+    }
     if(page==2) {
         for(int position=3;position<6;++position) {
             const float y=float(rackRowY(position));const int family=rackOrder[(size_t)position];const auto& effect=effects[(size_t)family];
@@ -1109,20 +1160,25 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
             const float x=float(20+i*(width+14));const auto& lane=lanes[(size_t)i];const bool di=lastMode==2 && i==0;
             if(!g.clipRegionIntersects({(int)x,330,width,412}))continue;
             const auto colour=spectralforge::art::ampColour(lane.amp.getSelectedId()-1);
-            g.setColour(panel.withAlpha(.8f));g.fillRoundedRectangle(x,330,float(width),412,5);
-            g.setColour(line.withAlpha(.65f));g.drawRoundedRectangle(x,330,float(width),412,5,1);
-            if(lastMode==0) {
-
-                g.setColour(background.withAlpha(.75f));g.fillRoundedRectangle(x+490,429,float(width-502),300,3);
+            if(isStudio()) {
+                spectralforge::studioSurface::plate(g,{x,330,float(width),412},true);
+                const float inset=lastMode==0?525.f:10.f,top=lastMode==0?375.f:456.f;
+                g.setColour(juce::Colour(0xff121213));
+                g.fillRoundedRectangle(x+inset,top,float(width)-inset-10.f,734.f-top,3.f);
             } else {
-
-                g.setColour(background.withAlpha(.82f));g.fillRoundedRectangle(x+10,490,float(width-20),240,3);
+                g.setColour(panel.withAlpha(.8f));g.fillRoundedRectangle(x,330,float(width),412,5);
+                g.setColour(line.withAlpha(.65f));g.drawRoundedRectangle(x,330,float(width),412,5,1);
+                if(lastMode==0) {
+                    g.setColour(background.withAlpha(.75f));g.fillRoundedRectangle(x+490,429,float(width-502),300,3);
+                } else {
+                    g.setColour(background.withAlpha(.82f));g.fillRoundedRectangle(x+10,490,float(width-20),240,3);
+                }
+                g.setColour(colour.withAlpha(.65f));g.fillRect(x+12,332.f,float(width-24),2.f);
             }
-            g.setColour(colour.withAlpha(.65f));g.fillRect(x+12,332.f,float(width-24),2.f);
-
             if(di) {const float reduction=juce::jlimit(0.f,1.f,processor.lowCompMeter()/24.f);g.setColour(line);g.fillRoundedRectangle(x+17,733,float(width-34),2,1);if(reduction>0.f){g.setColour(accent);g.fillRoundedRectangle(x+17,733,float(width-34)*reduction,2,1);}}
         }
     }
+    if(isStudio())return;
     g.setColour(juce::Colour(0xff12231d));g.fillRoundedRectangle(14,743,1152,37,4);
     g.setColour(line);g.drawVerticalLine(252,749,774);g.drawVerticalLine(710,749,774);g.drawVerticalLine(898,749,774);
     text(g,(hostTempo.getToggleState() ? "HOST " : "TEMPO ")+juce::String(processor.currentTempo(),1)+" BPM  |  "+juce::String(processor.getLatencySamples())+" SAMPLES",902,763,254,15,9.5f,muted,juce::Justification::centredRight);
@@ -1183,6 +1239,8 @@ void ChimeraEditor::layoutRack()
     for(int row=0;row<postRack::rowCount;++row)slotSelectors[(size_t)rowSection(row)]->setBounds(166,rackRowY(row)+2,66,19);
     slotSelectors[postCreativeModule]->setBounds(postRack::creativeStripBounds.getX()+382,postRack::creativeStripBounds.getY()+2,76,20);
 }
+#include "StudioChassis.inc"
+
 void ChimeraEditor::layoutControls()
 {
     callbackLoad.setBounds(902,744,254,18);
@@ -1214,7 +1272,7 @@ void ChimeraEditor::layoutControls()
     doublerOn.setBounds(638,190,91,26);doublerTime.setBounds(741,190,195,26);
     midi.setBounds(182,748,66,28);tap.setBounds(256,748,56,28);tempo.setBounds(320,748,132,28);hostTempo.setBounds(460,748,112,28);metronome.setBounds(580,748,126,28);
     easyOpen.setBounds(714,748,86,28);
-    inputGuide.setBounds(16,2,456,60);
+    inputGuide.setBounds(101,2,382,60);
     layoutRack();
     if(page==2)routingHelp.setBounds(20,302,208,24);   // room for + ADD (docs/POST_FOUR_SLOTS.md)
     postAdd.setBounds(234,302,64,24);
@@ -1240,6 +1298,25 @@ void ChimeraEditor::layoutControls()
         lane.ampOn.setBounds(x+12,382,48,29);lane.amp.setBounds(x+68,382,width-80,29);lane.ampReference.setBounds(x+14,413,width-28,18);
         lane.head->setBounds(x+12,433,lastMode==0?466:width-24,lastMode==0?lane.head->classicOverviewHeight():55);
         lane.nativePanel->setBounds(lastMode==0?x+495:x+12,lastMode==0?433:490,lastMode==0?width-509:width-24,lastMode==0?300:240);
+        if(isStudio()) {
+            // Reserve three complete rows of native knobs in Classic. The
+            // multi-rig layouts use the space beside each head for its selector.
+            if(lastMode==0) {
+                lane.header.setBounds(x+14,339,60,24);lane.range.setBounds(x+76,339,112,24);
+                lane.ampOn.setBounds(x+191,338,52,27);lane.amp.setBounds(x+249,338,258,27);
+                lane.ampReference.setBounds(x+530,339,width-685,24);
+                lane.head->setBounds(x+13,377,500,355);
+                lane.nativePanel->setBounds(x+528,377,width-540,355);
+            } else {
+                const int left=lastMode==1?260:156;
+                lane.head->setBounds(x+12,338,left-24,110);
+                lane.header.setBounds(x+left,340,width-left-151,23);
+                lane.range.setBounds(x+left,364,width-left-12,17);
+                lane.ampOn.setBounds(x+left,386,46,27);lane.amp.setBounds(x+left+50,386,width-left-63,27);
+                lane.ampReference.setBounds(x+left,418,width-left-13,26);
+                lane.nativePanel->setBounds(x+12,458,width-24,273);
+            }
+        }
         lane.bandTone.setSliderStyle(juce::Slider::LinearHorizontal);lane.bandTone.setTextBoxStyle(juce::Slider::TextBoxRight,false,55,20);
         lane.toneLabel.setBounds(x+12,615,68,21);lane.bandTone.setBounds(x+82,615,width-94,22);lane.tonePivot.setVisible(false);
         if(matrix && i==0){lane.bandTone.setVisible(false);lane.toneLabel.setVisible(false);}
@@ -1249,6 +1326,7 @@ void ChimeraEditor::layoutControls()
         lane.cabLow.setBounds(x+78,692,cell-8,26); lane.cabHigh.setBounds(x+78+cell,692,cell-8,26);
         lane.cabStatus.setBounds(x+12,719,width-24,21);
     }
+    layoutChassis();
 }
 
 void ChimeraEditor::exportCabinet(int lane)
@@ -1314,6 +1392,13 @@ void ChimeraEditor::showIRDetails(int lane)
 }
 void ChimeraLookAndFeel::drawButtonText(juce::Graphics& g,juce::TextButton& button,bool hover,bool down)
 {
+    if((studio || button.findParentComponentOfClass<EasyModeView>()!=nullptr) && isStudioSwitch(button)) {
+        const bool lit=button.getToggleState() || (bool)button.getProperties()["utilityActive"];
+        g.setColour(juce::Colour(lit?0xffffd69a:0xffe0dbd1).withAlpha(button.isEnabled()?1.f:.45f));
+        g.setFont(getTextButtonFont(button,button.getHeight()));
+        g.drawFittedText(button.getButtonText(),button.getLocalBounds().reduced(3,1),juce::Justification::centred,1);
+        return;
+    }
     if((bool)button.getProperties()["footswitch"]) {g.setColour(background.withAlpha(.8f));g.fillRoundedRectangle(button.getWidth()*.5f-19,float(button.getHeight()-13),38,13,2);g.setFont(juce::FontOptions(9.f));g.setColour(ink);g.drawText(button.getButtonText(),0,button.getHeight()-13,button.getWidth(),13,juce::Justification::centred);return;}
     if((bool)button.getProperties()["primaryAction"]){
         const bool busy=(bool)button.getProperties()["utilityActive"];

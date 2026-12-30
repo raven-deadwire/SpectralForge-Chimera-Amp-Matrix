@@ -1,5 +1,6 @@
 #pragma once
 #include "GraphicalEQ.h"
+#include "StudioSurface.h"
 #include "EQSpectrumAnalyzer.h"
 #include "EQEditState.h"
 #include "EQCaptureBoundary.h"
@@ -393,13 +394,19 @@ public:
             return;
         }
         const auto start=std::chrono::steady_clock::now();
-        const juce::Colour text(0xffe0e8e5),muted(0xff9aadaa),grid(0xff283638);
+        const bool studio=studioSurface::enabled(*this);
+        const auto text=studio?studioSurface::ink:juce::Colour(0xffe0e8e5);
+        const auto muted=studio?studioSurface::legend:juce::Colour(0xff9aadaa);
+        const juce::Colour grid(0xff283638);
         const juce::Colour in(0xff7ab6cf),out(0xffd3b478),eq(0xffc4ead5);
-        g.fillAll(juce::Colour(0xff121a1d));
+        if(studio)studioSurface::plate(g,getLocalBounds().toFloat(),true);
+        else g.fillAll(juce::Colour(0xff121a1d));
         if(!compactWorkspace) {
-        g.setGradientFill({juce::Colour(0xff202d30),0.f,0.f,juce::Colour(0xff141e21),0.f,62.f,false});
-        g.fillRect(0,0,getWidth(),62);
-        g.setColour(navigationSelected?eq.withAlpha(.65f):grid);g.fillRect(0,0,getWidth(),2);
+        if(!studio) {
+            g.setGradientFill({juce::Colour(0xff202d30),0.f,0.f,juce::Colour(0xff141e21),0.f,62.f,false});
+            g.fillRect(0,0,getWidth(),62);
+        }
+        g.setColour(studio?(navigationSelected?studioSurface::gold:studioSurface::edge):(navigationSelected?eq.withAlpha(.65f):grid));g.fillRect(0,0,getWidth(),2);
         g.setColour(text);g.setFont(juce::FontOptions(19.f,juce::Font::bold));
         g.drawText(instance==0?"TONE EQ":"FINAL EQ",18,9,252,26,juce::Justification::centredLeft);
         g.setColour(muted);g.setFont(juce::FontOptions(12.5f));
@@ -501,7 +508,7 @@ public:
             g.setColour(muted.withAlpha(.85f));g.setFont(juce::FontOptions(12.5f));
             g.drawText(spectrum.isFrozen()?"Snapshot: no complete frame":analyzerToggle.getToggleState()?"Waiting for fresh audio":"Analyzer off",int(area.getX())+10,int(area.getBottom())-24,260,18,juce::Justification::centredLeft);
         }
-        g.setColour(grid);g.drawRect(area,1.f);g.drawHorizontalLine(getHeight()-(compactWorkspace?53:65),16.f,float(getWidth()-16));
+        g.setColour(studio?studioSurface::edge:grid);g.drawRect(area,1.f);g.drawHorizontalLine(getHeight()-(compactWorkspace?53:65),16.f,float(getWidth()-16));
         g.setColour(muted);g.setFont(juce::FontOptions(12.f));const int labelY=getHeight()-(compactWorkspace?49:62);
         g.drawText("BAND",16,labelY,106,15,juce::Justification::centredLeft);
         g.drawText("FILTER",240,labelY,174,15,juce::Justification::centredLeft);

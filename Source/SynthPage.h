@@ -5,6 +5,8 @@
 #include "SynthWavetableIO.h"
 #include "SynthPresets.h"
 #include "RasterArtwork.h"
+#include "StudioSurface.h"
+#include "PedalStudioHardware.h"
 
 // The SYNTH page (docs/SYNTH_PAGE.md): oscillators with live wave displays, a
 // draggable filter response, draggable ADSR graphs, LFO shapes, the
@@ -26,16 +28,27 @@ inline juce::String noteName(double hz) {
 // a dark bar for horizontal bar sliders.
 class SynthLook : public juce::LookAndFeel_V4 {
 public:
+    void drawButtonBackground(juce::Graphics& g,juce::Button& button,const juce::Colour& base,bool over,bool down) override {
+        if(studioSurface::enabled(button)){studioSurface::button(g,button,over,down);return;}
+        juce::LookAndFeel_V4::drawButtonBackground(g,button,base,over,down);
+    }
     void drawRotarySlider(juce::Graphics& g,int x,int y,int width,int height,float position,float start,float end,juce::Slider& slider) override {
         const auto r=juce::Rectangle<int>(x,y,width,height).toFloat().reduced(2);
         const float radius=juce::jmin(r.getWidth(),r.getHeight())*.5f-1.5f,thick=juce::jlimit(2.f,4.f,radius*.22f);
         if(radius<3)return;
         const auto c=r.getCentre();const float angle=start+position*(end-start);
-        juce::Path back,value;back.addCentredArc(c.x,c.y,radius,radius,0,start,end,true);value.addCentredArc(c.x,c.y,radius,radius,0,start,angle,true);
-        g.setColour(edgeColour);g.strokePath(back,juce::PathStrokeType(thick,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-        g.setColour(slider.isEnabled()?accentColour:mutedColour);g.strokePath(value,juce::PathStrokeType(thick,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
-        const auto tip=c.getPointOnCircumference(radius-thick*1.6f,angle);
-        g.setColour(inkColour);g.drawLine({c.getPointOnCircumference(radius*.25f,angle),tip},1.6f);
+        const bool studio=studioSurface::enabled(slider);
+        if(studio && juce::jmin(width,height)>=42) {
+            if(!slider.isEnabled())g.beginTransparencyLayer(.45f);
+            pedalStudio::dial(g,r,position,true,slider.isEnabled() && (slider.isMouseOverOrDragging() || slider.hasKeyboardFocus(true)));
+            if(!slider.isEnabled())g.endTransparencyLayer();
+        } else {
+            juce::Path back,value;back.addCentredArc(c.x,c.y,radius,radius,0,start,end,true);value.addCentredArc(c.x,c.y,radius,radius,0,start,angle,true);
+            g.setColour(studio?studioSurface::edge:edgeColour);g.strokePath(back,juce::PathStrokeType(thick,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            g.setColour(slider.isEnabled()?(studio?studioSurface::gold:accentColour):mutedColour);g.strokePath(value,juce::PathStrokeType(thick,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+            const auto tip=c.getPointOnCircumference(radius-thick*1.6f,angle);
+            g.setColour(inkColour);g.drawLine({c.getPointOnCircumference(radius*.25f,angle),tip},1.6f);
+        }
         // A knob the matrix modulates: an outer arc from the set value, towards
         // the side the modulation pushes it (its length follows the amount; it
         // is an indicator, not the exact range).
@@ -60,6 +73,7 @@ public:
     // Narrow menus (the matrix rows, the sequencer's step length): smaller text and less room kept for the arrow, so names are not cut.
     juce::Font getComboBoxFont(juce::ComboBox& box) override {return box.getWidth()<90?juce::Font(juce::FontOptions(juce::jmin(11.5f,float(box.getHeight())*.8f))):juce::LookAndFeel_V4::getComboBoxFont(box);}
     void drawComboBox(juce::Graphics& g,int width,int height,bool down,int bx,int by,int bw,int bh,juce::ComboBox& box) override {
+        if(studioSurface::enabled(box)){studioSurface::menu(g,box,down);return;}
         if(width>=90){juce::LookAndFeel_V4::drawComboBox(g,width,height,down,bx,by,bw,bh,box);return;}
         const auto r=juce::Rectangle<int>(0,0,width,height).toFloat();
         g.setColour(box.findColour(juce::ComboBox::backgroundColourId));g.fillRoundedRectangle(r,3);
@@ -857,24 +871,33 @@ public:
         filterPresets();syncCurrentPreset(true);
     }
     void paint(juce::Graphics& g) override {
-        // The engine's strip behind the top bar (Tools/generate_post_rack_faces.py),
-        // dimmed under the controls, which name the engine.
-        const int engineType=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));
-        // One continuous chassis finish; the actual panels, labels and controls remain live.
-        art::synthPanelBody(g,getLocalBounds().withTrimmedTop(26).toFloat(),engineType);
-        art::synthStrip(g,{0.f,0.f,float(getWidth()),26.f},engineType,false);
-        g.setColour(juce::Colours::black.withAlpha(.35f));g.fillRect(0,0,getWidth(),26);
+        const bool studio=studioSurface::enabled(*this);
+        if(studio) {
+            g.fillAll(juce::Colour(0xff0d0c0c));
+            studioSurface::plate(g,getLocalBounds().withHeight(26).toFloat());
+        } else {
+            // The engine's strip behind the top bar (Tools/generate_post_rack_faces.py),
+            // dimmed under the controls, which name the engine.
+            const int engineType=juce::jlimit(0,2,juce::roundToInt(state.getRawParameterValue("synthType")->load()));
+            // One continuous chassis finish; the actual panels, labels and controls remain live.
+            art::synthPanelBody(g,getLocalBounds().withTrimmedTop(26).toFloat(),engineType);
+            art::synthStrip(g,{0.f,0.f,float(getWidth()),26.f},engineType,false);
+            g.setColour(juce::Colours::black.withAlpha(.35f));g.fillRect(0,0,getWidth(),26);
+        }
         std::vector<std::pair<juce::Rectangle<int>,const char*>> drawn;
         {const auto all=panels();for(size_t i=0;i<all.size();++i)if(!(lowerView!=0 && i>=4 && i<=8))drawn.push_back(all[i]);}
         if(lowerView==1)for(const auto& area:effectPanels())drawn.push_back({area,""});
         if(lowerView==2)drawn.push_back({presetPanel(),"PRESETS"});
         for(const auto& [area,title]:drawn){
             const auto field=area.toFloat();
-            g.setColour(panelColour.withAlpha(.43f));g.fillRoundedRectangle(field,5);
-            g.setColour(edgeColour);g.drawRoundedRectangle(field.reduced(.5f),5,1);
-            g.setColour(juce::Colours::white.withAlpha(.09f));
-            g.drawHorizontalLine(area.getY()+2,field.getX()+7.f,field.getRight()-7.f);
-            g.setColour(mutedColour);g.setFont(juce::FontOptions(10.f,juce::Font::bold));g.drawText(title,area.reduced(8,4).removeFromTop(14),juce::Justification::centredRight);
+            if(studio)studioSurface::plate(g,field);
+            else {
+                g.setColour(panelColour.withAlpha(.43f));g.fillRoundedRectangle(field,5);
+                g.setColour(edgeColour);g.drawRoundedRectangle(field.reduced(.5f),5,1);
+                g.setColour(juce::Colours::white.withAlpha(.09f));
+                g.drawHorizontalLine(area.getY()+2,field.getX()+7.f,field.getRight()-7.f);
+            }
+            g.setColour(studio?studioSurface::gold:mutedColour);g.setFont(juce::FontOptions(10.f,juce::Font::bold));g.drawText(title,area.reduced(8,4).removeFromTop(14),juce::Justification::centredRight);
         }
         // Sample mode: the root note and the pitch found in the sample.
         g.setFont(juce::FontOptions(9.f));

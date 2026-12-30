@@ -31,8 +31,9 @@ inline void audio(ChimeraProcessor& processor,double frequency=937.5,int blocks=
     consumeSpectrumAudio(processor.dynamicsAnalysis().fifo);
     for(int bank=0;bank<2;++bank)consumeSpectrumAudio(processor.graphicalEQ(bank).analyzer);
 }
-inline void openWorkspace(juce::Component& editor) {
+inline void openWorkspace(ChimeraEditor& editor) {
     auto* tone=find<juce::TextButton>(editor,"path.tone.eq");require(tone,"Tone EQ navigation missing");signalPathTests::click(*tone);
+    selectStudioView(editor,false);
     auto* open=find<juce::TextButton>(editor,"commonDynamics.open.compressor");require(open && open->isShowing(),"Dynamics entry missing");signalPathTests::click(*open);
 }
 inline void ancestorVisibility(ChimeraProcessor& processor) {

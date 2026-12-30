@@ -36,6 +36,7 @@ class CreativeLook final : public synthUI::SynthLook {
 public:
     void setFinish(juce::Colour value) noexcept { finish=value; }
     void drawButtonBackground(juce::Graphics& g,juce::Button& button,const juce::Colour& base,bool over,bool down) override {
+        if(studioSurface::enabled(button)){studioSurface::button(g,button,over,down);return;}
         const auto id=button.getComponentID();
         const bool model=id.startsWith("creativeTile") || (id.startsWith("slot") && id.contains("creativeTile"));
         const bool slot=id.startsWith("creativePage.slot");
@@ -57,6 +58,7 @@ public:
         }
     }
     void drawRotarySlider(juce::Graphics& g,int x,int y,int w,int h,float position,float start,float end,juce::Slider& slider) override {
+        if(studioSurface::enabled(slider)){synthUI::SynthLook::drawRotarySlider(g,x,y,w,h,position,start,end,slider);return;}
         const auto r=juce::Rectangle<int>(x,y,w,h).toFloat().reduced(2.f);
         const float radius=juce::jmin(r.getWidth(),r.getHeight())*.5f-1.5f;
         if(radius<5.f){synthUI::SynthLook::drawRotarySlider(g,x,y,w,h,position,start,end,slider);return;}
@@ -403,13 +405,18 @@ public:
         const auto stage=display.toFloat();
         const int m=model();
         const auto finish=creativeFinish(m);
-        creativePlate(g,browserRail.toFloat().expanded(3.f,3.f),finish,.86f);
-        creativePlate(g,controlRail.toFloat().expanded(4.f,3.f),finish,.79f);
-        creativePlate(g,placementRail.toFloat().expanded(1.f,0.f),finish,.88f);
-        creativePlate(g,stage,finish,.87f);
+        const bool studio=studioSurface::enabled(*this);
+        const auto rail=[&](juce::Rectangle<float> box,float opacity) {
+            if(studio)studioSurface::plate(g,box);
+            else creativePlate(g,box,finish,opacity);
+        };
+        rail(browserRail.toFloat().expanded(3.f,3.f),.86f);
+        rail(controlRail.toFloat().expanded(4.f,3.f),.79f);
+        rail(placementRail.toFloat().expanded(1.f,0.f),.88f);
+        rail(stage,.87f);
         // Gate Slicer/Laser retain their existing displays; the other seven
         // models have parameter-driven educational windows, not decorative blanks.
-        g.setColour(finish.withAlpha(.71f));g.fillRoundedRectangle(stage.getX()+12.f,stage.getY()+28.f,juce::jmax(1.f,stage.getWidth()-24.f),2.f,1.f);
+        g.setColour((studio?studioSurface::gold:finish).withAlpha(.71f));g.fillRoundedRectangle(stage.getX()+12.f,stage.getY()+28.f,juce::jmax(1.f,stage.getWidth()-24.f),2.f,1.f);
         g.setColour(inkColour);g.setFont(juce::FontOptions(9.f,juce::Font::bold));
         g.drawText("PLACEMENT",placementLabel,juce::Justification::centredLeft);
     }
@@ -506,6 +513,11 @@ public:
     }
     void paint(juce::Graphics& g) override {
         const auto body=getLocalBounds().toFloat();
+        if(studioSurface::enabled(*this)) {
+            studioSurface::plate(g,body,true);
+            studioSurface::plate(g,body.reduced(8.f).withHeight(29.f));
+            return;
+        }
         const auto active=views[size_t(shown)]->model();
         const auto finish=creativeFinish(active);
         g.setColour(juce::Colour(0xff12181d));g.fillRoundedRectangle(body,6.f);

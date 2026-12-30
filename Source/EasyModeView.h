@@ -8,6 +8,7 @@
 #include "PluginProcessor.h"
 #include "PrecisionTunerPanel.h"
 #include "RasterArtwork.h"
+#include "StudioSurface.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <functional>
 
@@ -176,7 +177,7 @@ public:
         if(wordmark.isValid())g.drawImageWithin(wordmark,96,4,365,59,juce::RectanglePlacement::centred);
         text(g,"EASY VIEW",480,24,200,22,14.f,accent);
         g.setColour(line);g.drawHorizontalLine(67,20,1160);
-        const auto box=[&](juce::Rectangle<float> area){g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(area,6);g.setColour(line);g.drawRoundedRectangle(area,6,1);};
+        const auto box=[&](juce::Rectangle<float> area){spectralforge::studioSurface::plate(g,area,true);};
         box({20,76,1140,108});
         text(g,"1   PICK A SOUND",40,80,400,24,15.f,ink);
         text(g,"3   GET READY",730,80,400,24,15.f,ink);
@@ -198,7 +199,7 @@ public:
 
 private:
     static constexpr int knobCount=6;
-    static inline const juce::Colour background{0xff0d1010},panel{0xff171b1b},line{0xff3a3a34},ink{0xffe1dbce},muted{0xffa4a79f},accent{0xffc4a678},warning{0xffe39a72};
+    static inline const juce::Colour background{0xff0c0d0f},line{0xff705c42},ink{0xfff4ead5},muted{0xffcfc2ad},accent{0xffeec886},warning{0xffe39a72};
     static void text(juce::Graphics& g,const juce::String& value,int x,int y,int w,int h,float size,juce::Colour colour,
                      juce::Justification justification=juce::Justification::centredLeft) {
         g.setColour(colour);g.setFont(juce::FontOptions(size));g.drawText(value,x,y,w,h,justification);

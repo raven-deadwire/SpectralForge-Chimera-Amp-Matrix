@@ -124,7 +124,7 @@ private:
     std::vector<std::unique_ptr<Grip>> grips;
     std::array<juce::Rectangle<int>, postBlockCount> blocks{};
     bool pressed{}, dragging{};int source{-1}, target{-1};juce::Point<int> point;
-    juce::Point<int> inParent(const juce::MouseEvent& e) const { return getParentComponent() != nullptr ? e.getEventRelativeTo(getParentComponent()).getPosition() : e.getEventRelativeTo(const_cast<Overlay*>(this)).getPosition() + getPosition(); }
+    juce::Point<int> inParent(const juce::MouseEvent& e) const { return e.getEventRelativeTo(const_cast<Overlay*>(this)).getPosition() + getPosition(); }
     int blockAt(juce::Point<int> p) const noexcept { for (int m = 0; m < postBlockCount; ++m) if (blocks[size_t(m)].contains(p)) return m; return -1; }
     void begin(int module, const juce::MouseEvent&) { pressed = true;dragging = false;source = module;target = module; }
     void move(const juce::MouseEvent& e) {

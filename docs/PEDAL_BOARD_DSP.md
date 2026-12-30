@@ -4,10 +4,21 @@ The PRE board offers 51 models plus Empty. The overview shows ten positions.
 Use the page buttons to edit five cards at a time. A pedal keeps its control
 bank, automation and MIDI assignments when moved.
 
+## Editing the pedals
+
+**FULL EDITOR** starts in Studio with **CAB** selected. Choose **PRE** in the
+[eight-stage strip](SIGNAL_PATH_EDITOR.md). Click **ADD PEDAL** or the pedal
+name to select a model. Double-click a knob to enter a number directly.
+Drag the illustrated middle of a pedal onto another pedal or a numbered
+position in the overview, including a position on the other page.
+
+**MIXER** shows the same pedals as compact cards. Drag the title strip there.
+Choose **STUDIO** to return. Switching views keeps the current sound and order.
+
 ## Routing and editing
 
 - **SERIAL** is the default. The signal passes through positions 1–10 in order.
-  Drag a title to insert the pedal at a different position, including across pages.
+  Moving a pedal inserts it at the destination and shifts the intervening pedals.
 - **PARALLEL** sends the same PRE input to two fixed chains. A runs through 1–5
   and B through 6–10. Dragging within a row inserts the pedal at the destination.
   Dragging between rows swaps only the two selected positions.

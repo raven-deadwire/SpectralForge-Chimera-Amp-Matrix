@@ -24,7 +24,7 @@ public:
 // cancels. A drag writes nothing until the drop.
 class SignalPathButton final : public SignalPathNavigationButton {
 public:
-    bool compact{},active{};juce::String label,status;
+    bool studio{},compact{},active{};juce::String label,status;
     spectralforge::signalPath::Target target{};
     bool drag{},swallowRelease{},cancelled{};
     std::function<void()> onPlacementMenu;
@@ -58,6 +58,16 @@ public:
     }
     void finishDrag(bool commit){drag=false;setMouseCursor(juce::MouseCursor::NormalCursor);setState(juce::Button::buttonNormal);if(onDragEnd)onDragEnd(commit);}
     void paintButton(juce::Graphics& g,bool hover,bool down) override {
+        if(studio && compact) {
+            const bool lit=getToggleState() || hover || down;
+            const auto gold=juce::Colour(0xffffce82);
+            g.setColour(lit?gold:juce::Colour(0xffe6dfd3));
+            g.setFont(juce::FontOptions(14.f,lit?juce::Font::bold:juce::Font::plain));
+            g.drawFittedText(label,getLocalBounds().reduced(2,0),juce::Justification::centred,1);
+            if(getToggleState())g.fillRect(12,getHeight()-6,getWidth()-24,3);
+            if(hasKeyboardFocus(true))g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2),4,1);
+            return;
+        }
         const auto area=getLocalBounds().toFloat().reduced(.5f);
         g.setColour(getToggleState()?juce::Colour(0xff416953):juce::Colour(hover||down?0xff2f4540:0xff222c30));g.fillRoundedRectangle(area,3);
         g.setColour(hasKeyboardFocus(true)?juce::Colours::white:juce::Colour(getToggleState()?0xff9bc0a8:0xff53675c));g.drawRoundedRectangle(area,3,1);
@@ -296,12 +306,17 @@ public:
         if(expandButton)expandButton->setExplicitFocusOrder(int(buttons.size())+1);
         resized();updateSelection();repaint();
     }
+    void setStudio(bool active) {
+        if(studio==active)return;
+        studio=active;resized();repaint();
+    }
     void resized() override {
         if(compact){
-            const int routingWidth=88,gap=10;
+            const int routingWidth=88,gap=studio?0:10;
             const int available=juce::jmax(0,getWidth()-routingWidth-gap);
             const int count=juce::jmax(1,int(buttons.size()));
             for(size_t i=0;i<buttons.size();++i){
+                static_cast<SignalPathButton&>(*buttons[i]).studio=studio;
                 const int left=int(i)*available/count,right=(int(i)+1)*available/count;
                 buttons[i]->setBounds(left,0,juce::jmax(0,right-left-gap),getHeight());
             }
@@ -313,6 +328,7 @@ public:
         }
     }
     void paint(juce::Graphics& g) override {
+        if(compact && studio){g.fillAll(juce::Colour(0xff0c0d0f));return;}
         g.fillAll(juce::Colour(0xff171e20));
         if(compact){g.setColour(juce::Colour(0xff8da99c));for(size_t i=0;i+1<buttons.size();++i){const auto r=buttons[i]->getBounds();g.drawText(">",r.getRight(),0,10,getHeight(),juce::Justification::centred);}return;}
         // Native window managers can constrain the dialog to a smaller display.
@@ -445,7 +461,7 @@ private:
     // Restore/automation notifications must refresh topology even before the
     // editor timer or ComboBox attachments deliver their presentation update.
     static constexpr std::array<const char*,6> routingParameters{{"gateAfterRig","expAfterRig","mode","dualtype","boardParallel","boardEnabled"}};
-    ChimeraProcessor& processor;bool compact;juce::String selected;
+    ChimeraProcessor& processor;bool compact,studio{};juce::String selected;
     juce::String dragId;juce::Point<int> dragPoint;int dropSlot{-1};
     spectralforge::signalPath::Snapshot current;
     std::vector<std::unique_ptr<juce::TextButton>> buttons;

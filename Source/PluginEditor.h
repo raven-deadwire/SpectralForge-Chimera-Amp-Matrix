@@ -28,6 +28,7 @@ class CabRoomOverview;
 class ChimeraLookAndFeel : public juce::LookAndFeel_V4 {
 public:
     ChimeraLookAndFeel();
+    bool studio{};
     void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
     void drawRotarySlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider&) override;
     void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
@@ -54,6 +55,7 @@ public:
     uint64_t metadataRefreshCount() const noexcept {return metadataReads;}
     // Presentation only: Easy view edits the same parameters as the full editor.
     void setEasyMode(bool easy,bool rememberChoice=false);
+    bool isStudio() const noexcept {return !mixerOpen;}
     bool easyModeActive() const noexcept {return easyMode;}
 #if CHIMERA_ROUTING_DIAGNOSTICS
     struct RoutingProbe { uint64_t ticks{}, skipped{}, refreshed{}; double entered{}, finished{}; bool visible{}, messageThread{}; };
@@ -126,6 +128,15 @@ private:
     juce::Component scrollContent;
     Canvas canvas;
     float requestedScale{}; // Presentation only; 0 = automatic fit, never a parameter.
+    // Only the presentation changes. The two layouts share every host attachment.
+    bool mixerOpen{};
+    static constexpr int studioLift=114;
+    juce::TextButton mixerButton{"MIXER"};
+    spectralforge::originalHead::Meter studioIn{true},studioOut{false};
+    std::vector<juce::Component::SafePointer<juce::Component>> folded;
+    void layoutChassis();
+    void paintChassis(juce::Graphics&);
+    bool isPedalStudio() const noexcept {return isStudio() && page==1 && !tunerViewOpen;}
     PedalBoardPanel boardPanel;
     juce::Label preEngineStatus;
     bool lastBoardEnabled{};
