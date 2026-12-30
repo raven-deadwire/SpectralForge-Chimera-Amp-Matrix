@@ -110,8 +110,8 @@ on, so it never sounds at its old position.
 
 ## Not done
 
-- The POST page still shows six rows, one slot per section at a time. It is
-  not a free list of blocks.
+- The POST page groups the six sections into fixed rows, one selected slot per
+  section. Four rows fit in the window. UP and DOWN change the visible rows.
 - The CREATIVE strip's "AFTER … / BEFORE …" note names its neighbours in the
   full 28-block order, so it can name a slot that is off.
 - Order presets order the sections; slots 2-4 follow in the same section

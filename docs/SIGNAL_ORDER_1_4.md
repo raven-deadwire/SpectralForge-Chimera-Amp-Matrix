@@ -74,14 +74,17 @@ order command; no DSP rebuild during hover".
 
 ## Drag on the POST page
 
-The POST rack page (RACK / AFTER RIG MERGE) takes the same drag as the
+The POST rack page takes the same drag as the
 ROUTING graph, so a unit can be moved where it is edited.
 
 - **Rows follow the order:** the six rack rows (POST dynamics, preamp, EQ,
   modulation, delay, reverb) are drawn in the POST order. CREATIVE keeps its
   strip above the rows; its note names its neighbours, for example
-  "AFTER DELAY / BEFORE REVERB". In the released order the page looks as
-  before.
+  "AFTER DELAY / BEFORE REVERB". The rack shows four complete rows.
+  Press UP or DOWN or turn the wheel over the panel background to move
+  one row at a time. Selecting a POST block in ROUTING brings it into view.
+  While dragging, hold the pointer at the top or bottom edge of the rows
+  to scroll to a destination outside the current window.
 - **Grip:** the left strip of each row (six dots under the power light) and
   the left edge of the CREATIVE strip are drag handles, with a hand cursor.
   Knobs, model boxes, ON and ALL keep working as before; only the grip starts

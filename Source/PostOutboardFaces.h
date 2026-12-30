@@ -248,7 +248,7 @@ inline void paintNeedle(juce::Graphics& g,const Layout& l,float normalised)
         metal::gauge(g,l.vu.toFloat(),l.meterType,juce::jmin(normalised,1.f));
 }
 
-// Short silk-screen runs and instrument badges. Only the nameplate uses
+// Short silk-screen runs and instrument lettering. Only the nameplate uses
 // display lettering. Meter scales and live controls stay in the panel type.
 inline void nameplate(const postLettering::Stamp& mark,int id)
 {
@@ -262,7 +262,7 @@ inline void nameplate(const postLettering::Stamp& mark,int id)
     switch(id)
     {
         case 0:
-            mark.badge(blue);
+            mark.imprint(blue);
             break;
         case 1:
             mark.pair(.36f,Colour(0xffebd0a1));
@@ -305,7 +305,7 @@ inline void nameplate(const postLettering::Stamp& mark,int id)
             mark.pair(.36f,Colour(0xffffd753));
             break;
         case 9:
-            mark.badge(Colour(0xffe89659));
+            mark.imprint(Colour(0xffe89659));
             break;
         case 10:
             mark.full(.67f);
@@ -316,7 +316,7 @@ inline void nameplate(const postLettering::Stamp& mark,int id)
             g.setColour(ice);g.drawLine(a.getX()+4,a.getBottom(),a.getRight()-4,a.getBottom(),1.2f);
             break;
         case 12:
-            mark.badge(Colour(0xffe0dfd6));
+            mark.imprint(Colour(0xffe0dfd6));
             break;
         case 13: {
             auto b=inset(a,.95f,1);

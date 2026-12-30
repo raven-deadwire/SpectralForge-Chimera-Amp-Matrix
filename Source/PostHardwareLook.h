@@ -16,23 +16,31 @@ struct Look final : juce::LookAndFeel_V4 {
     static void dial(juce::Graphics& g,Box r,juce::Component& c,float value) {
         const auto& props=c.getProperties();
         if(bool(props["rackFader"])) {
-            // Short-travel version of the Hall remote. Retain the existing
-            // drag gesture, value editor, and parameter attachment.
-            const float y=r.getBottom()-6.f-value*(r.getHeight()-12.f);
+            // Centre the Hall remote's travel on its engraved scale.
+            const float y=r.getBottom()-8.f-value*(r.getHeight()-16.f);
             const float x=r.getCentreX();
             g.setColour(juce::Colour(0xff242424));
             g.fillRoundedRectangle(x-3,r.getY()+2,6,r.getHeight()-4,2);
-            for(int i=0;i<7;++i)
-                g.drawHorizontalLine(juce::roundToInt(r.getY()+6+(r.getHeight()-12)*i/6.f),x-13,x-6);
-            const Box cap(x-10,y-5,20,10);
+            for(int i=0;i<=10;++i)
+                g.drawHorizontalLine(juce::roundToInt(r.getY()+8+(r.getHeight()-16)*i/10.f),x-(i%5?13:17),x-6);
+            const Box cap(x-12,y-6,24,12);
             g.setColour(juce::Colour(0xff383b40));g.fillRoundedRectangle(cap.expanded(1),2);
             g.setGradientFill({juce::Colour(0xfffff9d9),cap.getTopLeft(),juce::Colour(0xffa69e8b),cap.getBottomLeft(),false});
-            g.fillRoundedRectangle(cap,1);g.setColour(juce::Colour(0xff85231f));g.fillRect(x-10,y-1,20.f,2.f);
+            g.fillRoundedRectangle(cap,1);g.setColour(juce::Colour(0xff85231f));g.fillRect(x-12,y-1,24.f,2.f);
             return;
         }
         pedalStudio::dial(g,r,value,!bool(props["brightFace"]),c.isEnabled() && c.isMouseOverOrDragging(true),finish(int(props["knobStyle"])));
     }
     juce::Slider::SliderLayout getSliderLayout(juce::Slider& s) override {
+        // Stack the value editor under a circular dial on the four-row rack.
+        // Short trim controls in ALL keep their side-by-side arrangement.
+        if(s.getTextBoxPosition()==juce::Slider::TextBoxRight && s.getHeight()>=58) {
+            juce::Slider::SliderLayout layout;
+            auto area=s.getLocalBounds();
+            layout.textBoxBounds=area.removeFromBottom(18).withSizeKeepingCentre(juce::jmin(80,s.getWidth()),18);
+            layout.sliderBounds=area;
+            return layout;
+        }
         if(s.getTextBoxPosition()!=juce::Slider::TextBoxBelow)return LookAndFeel_V4::getSliderLayout(s);
         juce::Slider::SliderLayout l;
         // JUCE maps a vertical slider's end values to the edges of this

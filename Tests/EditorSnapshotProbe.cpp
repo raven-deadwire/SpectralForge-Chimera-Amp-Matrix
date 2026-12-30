@@ -33,6 +33,14 @@ bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
     post->onClick();pumpPostUi();
     const auto pane=juce::Rectangle<int>(20,302,1140,438).getIntersection(editor.getLocalBounds());
     if(pane.getHeight()<400)return false;
+    const auto shift=[&](int steps){
+        auto* button=dynamic_cast<juce::TextButton*>(componentWithId(editor,steps>0?"postRackDown":"postRackUp"));
+        for(int i=0;i<(steps>0?steps:-steps);++i){
+            if(!button || !button->isShowing() || !button->isEnabled() || !button->onClick)return false;
+            button->onClick();pumpPostUi();
+        }
+        return true;
+    };
     const auto capture=[&](const char* file,const auto& names){
         for(const auto* name:names){
             if(!chooseRackDemo(editor,name)){std::cerr<<"POST capture: unable to select "<<name<<"\n";return false;}
@@ -42,8 +50,10 @@ bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
         auto stream=png.createOutputStream();
         return stream && juce::PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(pane,true,1.f),*stream);
     };
-    if(!capture("post-rack-native.png",std::array{"Polar Press","Discrete Lift","Air Band","Spin Cabinet","Tap Cloud","Hall Prime"}))return false;
-    if(!capture("post-rack-legacy.png",std::array{"FET Limiter","Blue Channel","Passive Tube","Spatial Chorus","Orbit 201","Hall 224"}))return false;
+    if(!capture("post-rack-native.png",std::array{"Polar Press","Discrete Lift","Air Band","Spin Cabinet"}))return false;
+    if(!shift(2) || !capture("post-rack-native-lower.png",std::array{"Tap Cloud","Hall Prime"}))return false;
+    if(!shift(-2) || !capture("post-rack-legacy.png",std::array{"FET Limiter","Blue Channel","Passive Tube","Spatial Chorus"}))return false;
+    if(!shift(2) || !capture("post-rack-legacy-lower.png",std::array{"Orbit 201","Hall 224"}))return false;
     for(const auto* id:{"postSlot2.2","postSlot4.4"}){
         auto* slot=dynamic_cast<juce::Button*>(componentWithId(editor,id));
         if(slot==nullptr || !slot->isShowing() || !slot->onClick){std::cerr<<"POST capture: slot not reachable: "<<id<<"\n";return false;}

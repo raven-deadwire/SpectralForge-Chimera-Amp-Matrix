@@ -62,10 +62,7 @@ struct Stamp {
         if(g.reduceClipRegion(b.withTrimmedLeft(b.getWidth()*divide).toNearestInt()))
             word(b,accent);
     }
-    void badge(Colour ground) const {
-        g.setColour(ground);g.fillRoundedRectangle(area,2);
-        word(area.reduced(3,1),Colour(ground.getBrightness()>.65f?0xff17171c:0xfffff8eb));
-    }
+    void imprint(Colour colour) const {word(area.reduced(3,1),colour);}
     void tail(Colour accent) const {
         const auto b=inset(area,.90f,.90f);
         const float x=b.getX(),y=b.getBottom(),w=b.getWidth(),h=b.getHeight();

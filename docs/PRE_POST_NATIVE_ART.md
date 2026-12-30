@@ -22,8 +22,12 @@ so a rename gets a readable fallback until new lettering is supplied.
 
 ## POST rack
 
-Each of the six 1140 × 64 rows has four independent slots. All 39 POST
+The POST window displays four complete 1140 × 98 rows at a time. UP and
+DOWN move the window by one row through six sections. The four slot
+buttons in a section select independent effect instances. All 39 POST
 units share a horizontal chassis with four recessed fasteners per side.
+Console VCA, Discrete Lift and Console Four print the former plate colour
+directly on the panel in both the main rack and ALL.
 The nameplate, control groups and live meter change position with the model.
 The compact row follows the instrument layout so the primary controls
 remain easy to find when moving to ALL. Where the original device has

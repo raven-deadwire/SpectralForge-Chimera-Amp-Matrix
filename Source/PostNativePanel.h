@@ -8,6 +8,7 @@
 #include "UIRefresh.h"
 #include "DynamicsSpectrumPanel.h"
 #include "PostRackSurface.h"
+#include "PostRackHeader.h"
 #include "PostOutboardSurface.h"
 
 class PostNativePanel final : public juce::Component {
@@ -18,7 +19,9 @@ public:
         setComponentID("postNativePanel"+juce::String(section)+spectralforge::postSlotSuffix(slot));
         for(auto* label:{&title,&reference,&meterLabel,&sourceStatus}) {addAndMakeVisible(*label);label->setColour(juce::Label::textColourId,juce::Colour(0xffe1dbce));}
         sourceStatus.setComponentID("postCompressorStatus");sourceStatus.setFont(juce::FontOptions(10.5f));sourceStatus.setVisible(detailed && section==0 && slot==0);
-        title.setFont(juce::FontOptions(detailed?11.f:15.f,juce::Font::bold));reference.setFont(juce::FontOptions(10.5f));meterLabel.setFont(juce::FontOptions(detailed?11.f:9.f));
+        title.setFont(juce::FontOptions(detailed?11.f:15.f,juce::Font::bold));
+        reference.setFont(juce::FontOptions(detailed?10.5f:11.5f));
+        meterLabel.setFont(detailed?juce::FontOptions(11.f):juce::FontOptions(11.5f,juce::Font::bold));
         reference.setComponentID("postNativeReference"+juce::String(section)+suffix());reference.setMinimumHorizontalScale(1.f);
         title.setText(juce::String(section==0?"BUS COMPRESSOR":section==1?"PREAMPLIFIER":"EQUALIZER")+spectralforge::postSlotNumber(slot),juce::dontSendNotification);
         addAndMakeVisible(model);addAndMakeVisible(bypass);addAndMakeVisible(viewport);addAndMakeVisible(expand);
@@ -174,9 +177,10 @@ public:
     void paint(juce::Graphics& g) override {
         if(!detailed) {
             g.setColour(juce::Colour(0xff171b1b).withAlpha(.9f));g.fillRoundedRectangle(getLocalBounds().toFloat(),4);
-            spectralforge::postHardware::rack(g,{276,0,(float)getWidth()-276,64},section+7,selectedModel(),compactNeedle);
-            g.setColour(juce::Colour(0xffc4a678));g.fillRect(8,8,2,46);
-            g.setColour(bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));g.fillEllipse(16,26,5,5);
+            constexpr int x=spectralforge::postHardware::faceX;
+            spectralforge::postHardware::rack(g,{x,0,float(getWidth()-x),spectralforge::postHardware::stripHeight},section+7,selectedModel(),compactNeedle);
+            spectralforge::postHardware::paintRackStatus(g,juce::Colour(0xffc4a678),
+                bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));
             return;
         }
         g.setColour(juce::Colour(0xff171b1b));g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
@@ -187,14 +191,12 @@ public:
     }
     void resized() override {
         if(!detailed) {
-            // The title leaves x 146-212 to the editor's slot 1-4 switch.
-            title.setBounds(28,2,116,19);model.setBounds(28,23,182,24);reference.setBounds(28,47,182,15);
-            bypass.setBounds(221,13,43,25);expand.setBounds(221,42,43,19);
+            spectralforge::postHardware::layoutRackHeader(title,model,reference,bypass,expand);
             constexpr int x=spectralforge::postHardware::faceX;
             const auto strip=spectralforge::postHardware::stripFor(section+7,selectedModel());
             meterLabel.setBounds(strip.readout().translated(x,0));
             meterLabel.setColour(juce::Label::textColourId,spectralforge::postHardware::stripMeter::phosphor(strip.instrument));
-            viewport.setBounds(x,0,getWidth()-x,64);viewport.setScrollBarsShown(false,false);
+            viewport.setBounds(x,0,getWidth()-x,spectralforge::postHardware::stripHeight);viewport.setScrollBarsShown(false,false);
             auto front=frontControls();
             const auto face=spectralforge::outboard::layout(section,selectedModel());
             const int n=spectralforge::postNativeModel(section,selectedModel()).controlCount;
@@ -204,7 +206,7 @@ public:
             for(size_t i=0;i<front.size() && i<strip.cells.size();++i)
                 if(juce::isPositiveAndBelow(front[i],(int)controls.size()))
                     controls[size_t(front[i])]->setBounds(strip.cells[i]);
-            content.setSize(viewport.getWidth(),64);return;
+            content.setSize(viewport.getWidth(),viewport.getHeight());return;
         }
         title.setBounds(18,8,220,16);model.setBounds(18,26,juce::jmin(310,getWidth()-210),26);
         sourceStatus.setBounds(350,28,juce::jmax(0,getWidth()-465),16);

@@ -476,7 +476,7 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     const std::array<std::array<const char*,5>,11> effectLabels{{{"DRIVE","TONE","LEVEL",nullptr,nullptr},{"TIME","FEEDBACK","MIX",nullptr,nullptr},{"SIZE","DAMPING","MIX",nullptr,nullptr},{"SUSTAIN","ATTACK","LEVEL",nullptr,nullptr},{"SENSE","Q","MIX",nullptr,nullptr},{"DRIVE","BODY","LEVEL",nullptr,nullptr},{"GAIN","BASS","TREBLE",nullptr,nullptr},{"THRESHOLD","RATIO","ATTACK","RELEASE","MAKEUP"},{"GAIN","COLOUR","TRIM",nullptr,nullptr},{"LOW 80 Hz","MID FREQ","MID GAIN","MID Q","HIGH 8 kHz"},{"RATE","DEPTH","MIX",nullptr,nullptr}}};
     const std::array<std::array<const char*,5>,11> effectSuffix{{{""," Hz"," dB",nullptr,nullptr},{" ms","","",nullptr,nullptr},{"","","",nullptr,nullptr},{""," ms"," dB",nullptr,nullptr},{"","","",nullptr,nullptr},{" dB",""," dB",nullptr,nullptr},{" dB"," dB"," dB",nullptr,nullptr},{" dB",":1"," ms"," ms"," dB"},{" dB",""," dB",nullptr,nullptr},{" dB"," Hz"," dB",""," dB"},{" Hz","","",nullptr,nullptr}}};
     for(size_t i=0;i<effects.size();++i) {
-        auto& effect=effects[i];style(effect.header,15);style(effect.scope,10);style(effect.description,10.f);
+        auto& effect=effects[i];style(effect.header,15);style(effect.scope,11.5f);style(effect.description,10.f);
         effect.header.setText(effectHeaders[i],juce::dontSendNotification);effect.scope.setText(effectScopes[i],juce::dontSendNotification);effect.description.setText(descriptions[i],juce::dontSendNotification);
         effect.header.setTooltip(descriptions[i]);add(effect.header);add(effect.scope);add(effect.description);add(effect.enabled);effect.enabled.setClickingTogglesState(true);
         effect.enabled.setComponentID(effectButtons[i]);effect.button=std::make_unique<BA>(p.parameters(),effectButtons[i],effect.enabled);
@@ -610,7 +610,22 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
         creativeStripsExtra[e]=std::make_unique<spectralforge::creativeUI::CreativeStrip>(processor,slot);canvas.addChildComponent(*creativeStripsExtra[e]);creativeStripsExtra[e]->onOpen=[this,slot]{openCreativePanel(slot);};}
     postAdd.setComponentID("postAdd");postAdd.setTooltip("Add another POST effect: up to four of each kind. The new effect goes to the end of the POST rack; ROUTING places it anywhere.");
     postAdd.onClick=[this]{showPostAddMenu();};canvas.addChildComponent(postAdd);
+    rackUp.setComponentID("postRackUp");rackDown.setComponentID("postRackDown");
+    rackUp.setTooltip("Show the previous POST row");rackDown.setTooltip("Show the next POST row");
+    rackUp.onClick=[this]{scrollRack(-1);};rackDown.onClick=[this]{scrollRack(1);};
+    canvas.addChildComponent(rackUp);canvas.addChildComponent(rackDown);
+    canvas.wheel=[this](juce::Point<int> p,float dy){
+        if(page!=2 || tunerViewOpen || std::abs(dy)<.0001f)return false;
+        if(isStudio())p.y+=studioLift;
+        if(!juce::Rectangle<int>(20,302,1140,438).contains(p))return false;
+        if(rackWheelRemainder*dy<0)rackWheelRemainder=0;
+        rackWheelRemainder+=dy;
+        if(std::abs(rackWheelRemainder)<.08f)return true;
+        rackWheelRemainder=0;
+        return scrollRack(dy>0?-1:1);
+    };
     rackDrag=std::make_unique<spectralforge::postRack::Overlay>(processor);add(*rackDrag);rackDrag->changed=[this]{layoutControls();repaintDesign({20,298,1140,445});};
+    rackDrag->scroll=[this](int direction){return scrollRack(direction);};
     {const std::array<const char*,spectralforge::postModuleCount> names{"POST DYNAMICS","POST PREAMP","POST EQ","MODULATION","DELAY","CREATIVE","REVERB"};
      for(int section=0;section<spectralforge::postModuleCount;++section){
         auto& selector=slotSelectors[(size_t)section];selector=std::make_unique<spectralforge::postSlotUI::SlotSelector>("postSlot"+juce::String(section),names[(size_t)section]);
@@ -906,7 +921,7 @@ void ChimeraEditor::refreshVisibleState()
         if(!effect.model.isVisible())continue;
         if(effect.power.update(effect.enabled.getToggleState())) {
             effect.enabled.setButtonText(effect.enabled.getToggleState()?"ON":"OFF");
-            repaintDesign({34,rackRowY(position)+24,10,10});
+            repaintDesign({34,rackRowY(position)+44,10,10});
         }
     }
     midi.setButtonText(processor.learningMidi()?"LEARN":"MIDI");
@@ -946,7 +961,7 @@ void ChimeraEditor::refreshMeters()
         lanes[0].cabStatus.setText("GR "+juce::String(processor.lowCompMeter(),1)+" dB | DRIVE 0 | "+lanes[0].status,juce::dontSendNotification);
         repaintDesign({37,732,336,5});
     }
-    if(page==2)for(int p=3;p<6;++p)if(postMeterKeys[(size_t)p-3].update(meterKey(processor.postModuleLevel(p)))) {
+    if(page==2)for(int p=3;p<6;++p)if(rackVisible(p) && !rowShowsSecond(p) && postMeterKeys[(size_t)p-3].update(meterKey(processor.postModuleLevel(p)))) {
         const int family=rackOrder[size_t(p)];
         repaintDesign(spectralforge::postHardware::meter(296,rackRowY(p),family,effects[size_t(family)].model.getSelectedId()-1));
     }
@@ -976,7 +991,7 @@ void ChimeraEditor::updateHardwareStyles()
         effect.header.setTooltip(description);effect.description.setTooltip(description);
         effect.description.setText(juce::String(info.character).replace(" / ","\n"),juce::dontSendNotification);effect.scope.setText("AFTER RIG MERGE",juce::dontSendNotification);
         if(family==9){effect.labels[0].setText(model==1?"LOW 110 Hz":model==2?"LOW 60 Hz":"LOW 80 Hz",juce::dontSendNotification);effect.labels[4].setText(model==1?"HIGH 12 kHz":model==2?"HIGH 10 kHz":"HIGH 8 kHz",juce::dontSendNotification);}
-        for(int position=3;position<6;++position)if(rackOrder[(size_t)position]==(int)family)repaintDesign({20,rackRowY(position),1140,64});
+        for(int position=3;position<6;++position)if(rackVisible(position) && rackOrder[(size_t)position]==(int)family)repaintDesign({20,rackRowY(position),1140,spectralforge::postRack::rowHeight});
         const bool motion=family==10 || family==1 || family==2;
         if(motion) {
             const int row=family==10?3:family==1?4:5;
@@ -1089,22 +1104,7 @@ void ChimeraEditor::updateModeUI()
     if(showingDynamics)dynamicsPanel->setVisible(true);
     toneShortcut.setToggleState(eqPanels[0]->isVisible(),juce::dontSendNotification);
     updateDynamicsEntries();
-    for(size_t i=0;i<effects.size();++i) {
-        auto& effect=effects[i];const bool show=page==2 && !tunerViewOpen && (i==10 || i==1 || i==2) && shownSlot[(size_t)(i==10?3:i==1?4:6)]==0;
-        effect.header.setVisible(show);effect.scope.setVisible(show);effect.description.setVisible(false);effect.enabled.setVisible(show);effect.model.setVisible(show);effect.expand.setVisible(show);
-        for(int k=0;k<5;++k){const bool visible=show && effect.attachments[(size_t)k]!=nullptr;effect.controls[k].setVisible(visible);effect.labels[k].setVisible(visible);}
-    }
-    {const bool rack=page==2 && !tunerViewOpen;
-     for(size_t i=0;i<postPanels.size();++i) {
-        postPanels[i]->setVisible(rack && shownSlot[i]==0);postPanels[i]->refreshIfNeeded();
-        for(int e=0;e<extraSlots;++e){postPanelsExtra[(size_t)e][i]->setVisible(rack && shownSlot[i]==e+1);postPanelsExtra[(size_t)e][i]->refreshIfNeeded();}
-     }
-     for(int e=0;e<extraSlots;++e)for(int row=3;row<6;++row)effectRowsExtra[(size_t)e][(size_t)row-3]->setVisible(rack && shownSlot[(size_t)rowSection(row)]==e+1);
-     creativeStrip->setVisible(rack && shownSlot[spectralforge::postCreativeModule]==0);
-     for(int e=0;e<extraSlots;++e)creativeStripsExtra[(size_t)e]->setVisible(rack && shownSlot[spectralforge::postCreativeModule]==e+1);
-     postAdd.setVisible(rack);if(rack)postAdd.toFront(false);
-     rackDrag->setVisible(rack);if(rack)rackDrag->toFront(false);
-     for(auto& selector:slotSelectors){selector->setVisible(rack);if(rack)selector->toFront(false);}}
+    if(page!=2)showRackRows();
     synthPage->setVisible(page==4 && !tunerViewOpen);
     creativePage->setVisible(page==5 && !tunerViewOpen);
     for(juce::Component* c:std::initializer_list<juce::Component*>{&lowComp,&lowCompLabel,&lowAmpMix,&diVoice}) c->setVisible(false);
@@ -1127,8 +1127,8 @@ void ChimeraEditor::updateModeUI()
     mode.setVisible(true);routingHelp.setVisible(page!=4 && page!=5);dualType.setVisible(lastMode==1);dualLabel.setVisible(lastMode==1 && page==0);
     dualBlend.setVisible(lastMode==1 && !lastDualCross && page==0);dualFrequency.setVisible(lastMode==1 && lastDualCross && page==0);
     dualLabel.setText(lastDualCross ? "LOW / HIGH CROSSOVER" : "RIG 1 : RIG 2",juce::dontSendNotification);
-    tunerOn.setVisible(false);tunerMute.setVisible(false);globalSliders[5].setVisible(false);delaySync.setVisible(page==2 && !tunerViewOpen && shownSlot[spectralforge::postDelayModule]==0);
-    routingHelp.setText(page==5 ? "CREATIVE / TWO SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? (showingDynamics?"DYNAMICS":selectedEQBank==0?"TONE EQ / BEFORE POST":"FINAL EQ / AFTER POST") : page==1 ? "PEDALBOARD / SHARED INPUT" : page==2 ? "RACK / AFTER RIG MERGE" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
+    tunerOn.setVisible(false);tunerMute.setVisible(false);globalSliders[5].setVisible(false);
+    if(page!=2)routingHelp.setText(page==5 ? "CREATIVE / TWO SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? (showingDynamics?"DYNAMICS":selectedEQBank==0?"TONE EQ / BEFORE POST":"FINAL EQ / AFTER POST") : page==1 ? "PEDALBOARD / SHARED INPUT" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
     precisionTuner->setVisible(tunerViewOpen);if(tunerViewOpen)precisionTuner->toFront(false);
     tunerOpen.setToggleState(tunerViewOpen,juce::dontSendNotification);
     tunerOpen.getProperties().set("utilityActive",tunerViewOpen);
@@ -1176,11 +1176,11 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
     if(page==2) {
         for(int position=3;position<6;++position) {
             const float y=float(rackRowY(position));const int family=rackOrder[(size_t)position];const auto& effect=effects[(size_t)family];
-            if(rowShowsSecond(position) || !g.clipRegionIntersects({20,(int)y,1140,64}))continue;   // the second slot's row draws itself
-            g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(20,y,1140,64,4);
-            spectralforge::postHardware::rack(g,{296,y,864,64},family,effect.model.getSelectedId()-1,processor.postModuleLevel(position));
-            g.setColour(juce::Colour(spectralforge::modelInfo(family,effect.model.getSelectedId()-1).colour).withAlpha(.85f));g.fillRect(28.f,y+8,2.f,46.f);
-            g.setColour(effect.enabled.getToggleState()?juce::Colour(0xffa5c1a0):line);g.fillEllipse(36,y+26,5,5);
+            if(!rackVisible(position) || rowShowsSecond(position) || !g.clipRegionIntersects({20,(int)y,1140,spectralforge::postRack::rowHeight}))continue;   // the second slot's row draws itself
+            g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(20,y,1140,spectralforge::postRack::rowHeight,4);
+            spectralforge::postHardware::rack(g,{296,y,864,spectralforge::postRack::rowHeight},family,effect.model.getSelectedId()-1,processor.postModuleLevel(position));
+            spectralforge::postHardware::paintRackStatus(g,juce::Colour(spectralforge::modelInfo(family,effect.model.getSelectedId()-1).colour).withAlpha(.85f),
+                effect.enabled.getToggleState()?juce::Colour(0xffa5c1a0):line,20,int(y));
         }
     } else if(page==0 && !(cabRoom && cabRoom->isVisible())) {
         const int count=lastMode==0 ? 1 : lastMode==1 ? 2 : 3;const int width=(1140-14*(count-1))/count;
@@ -1252,19 +1252,66 @@ void ChimeraEditor::fitToDisplay()
 }
 // The rack rows keep the POST order among themselves; CREATIVE keeps its
 // strip and names its neighbours. Every row's left strip is a drag grip.
+bool ChimeraEditor::scrollRack(int delta)
+{
+    const int next=juce::jlimit(0,spectralforge::postRack::lastFirst,firstRackRow+delta);
+    if(next==firstRackRow || page!=2 || tunerViewOpen)return false;
+    firstRackRow=next;
+    layoutControls();
+    repaintDesign({20,298,1140,445});
+    return true;
+}
+
+void ChimeraEditor::showRackRows()
+{
+    const bool rack=page==2 && !tunerViewOpen;
+    for(size_t i=0;i<effects.size();++i) {
+        auto& effect=effects[i];const int row=i==10?3:i==1?4:i==2?5:-1;
+        const bool show=rack && row>=0 && rackVisible(row) && !rowShowsSecond(row);
+        effect.header.setVisible(show);effect.scope.setVisible(show);effect.description.setVisible(false);effect.enabled.setVisible(show);effect.model.setVisible(show);effect.expand.setVisible(show);
+        for(int k=0;k<5;++k){const bool visible=show && effect.attachments[(size_t)k]!=nullptr;effect.controls[k].setVisible(visible);effect.labels[k].setVisible(visible);}
+    }
+
+    for(size_t i=0;i<postPanels.size();++i) {
+        postPanels[i]->setVisible(rack && rackVisible(int(i)) && shownSlot[i]==0);postPanels[i]->refreshIfNeeded();
+        for(int e=0;e<extraSlots;++e){postPanelsExtra[(size_t)e][i]->setVisible(rack && rackVisible(int(i)) && shownSlot[i]==e+1);postPanelsExtra[(size_t)e][i]->refreshIfNeeded();}
+    }
+    for(int e=0;e<extraSlots;++e)for(int row=3;row<6;++row)effectRowsExtra[(size_t)e][(size_t)row-3]->setVisible(rack && rackVisible(row) && shownSlot[(size_t)rowSection(row)]==e+1);
+    creativeStrip->setVisible(rack && shownSlot[spectralforge::postCreativeModule]==0);
+    for(int e=0;e<extraSlots;++e)creativeStripsExtra[(size_t)e]->setVisible(rack && shownSlot[spectralforge::postCreativeModule]==e+1);
+    postAdd.setVisible(rack);if(rack)postAdd.toFront(false);
+    rackDrag->setVisible(rack);if(rack)rackDrag->toFront(false);
+    for(int section=0;section<spectralforge::postModuleCount;++section) {
+        const int row=spectralforge::postRack::rowOfModule(section);
+        auto& selector=slotSelectors[size_t(section)];
+        selector->setVisible(rack && (row<0 || rackVisible(row)));
+        if(selector->isVisible())selector->toFront(false);
+    }
+    delaySync.setVisible(rack && rackVisible(4) && !rowShowsSecond(4));
+    rackUp.setVisible(rack);rackDown.setVisible(rack);
+    if(rack) {
+        rackUp.setEnabled(firstRackRow>0);
+        rackDown.setEnabled(firstRackRow<spectralforge::postRack::lastFirst);
+        routingHelp.setText("RACK   "+juce::String(firstRackRow+1)+" - "+juce::String(firstRackRow+spectralforge::postRack::visibleRows)+" / "+juce::String(spectralforge::postRack::rowCount),juce::dontSendNotification);
+        effects[1].controls[0].setEnabled(!delaySync.getToggleState());
+        effects[1].controls[0].updateText();
+    }
+}
+
 void ChimeraEditor::layoutRack()
 {
     using namespace spectralforge;
     if(!rackDrag || !creativeStrip)return;
     const auto order=processor.requestedOrder().post;
     shownRackOrder=order;rackSlots=postRack::rowSlots(order);
-    for(size_t i=0;i<postPanels.size();++i){postPanels[i]->setBounds(20,rackRowY((int)i),1140,64);for(auto& extra:postPanelsExtra)extra[i]->setBounds(postPanels[i]->getBounds());}
-    for(auto& extra:effectRowsExtra)for(int row=3;row<6;++row)extra[(size_t)row-3]->setBounds(20,rackRowY(row),1140,64);
+    if(page==2)showRackRows();
+    for(size_t i=0;i<postPanels.size();++i){postPanels[i]->setBounds(20,rackRowY((int)i),1140,postRack::rowHeight);for(auto& extra:postPanelsExtra)extra[i]->setBounds(postPanels[i]->getBounds());}
+    for(auto& extra:effectRowsExtra)for(int row=3;row<6;++row)extra[(size_t)row-3]->setBounds(20,rackRowY(row),1140,postRack::rowHeight);
     creativeStrip->setBounds(postRack::creativeStripBounds);creativeStrip->setPlacement(postRack::creativePlacement(order));
     for(int e=0;e<extraSlots;++e){creativeStripsExtra[(size_t)e]->setBounds(postRack::creativeStripBounds);creativeStripsExtra[(size_t)e]->setPlacement(postRack::creativePlacement(order,e+1));}
-    postRack::layout(*rackDrag,rackSlots,shownSlot);
+    postRack::layout(*rackDrag,rackSlots,shownSlot,firstRackRow);
     // The slot 1-4 switch sits at the right end of each row's title.
-    for(int row=0;row<postRack::rowCount;++row)slotSelectors[(size_t)rowSection(row)]->setBounds(166,rackRowY(row)+2,66,19);
+    for(int row=0;row<postRack::rowCount;++row)slotSelectors[(size_t)rowSection(row)]->setBounds(166,rackRowY(row)+5,66,24);
     slotSelectors[postCreativeModule]->setBounds(postRack::creativeStripBounds.getX()+382,postRack::creativeStripBounds.getY()+2,76,20);
 }
 #include "StudioChassis.inc"
@@ -1303,14 +1350,15 @@ void ChimeraEditor::layoutControls()
     easyOpen.setBounds(714,748,86,28);
     inputGuide.setBounds(101,2,382,60);
     layoutRack();
-    if(page==2)routingHelp.setBounds(20,302,208,24);   // room for + ADD (docs/POST_FOUR_SLOTS.md)
+    if(page==2)routingHelp.setBounds(20,302,99,24);
+    rackUp.setBounds(120,302,47,24);rackDown.setBounds(171,302,55,24);
     postAdd.setBounds(234,302,64,24);
     synthPage->setBounds(20,302,1140,438);
     creativePage->setBounds(20,302,1140,438);
     for(int position=3;position<6;++position) {
         auto& effect=effects[(size_t)rackOrder[(size_t)position]];const int y=rackRowY(position);
         // The header leaves x 166-232 to the slot 1-4 switch.
-        effect.header.setBounds(48,y+2,116,19);effect.model.setBounds(48,y+23,182,24);effect.scope.setBounds(48,y+47,182,15);effect.enabled.setBounds(241,y+13,43,25);effect.expand.setBounds(241,y+42,43,19);
+        spectralforge::postHardware::layoutRackHeader(effect.header,effect.model,effect.scope,effect.enabled,effect.expand,20,y);
         for(int k=0;k<3;++k) {
             effect.controls[size_t(k)].setTextBoxStyle(juce::Slider::TextBoxRight,false,68,22);
             spectralforge::postHardware::layoutMotion(effect.controls[size_t(k)],effect.labels[size_t(k)],rackOrder[size_t(position)],effect.model.getSelectedId()-1,k,20,y);
@@ -1594,7 +1642,13 @@ void ChimeraEditor::showPostAddMenu()
 void ChimeraEditor::showPostSlot(int section,int slot)
 {
     if(section<0 || section>=spectralforge::postModuleCount)return;
+    const int row=spectralforge::postRack::rowOfModule(section);
+    if(row>=0) {
+        const int position=spectralforge::postRack::rowSlots(processor.requestedOrder().post)[size_t(row)];
+        firstRackRow=juce::jlimit(juce::jmax(0,position-spectralforge::postRack::visibleRows+1),
+                                 juce::jmin(position,spectralforge::postRack::lastFirst),firstRackRow);
+    }
     shownSlot[(size_t)section]=juce::jlimit(0,spectralforge::postSlotCount-1,slot);
     if(auto& selector=slotSelectors[(size_t)section])selector->select(shownSlot[(size_t)section],false);
-    updateModeUI();layoutControls();repaintDesign({20,298,1140,445});
+    updateModeUI();repaintDesign({20,298,1140,445});
 }

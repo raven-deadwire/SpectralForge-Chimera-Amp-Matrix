@@ -311,8 +311,32 @@ template<class T> T* findType(juce::Component& root){
     for(auto* child:root.getChildren())if(auto* found=findType<T>(*child))return found;
     return nullptr;
 }
+void shiftPostRack(juce::Component& editor,int steps){
+    auto* button=dynamic_cast<juce::TextButton*>(findID(editor,steps>0?"postRackDown":"postRackUp"));
+    for(int n=0;n<std::abs(steps);++n){
+        require(button && button->isVisible() && button->isEnabled(),"POST rack navigation unavailable");
+        button->triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(60);
+    }
+}
+void checkRackWindow(juce::Component& editor,int first){
+    for(int i=0;i<postRack::rowCount;++i){
+        const int section=postRack::rowModules[size_t(i)];
+        auto* selector=findID(editor,"postSlot"+juce::String(section));
+        const bool visible=i>=first && i<first+4;
+        require(selector && selector->isVisible()==visible,"POST must show four consecutive slot selectors");
+        if(visible){
+            require(selector->getWidth()>=40 && selector->getHeight()>=17,"POST slot switch too small");
+            require(postRack::rowBounds(i,first).contains(selector->getBounds()),"Slot switch outside its POST row");
+        }
+    }
+    auto* creative=findID(editor,"postSlot"+juce::String(postCreativeModule));
+    require(creative && creative->isVisible() && creative->getWidth()>=40 && creative->getHeight()>=17,"CREATIVE switch scrolled out of view");
+}
 void postPageDrag() {
     auto p=make();auto editor=std::make_unique<ChimeraEditor>(*p);editor->setSize(1180,780);
+    // Edge scrolling runs only while the editor is actually on screen.
+    editor->addToDesktop(juce::ComponentPeer::windowIsTemporary);editor->setVisible(true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
     // Open the POST page through the compact signal path, as a user would.
     auto* path=findType<SignalPathView>(*editor);require(path!=nullptr && path->buttonFor("post")!=nullptr,"Compact signal path or its POST block missing");
@@ -349,26 +373,37 @@ void postPageDrag() {
     selectStudioView(*editor,false);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
     require(dynamicsRow->getBoundsInParent()==postRack::rowBounds(0),"Mixer did not restore released POST geometry");
+    checkRackWindow(*editor,0);
+    require(dynamicsRow->getHeight()==98 && eqRow->getY()-dynamicsRow->getY()==208,"POST rack was squeezed into six rows");
     // 1. Drag POST dynamics over the reverb row, then the delay row, and drop.
     auto& dynamics=overlay->grip(postDynamicsModule);const auto start=gripCentre(dynamics);
     require(postRack::rowBounds(0).contains(start),"The dynamics grip is not on its row");
     p->addListener(&writes);
     dynamics.mouseDown(event(dynamics,start,start,true));
-    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(5).getCentre(),start,true));
+    // Keep the drag live while the view follows the lower edge into rows 3–6.
+    const auto edge=postRack::rowBounds(3).withTop(postRack::rowBounds(3).getBottom()-10).getCentre();
+    dynamics.mouseDrag(event(dynamics,edge,start,true));
+    const auto deadline=juce::Time::getMillisecondCounterHiRes()+4000.;
+    while(!overlay->grip(postReverbModule).isVisible() && juce::Time::getMillisecondCounterHiRes()<deadline)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+    checkRackWindow(*editor,2);
+    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(5,2).getCentre(),start,true));
     const int hoverReverb=overlay->dropModule(),hoverReverbPosition=overlay->dropPosition();
-    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(4).getCentre(),start,true));
+    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(4,2).getCentre(),start,true));
     const int hoverDelay=overlay->dropModule();const auto caption=overlay->caption();const int writesWhileHovering=writes.changes;
     if(const char* dir=std::getenv("SIGNAL_ORDER_SNAPSHOT")){
         auto out=juce::File(dir).getChildFile("post_page_drag.png");out.deleteFile();auto stream=out.createOutputStream();
         require(stream && juce::PNGImageFormat().writeImageToStream(editor->createComponentSnapshot(editor->getLocalBounds(),true,1.f),*stream),"Cannot write the POST page drag snapshot");
     }
-    dynamics.mouseUp(event(dynamics,postRack::rowBounds(4).getCentre(),start,false));
+    dynamics.mouseUp(event(dynamics,postRack::rowBounds(4,2).getCentre(),start,false));
     p->removeListener(&writes);
     const auto moved=p->requestedOrder().post;
     require(hoverReverb==postReverbModule && hoverReverbPosition==6 && hoverDelay==postDelayModule && caption=="POST DYNAMICS > POSITION 5" && writesWhileHovering==0,"POST page hover preview wrong, or hovering wrote a parameter");
     require(moved==PostOrder::initial().placed(postDynamicsModule,4),"The drop did not place POST dynamics at position 5");
     // The rows follow the order: dynamics now sits below the delay row.
-    require(dynamicsRow->getY()==postRack::rowY(4) && eqRow->getY()==postRack::rowY(1),"Rack rows do not follow the new order");
+    require(dynamicsRow->isVisible() && dynamicsRow->getY()==postRack::rowY(4,2) && !eqRow->isVisible(),"Rack rows do not follow the new order");
+    shiftPostRack(*editor,-2);
+    require(eqRow->isVisible() && eqRow->getY()==postRack::rowY(1) && !dynamicsRow->isVisible(),"Moved EQ row is at the wrong POST position");
     require(p->undoOrder() && p->requestedOrder()==SignalOrder{} && !p->canUndoOrder(),"A POST page drop is not exactly one undo step");
     juce::MessageManager::getInstance()->runDispatchLoopUntil(150);   // the editor timer lays the rows out again
     require(dynamicsRow->getY()==postRack::rowY(0),"Rows did not return after undo");
@@ -377,8 +412,8 @@ void postPageDrag() {
     dynamics.mouseDown(event(dynamics,start,start,true));dynamics.mouseDrag(event(dynamics,postRack::rowBounds(3).getCentre(),start,true));
     const bool wasDragging=overlay->isDragging();
     require(wasDragging && dynamics.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)) && !overlay->isDragging(),"Escape did not cancel the POST page drag");
-    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(5).getCentre(),start,true));require(!overlay->isDragging(),"The drag restarted after Escape");
-    dynamics.mouseUp(event(dynamics,postRack::rowBounds(5).getCentre(),start,false));
+    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(2).getCentre(),start,true));require(!overlay->isDragging(),"The drag restarted after Escape");
+    dynamics.mouseUp(event(dynamics,postRack::rowBounds(2).getCentre(),start,false));
     // 3. A click (2 pixels) does not reorder; nor does a release outside the rack or over the own row.
     dynamics.mouseDown(event(dynamics,start,start,true));dynamics.mouseUp(event(dynamics,start+juce::Point<int>(2,1),start,false));
     dynamics.mouseDown(event(dynamics,start,start,true));dynamics.mouseDrag(event(dynamics,{600,120},start,true));const int outside=overlay->dropModule();dynamics.mouseUp(event(dynamics,{600,120},start,false));
@@ -390,9 +425,11 @@ void postPageDrag() {
     require(postRack::creativeStripBounds.contains(creativeStart),"The CREATIVE grip is not on its strip");
     creative.mouseDown(event(creative,creativeStart,creativeStart,true));creative.mouseDrag(event(creative,postRack::rowBounds(3).getCentre(),creativeStart,true));creative.mouseUp(event(creative,postRack::rowBounds(3).getCentre(),creativeStart,false));
     require(p->requestedOrder().post.position(postCreativeModule)==3 && postRack::creativePlacement(p->requestedOrder().post)=="AFTER POST EQ / BEFORE MODULATION","CREATIVE drop wrong");
+    shiftPostRack(*editor,2);
     auto& reverb=overlay->grip(postReverbModule);const auto reverbStart=gripCentre(reverb);
     reverb.mouseDown(event(reverb,reverbStart,reverbStart,true));reverb.mouseDrag(event(reverb,postRack::creativeStripBounds.getCentre(),reverbStart,true));reverb.mouseUp(event(reverb,postRack::creativeStripBounds.getCentre(),reverbStart,false));
     require(p->requestedOrder().post.position(postReverbModule)==3 && p->requestedOrder().post.position(postCreativeModule)==4,"Dropping on the CREATIVE strip did not take its position");
+    editor->removeFromDesktop();
     std::cout<<"MEASURE POST page drag: hover over REVERB previews position "<<hoverReverbPosition+1<<", caption '"<<caption<<"', "<<writesWhileHovering<<" writes while hovering; dropped at position "<<moved.position(postDynamicsModule)+1<<"; outside target "<<outside<<"\n";
     std::cout<<"PASS POST page drag: rows follow the order, one undoable command on drop, Escape / outside / own row / click change nothing, CREATIVE strip drags and takes drops\n";
 }
@@ -700,14 +737,18 @@ void secondSlotsPage() {
     auto* selector=dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot4"));auto* row2=findID(*editor,"postSlotRow1_2");auto* delay1=findID(*editor,"delaymodel");
     auto* overlay=dynamic_cast<postRack::Overlay*>(findID(*editor,"postRackDrag"));
     require(selector!=nullptr && row2!=nullptr && delay1!=nullptr && overlay!=nullptr,"Slot switch, DELAY 2 row or drag layer missing");
-    require(selector->isVisible() && !row2->isVisible() && delay1->isVisible() && delay1->getBounds()==juce::Rectangle<int>(48,postRack::rowY(4)+23,182,24),"Slot 1 not shown by default");
+    checkRackWindow(*editor,0);
+    require(!delay1->isVisible() && !row2->isVisible(),"Offscreen DELAY controls leaked into the first four rows");
     struct Writes final : juce::AudioProcessorListener {
         int changes{};void audioProcessorParameterChanged(juce::AudioProcessor*,int,float) override {++changes;}
         void audioProcessorChanged(juce::AudioProcessor*,const ChangeDetails&) override {}
     } writes;p->addListener(&writes);
+    shiftPostRack(*editor,1);
+    checkRackWindow(*editor,1);
+    require(selector->isVisible() && !row2->isVisible() && delay1->isVisible() && delay1->getBounds()==juce::Rectangle<int>(48,postRack::rowY(4,1)+34,182,30),"Slot 1 not shown by default");
     selector->button(1).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
     p->removeListener(&writes);
-    require(writes.changes==0 && row2->isVisible() && !delay1->isVisible() && row2->getY()==postRack::rowY(4),"The slot switch wrote a parameter or did not show DELAY 2");
+    require(writes.changes==0 && row2->isVisible() && !delay1->isVisible() && row2->getY()==postRack::rowY(4,1),"The slot switch wrote a parameter or did not show DELAY 2");
     // Edit DELAY 2 from its row: its ON writes slot 2 only.
     auto* on2=dynamic_cast<juce::Button*>(findID(*row2,s2("delayon")));require(on2!=nullptr,"DELAY 2 ON missing");
     on2->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
@@ -718,20 +759,25 @@ void secondSlotsPage() {
     const auto event=[&](juce::Point<int> at,juce::Point<int> downAt,bool down){const auto local=grip.getLocalPoint(canvas,at).toFloat(),start=grip.getLocalPoint(canvas,downAt).toFloat();const auto now=juce::Time::getCurrentTime();
         return juce::MouseEvent(source,local,juce::ModifierKeys(down?juce::ModifierKeys::leftButtonModifier:0),1,0,0,0,0,&grip,&grip,now,start,now,1,local.getDistanceFrom(start)>6);};
     const auto start=canvas->getLocalPoint(&grip,grip.getLocalBounds().getCentre());
-    grip.mouseDown(event(start,start,true));grip.mouseDrag(event(postRack::rowBounds(2).getCentre(),start,true));const auto caption=overlay->caption();
-    grip.mouseUp(event(postRack::rowBounds(2).getCentre(),start,false));
+    grip.mouseDown(event(start,start,true));grip.mouseDrag(event(postRack::rowBounds(2,1).getCentre(),start,true));const auto caption=overlay->caption();
+    grip.mouseUp(event(postRack::rowBounds(2,1).getCentre(),start,false));
     require(caption=="DELAY 2 > POSITION 3" && p->requestedOrder().post.slots[2]==postBlock(postDelayModule,1) && p->undoOrder() && p->requestedOrder()==SignalOrder{},"DELAY 2 drag on the POST page wrong");
     // CREATIVE 2 and the native POST rows switch the same way.
+    shiftPostRack(*editor,-1);
     dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot5"))->button(1).triggerClick();
     dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot0"))->button(1).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
     require(findID(*editor,"creativeStrip_2")->isVisible() && !findID(*editor,"creativeStrip")->isVisible() && findID(*editor,"postNativePanel0_2")->isVisible() && !findID(*editor,"postNativePanel0")->isVisible(),"CREATIVE 2 or POST dynamics 2 not shown");
-    // Navigation from the routing graph opens the second slot it names.
+    shiftPostRack(*editor,1);
+    require(row2->isVisible(),"Rack scrolling discarded the selected DELAY slot");
     selector->button(0).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(20);require(!row2->isVisible(),"Back to slot 1 failed");
     // The page at the tested editor scales: slot switches stay clear of the row controls.
     const auto clear=[&](const juce::String& id){auto* c=findID(*editor,id);return c==nullptr || !c->isVisible() || !c->getBoundsInParent().intersects(selector->getBoundsInParent());};
     for(const float scale:{.75f,1.f,1.25f,1.5f}){
         editor->setViewSize({int(1180*scale),int(780*scale)},scale);juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
-        for(int section=0;section<postModuleCount;++section){auto* sel=findID(*editor,"postSlot"+juce::String(section));require(sel!=nullptr && sel->isVisible() && sel->getWidth()>=40 && sel->getHeight()>=17,"Slot switch missing at scale");}
+        checkRackWindow(*editor,1);
+        shiftPostRack(*editor,-1);checkRackWindow(*editor,0);
+        shiftPostRack(*editor,2);checkRackWindow(*editor,2);
+        shiftPostRack(*editor,-1);checkRackWindow(*editor,1);
         require(clear("delaymodel") && clear("delayon") && clear("postExpand4"),"Slot switch overlaps a row control");
         selector->button(1).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(20);   // the snapshot shows DELAY 2
         const auto clear2=[&](const juce::String& id){auto* c=findID(*row2,id);return c!=nullptr && c->isVisible() && !(c->getBoundsInParent()+row2->getPosition()).intersects(selector->getBoundsInParent());};
@@ -753,13 +799,14 @@ void extraSlotsPage() {
     findType<SignalPathView>(*editor)->buttonFor("post")->triggerClick();pump();
     auto* selector=dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot4"));auto* add=dynamic_cast<juce::Button*>(findID(*editor,"postAdd"));
     require(selector!=nullptr && add!=nullptr && add->isVisible(),"Slot switch or + ADD missing");
+    juce::MemoryBlock before,after;p->getStateInformation(before);
+    shiftPostRack(*editor,2);checkRackWindow(*editor,2);
     for(int slot=0;slot<postSlotCount;++slot)require(selector->button(slot).isVisible() && selector->button(slot).getWidth()>=14,"Slot switch button "+std::to_string(slot+1)+" missing or too small");
     // Each slot's rows exist and show when chosen; choosing writes nothing.
-    juce::MemoryBlock before,after;p->getStateInformation(before);
     for(int slot=1;slot<postSlotCount;++slot){
         selector->button(slot).triggerClick();pump();
         auto* row=findID(*editor,"postSlotRow1"+postSlotSuffix(slot));
-        require(row!=nullptr && row->isVisible() && row->getY()==postRack::rowY(4),"DELAY "+std::to_string(slot+1)+" row not shown");
+        require(row!=nullptr && row->isVisible() && row->getY()==postRack::rowY(4,2),"DELAY "+std::to_string(slot+1)+" row not shown");
         for(int other=1;other<postSlotCount;++other)if(other!=slot)require(!findID(*editor,"postSlotRow1"+postSlotSuffix(other))->isVisible(),"Two DELAY rows shown at once");
     }
     for(int section=0;section<3;++section)for(int slot=1;slot<postSlotCount;++slot)require(findID(*editor,"postNativePanel"+juce::String(section)+postSlotSuffix(slot))!=nullptr,"A native POST panel of slot 2-4 is missing");

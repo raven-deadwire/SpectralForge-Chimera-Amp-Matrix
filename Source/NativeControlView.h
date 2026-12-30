@@ -130,8 +130,9 @@ public:
         if(hardware) {
             group.setVisible(false);
             auto r=getLocalBounds().reduced(1,0);
-            const int h=juce::jlimit(12,16,getHeight()/4);
-            label.setFont(juce::FontOptions(compact?11.f:juce::jlimit(10.f,13.f,float(getHeight())*.16f),juce::Font::bold));
+            const bool rackRow=compact && getHeight()>=75;
+            const int h=rackRow?17:juce::jlimit(12,16,getHeight()/4);
+            label.setFont(juce::FontOptions(compact?(rackRow?12.f:11.f):juce::jlimit(10.f,13.f,float(getHeight())*.16f),juce::Font::bold));
             label.setBounds(r.removeFromTop(h));
             slider.setBounds(r);choice.setBounds(r.reduced(2,0));toggle.setBounds(r.reduced(2,0));return;
         }

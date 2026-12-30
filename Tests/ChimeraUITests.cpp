@@ -951,11 +951,20 @@ int main(int argc, char** argv)
                         for(const auto* id:{"legacyPreControls","boardEnabled","preorder","gainorder"})
                             if(auto* obsolete=canvas->findChildWithID(id))require(!obsolete->isVisible(),"Obsolete PRE control is visible");
                     } else {
+                        auto* up=dynamic_cast<juce::TextButton*>(canvas->findChildWithID("postRackUp"));
+                        auto* down=dynamic_cast<juce::TextButton*>(canvas->findChildWithID("postRackDown"));
+                        require(up && down && up->isVisible() && down->isVisible(),"POST rack navigation missing");
+                        const auto step=[](juce::TextButton& button){
+                            button.triggerClick();
+                            juce::MessageManager::getInstance()->runDispatchLoopUntil(80);
+                        };
+                        for(int i=0;i<2 && up->isEnabled();++i)step(*up);
                         for(int section=0;section<6;++section) {
+                            if(section>=4)step(*down);
                             auto* button=dynamic_cast<juce::Button*>(correctionUITests::find(*canvas,"postExpand"+juce::String(section)));
                             require(button && button->isVisible(),"POST rack row has no accessible ALL button");
                             if(section<3) {
-                                auto* panel=canvas->findChildWithID("postNativePanel"+juce::String(section));require(panel && panel->isVisible() && panel->getHeight()==64,"POST native modules do not share the compact rack overview");
+                                auto* panel=canvas->findChildWithID("postNativePanel"+juce::String(section));require(panel && panel->isVisible() && panel->getHeight()==98,"POST native modules do not share the four-row rack overview");
                                 auto* model=dynamic_cast<juce::ComboBox*>(correctionUITests::find(*panel,spectralforge::postNativeModelID(section)));
                                 require(model && model->getNumItems()==spectralforge::postNativeModelsPerSection,"POST native section does not expose all its models");
                                 for(int choice=0;choice<3;++choice){model->setSelectedId(choice+1,juce::sendNotificationSync);juce::MessageManager::getInstance()->runDispatchLoopUntil(60);saveSnapshot(editor,directory,"POST-native-"+juce::String(section)+"-"+juce::String(choice));}
@@ -966,6 +975,8 @@ int main(int argc, char** argv)
                                 for(int choice=0;choice<model->getNumItems();++choice){model->setSelectedId(choice+1,juce::sendNotificationSync);juce::MessageManager::getInstance()->runDispatchLoopUntil(60);require(model->getText()==spectralforge::effectFamilyMenuName(family,choice),"POST effect list exposes original model names");saveSnapshot(editor,directory,"POST-fx-"+juce::String(section)+"-"+juce::String(choice));}
                             }
                         }
+                        require(!down->isEnabled(),"POST should stop at rows 3-6");
+                        step(*up);step(*up);
                     }
                 }
                 nativeUITests::find<juce::TextButton>(editor,"path.cab")->triggerClick();

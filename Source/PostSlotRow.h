@@ -6,6 +6,7 @@
 #include "KnobInteraction.h"
 #include "PostSlots.h"
 #include "PostRackSurface.h"
+#include "PostRackHeader.h"
 #include <functional>
 
 // POST second slots on the POST page (docs/POST_SECOND_SLOTS.md).
@@ -61,7 +62,7 @@ private:
     std::array<juce::TextButton, postSlotCount> buttons;int current{};std::array<bool, postSlotCount> lights{};
 };
 
-// The MODULATION (family 10), DELAY (1) or REVERB (2) row of slot 2, 3 or 4, 1140 x 64.
+// The MODULATION (family 10), DELAY (1) or REVERB (2) row of slot 2, 3 or 4.
 class EffectSlotRow final : public juce::Component, private juce::Timer {
 public:
     EffectSlotRow(ChimeraProcessor& owner, int familyIndex, int slotIndex = 1) : processor(owner), family(familyIndex), slot(slotIndex) {
@@ -69,7 +70,7 @@ public:
         const auto id = [this](const juce::String& x) { return postSlotID(slot, x); };
         header.setText(juce::String(family == 10 ? "MODULATION" : family == 1 ? "DELAY" : "REVERB") + postSlotNumber(slot), juce::dontSendNotification);
         header.setFont(juce::FontOptions(15.f));header.setColour(juce::Label::textColourId, ink);
-        scope.setText("SLOT " + juce::String(slot + 1) + " / AFTER RIG MERGE", juce::dontSendNotification);scope.setFont(juce::FontOptions(10.f));scope.setColour(juce::Label::textColourId, muted);
+        scope.setText("SLOT " + juce::String(slot + 1) + " / AFTER RIG MERGE", juce::dontSendNotification);scope.setFont(juce::FontOptions(11.5f));scope.setColour(juce::Label::textColourId, muted);
         for (auto* label : {&header, &scope}) addAndMakeVisible(*label);
         model.setName(juce::String(modelFamilies[size_t(family)].category) + postSlotNumber(slot) + " model");model.setComponentID(id(modelFamilies[size_t(family)].parameter));
         buildExtendedEffectMenu(*model.getRootMenu(), family);addAndMakeVisible(model);
@@ -98,7 +99,7 @@ public:
             controls[0].textFromValueFunction = [this](double value) { return juce::String(sync.getToggleState() ? 60000.0 / processor.currentTempo() : value, 1); };
             controls[0].updateText();
         }
-        enabled.onStateChange = [this] { const auto text = enabled.getToggleState() ? "ON" : "OFF";if (enabled.getButtonText() != text) { enabled.setButtonText(text);repaint(0, 0, 60, 64); } };
+        enabled.onStateChange = [this] { const auto text = enabled.getToggleState() ? "ON" : "OFF";if (enabled.getButtonText() != text) { enabled.setButtonText(text);repaint(0, 0, 60, postHardware::stripHeight); } };
         enabled.setButtonText(enabled.getToggleState() ? "ON" : "OFF");
         refreshStyle();timerCallback();startTimerHz(15);
     }
@@ -107,15 +108,15 @@ public:
     int selectedModel() const { return juce::jmax(0, model.getSelectedId() - 1); }
     void paint(juce::Graphics& g) override {
         const float w = float(getWidth());const int m = selectedModel();
-        g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(0, 0, w, 64, 4);
-        postHardware::rack(g, {276, 0, w - 276, 64}, family, m,
+        g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(getLocalBounds().toFloat(),4);
+        postHardware::rack(g, {postHardware::faceX, 0, w - postHardware::faceX, postHardware::stripHeight}, family, m,
                            processor.postModuleLevel(family==10?3:family==1?4:5,slot));
-        g.setColour(juce::Colour(modelInfo(family, m).colour).withAlpha(.85f));g.fillRect(8.f, 8.f, 2.f, 46.f);
-        g.setColour(enabled.getToggleState() ? lit : line);g.fillEllipse(16, 26, 5, 5);
+        postHardware::paintRackStatus(g,juce::Colour(modelInfo(family,m).colour).withAlpha(.85f),
+                                      enabled.getToggleState()?lit:line);
     }
     void resized() override {
-        header.setBounds(28, 2, 116, 19);model.setBounds(28, 23, 182, 24);scope.setBounds(28, 47, 182, 15);
-        enabled.setBounds(221, 13, 43, 25);expand.setBounds(221, 42, 43, 19);sync.setBounds(postHardware::syncBounds(276,0,selectedModel()));
+        postHardware::layoutRackHeader(header,model,scope,enabled,expand);
+        sync.setBounds(postHardware::syncBounds(postHardware::faceX,0,selectedModel()));
         for(int k=0;k<3;++k)postHardware::layoutMotion(controls[size_t(k)],labels[size_t(k)],family,selectedModel(),k,0,0);
     }
 private:
@@ -140,7 +141,7 @@ private:
         if (family == 1) { controls[0].setEnabled(!sync.getToggleState());controls[0].updateText(); }
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
         const float shown = std::round(juce::Decibels::gainToDecibels(level, -60.f) * 10.f);
-        if (shown != shownLevel || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(postHardware::meter(276,0,family,selectedModel())); }
+        if (!juce::approximatelyEqual(shown,shownLevel) || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(postHardware::meter(postHardware::faceX,0,family,selectedModel())); }
     }
 };
 } // namespace spectralforge::postSlotUI

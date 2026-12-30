@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "SignalOrder.h"
+#include "PostStripLayout.h"
 #include <functional>
 
 // POST rack page drag-to-reorder (docs/SIGNAL_ORDER_1_4.md, "Drag on the POST
@@ -14,6 +15,13 @@
 // nothing. Escape, releasing over the own block or outside every block cancels.
 namespace spectralforge::postRack {
 inline constexpr int rowCount = 6;
+inline constexpr int visibleRows=4, lastFirst=rowCount-visibleRows;
+inline constexpr int rackTop=330, rowHeight=postHardware::stripHeight, pitch=rowHeight+6;
+inline constexpr int rackBottom=rackTop+(visibleRows-1)*pitch+rowHeight;
+static_assert(rackBottom==740);
+inline bool inWindow(int slot,int first) noexcept {return slot>=first && slot<first+visibleRows;}
+inline int rowY(int slot,int first=0) noexcept {return rackTop+(slot-first)*pitch;}
+inline juce::Rectangle<int> rowBounds(int slot,int first=0) noexcept {return {20,rowY(slot,first),1140,rowHeight};}
 // Rack row r shows this POST module.
 inline constexpr std::array<int, rowCount> rowModules{postDynamicsModule, postPreampModule, postEQModule, postModulationModule, postDelayModule, postReverbModule};
 inline int rowOfModule(int module) noexcept { for (int r = 0; r < rowCount; ++r) if (rowModules[size_t(r)] == module) return r; return -1; }
@@ -64,7 +72,7 @@ public:
 
 // Owns the grips and paints the drop feedback above the rack. Coordinates are
 // the parent's (the editor canvas). Only the grips take clicks.
-class Overlay final : public juce::Component {
+class Overlay final : public juce::Component, private juce::Timer {
 public:
     explicit Overlay(ChimeraProcessor& owner) : processor(owner) {
         setComponentID("postRackDrag");setInterceptsMouseClicks(false, true);
@@ -79,7 +87,11 @@ public:
     // The block (whole row or strip) and its grip, in parent coordinates.
     void setBlock(int module, juce::Rectangle<int> block, juce::Rectangle<int> grip, juce::Point<int> dots = {14, 40}) {
         blocks[size_t(module)] = block;
-        auto& g = *grips[size_t(module)];g.setBounds(grip - getPosition());g.dots = dots;g.setVisible(!block.isEmpty());
+        auto& g = *grips[size_t(module)];
+        // A grip being dragged must keep mouse capture even after it scrolls out.
+        const bool carried=dragging && source==module && block.isEmpty();
+        g.setBounds(carried?juce::Rectangle<int>(-36,0,26,rowHeight):grip-getPosition());
+        g.dots=dots;g.setVisible(carried || !block.isEmpty());
     }
     Grip& grip(int module) noexcept { return *grips[size_t(module)]; }
     bool isDragging() const noexcept { return dragging; }
@@ -96,6 +108,7 @@ public:
     }
     juce::String lastMessage;   // "Moved ...", "Move cancelled."
     std::function<void()> changed;   // after a drop moved the order
+    std::function<bool(int)> scroll;
 
     void paint(juce::Graphics& g) override {
         if (!dragging) return;
@@ -124,6 +137,21 @@ private:
     std::vector<std::unique_ptr<Grip>> grips;
     std::array<juce::Rectangle<int>, postBlockCount> blocks{};
     bool pressed{}, dragging{};int source{-1}, target{-1};juce::Point<int> point;
+    int edgeDirection{};
+    void armScroll(int direction) {
+        if(edgeDirection==direction)return;
+        edgeDirection=direction;
+        if(direction)startTimer(380);else stopTimer();
+    }
+    void timerCallback() override {
+        if(!dragging || !isShowing() || !scroll || !scroll(edgeDirection)){armScroll(0);return;}
+        target=blockAt(point);repaint();
+    }
+    void releaseGrip() {
+        armScroll(0);
+        if(source>=0 && blocks[size_t(source)].isEmpty())grips[size_t(source)]->setVisible(false);
+        pressed=dragging=false;source=target=-1;repaint();
+    }
     juce::Point<int> inParent(const juce::MouseEvent& e) const { return e.getEventRelativeTo(const_cast<Overlay*>(this)).getPosition() + getPosition(); }
     int blockAt(juce::Point<int> p) const noexcept { for (int m = 0; m < postBlockCount; ++m) if (blocks[size_t(m)].contains(p)) return m; return -1; }
     void begin(int module, const juce::MouseEvent&) { pressed = true;dragging = false;source = module;target = module; }
@@ -131,12 +159,14 @@ private:
         if (!pressed) return;   // released, or cancelled with Escape
         if (!dragging && e.getDistanceFromDragStart() < 6) return;
         dragging = true;point = inParent(e);target = blockAt(point);repaint();
+        const bool inRack=point.x>=20 && point.x<1160 && point.y>=rackTop && point.y<rackBottom;
+        armScroll(!inRack?0:point.y<rackTop+20?-1:point.y>=rackBottom-20?1:0);
     }
     void finish(const juce::MouseEvent& e) {
         const bool wasDragging = dragging && pressed;
         if (wasDragging) { point = inParent(e);target = blockAt(point); }
         const int from = source, to = target;
-        pressed = dragging = false;source = target = -1;repaint();
+        releaseGrip();
         if (!wasDragging) return;   // a click: nothing moves
         if (to < 0 || to == from) { lastMessage = "Move cancelled.";return; }
         const int position = processor.requestedOrder().post.position(to);
@@ -147,23 +177,22 @@ private:
     }
     bool cancel() {
         if (!pressed) return false;
-        const bool was = dragging;pressed = dragging = false;source = target = -1;
+        const bool was = dragging;releaseGrip();
         if (was) lastMessage = "Move cancelled.";
         repaint();return true;
     }
 };
-// The POST page geometry (editor canvas coordinates): rows of 64 pixels every
-// 69 from y 330 in display-slot order, CREATIVE's strip at y 302.
-inline int rowY(int slot) noexcept { return 330 + juce::jlimit(0, rowCount - 1, slot) * 69; }
-inline juce::Rectangle<int> rowBounds(int slot) noexcept { return {20, rowY(slot), 1140, 64}; }
+// CREATIVE stays pinned while the four-row rack window moves.
 inline const juce::Rectangle<int> creativeStripBounds{310, 302, 850, 24};
 // `shown`: the slot (0-3) each section's row or strip shows; the other
 // slot's block has no grip and takes no drop on this page.
-inline void layout(Overlay& overlay, const std::array<int, rowCount>& slots, const std::array<int, postModuleCount>& shown = {}) {
+inline void layout(Overlay& overlay, const std::array<int, rowCount>& slots, const std::array<int, postModuleCount>& shown = {},int first=0) {
     overlay.setBounds(20, 298, 1140, 443);
     for (int row = 0; row < rowCount; ++row) {
-        const int section = rowModules[size_t(row)];const auto box = rowBounds(slots[size_t(row)]);
-        for (int slot = 0; slot < postSlotCount; ++slot) overlay.setBlock(postBlock(section, slot), slot == shown[size_t(section)] ? box : juce::Rectangle<int>(), box.withWidth(26));
+        const int section=rowModules[size_t(row)],position=slots[size_t(row)];
+        const auto box=rowBounds(position,first);
+        for(int slot=0;slot<postSlotCount;++slot)
+            overlay.setBlock(postBlock(section,slot),inWindow(position,first) && slot==shown[size_t(section)]?box:juce::Rectangle<int>(),box.withWidth(26),{12,68});
     }
     for (int slot = 0; slot < postSlotCount; ++slot)
         overlay.setBlock(postBlock(postCreativeModule, slot), slot == shown[size_t(postCreativeModule)] ? creativeStripBounds.expanded(4, 3) : juce::Rectangle<int>(), creativeStripBounds.withWidth(14), {4, 7});

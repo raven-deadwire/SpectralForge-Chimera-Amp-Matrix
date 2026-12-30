@@ -268,9 +268,13 @@ inline void compactDestination(juce::Component& editor,SignalPathView& strip,con
         require(!dialog("cabWorkspace"),"Aggregate CAB navigation opened an arbitrary single-lane workspace");
         require(!pathButton(strip,heads?"cab":"head").getToggleState(),"HEAD and CAB were selected together");
     }
-    // The row shows whichever slot was last opened (a ROUTING "POST DYNAMICS 2" block opens slot 2, docs/POST_SECOND_SLOTS.md).
-    else if(id=="post")require((visible("postNativePanel0") || visible("postNativePanel0_2")) && !visible("universalPedalBoard") && !visible("toneEQ_panel"),
-                               "POST workflow action did not open the rack");
+    else if(id=="post"){
+        int rows=0;
+        for(int module:spectralforge::postRack::rowModules)
+            if(auto* selector=find(editor,"postSlot"+juce::String(module));selector && selector->isShowing())++rows;
+        require(rows==4 && visible("postRackUp") && visible("postRackDown") && !visible("universalPedalBoard") && !visible("toneEQ_panel"),
+                "POST workflow action did not open the four-row rack");
+    }
     else if(id=="synth")require(visible("synthPage") && !visible("postNativePanel0") && !visible("universalPedalBoard") && !visible("toneEQ_panel") && !visible("finalEQ_panel"),
                                 "SYNTH workflow action did not open the SYNTH page alone");
     else if(id=="creative")require(visible("creativePage") && !visible("synthPage") && !visible("postNativePanel0") && !visible("universalPedalBoard") && !visible("toneEQ_panel") && !visible("finalEQ_panel"),
@@ -522,6 +526,11 @@ inline void run(const juce::File& folder) {
                 require(panel->selectedPage()==expected,"Signal path opened a different dynamics module");
             }
             if(node.target==Target::amp && node.lane>=0)require(dialog("ampNativePanel"+juce::String(node.lane+1)),"AMP click did not open the existing lane editor");
+            if(node.target==Target::post && node.section>=0 && node.section<=creativeSection) {
+                const int module=node.section==creativeSection?spectralforge::postCreativeModule:spectralforge::postRack::rowModules[size_t(node.section)];
+                auto* slot=find<juce::TextButton>(*editor,"postSlot"+juce::String(module)+"."+juce::String(node.slot+1));
+                require(slot && slot->isShowing() && slot->getToggleState(),"POST route did not reveal the target row and slot");
+            }
             if(node.target==Target::pre || node.target==Target::post || node.target==Target::rigs || node.target==Target::amp || node.target==Target::cab || node.target==Target::low) {
                 const auto stage=node.target==Target::pre?"pre":node.target==Target::post?"post":node.target==Target::cab?"cab":"head";
                 require(pathButton(*strip,stage).getToggleState(),"Detailed route selection lost its compact editing-stage highlight");

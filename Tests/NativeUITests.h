@@ -200,7 +200,38 @@ inline void lowOverview(ChimeraProcessor& processor,ChimeraEditor& editor,juce::
 }
 // Check the faceplate plans independently of the viewport and active slot.
 // The two ALL editor types have different canvases, each with fixed mounts.
+inline void checkPostLogoInk() {
+    using namespace spectralforge;
+    struct Sample { int section,model; juce::uint32 compact,expanded; };
+    constexpr Sample samples[] {
+        {0,0,0xff183c62,0xff244365}, // Console VCA
+        {1,3,0xfff2ac62,0xffe89659}, // Discrete Lift
+        {2,0,0xffe3e0d7,0xffe0dfd6}  // Console Four
+    };
+    for(const auto& s:samples) {
+        const auto face=outboard::layout(s.section,s.model);
+        const auto name=juce::String::fromUTF8(postNativeModel(s.section,s.model).name);
+        for(bool expanded:{false,true}) {
+            const auto area=(expanded?face.title:postHardware::stripFor(s.section+7,s.model).title).withZeroOrigin();
+            const auto bounds=area.toFloat();
+            juce::Image actual(juce::Image::ARGB,area.getWidth(),area.getHeight(),true);
+            auto expected=actual.createCopy();
+            {
+                juce::Graphics g(actual),reference(expected);
+                if(expanded)outboard::nameplate({g,bounds,name,face.ink},face.meterType);
+                else postHardware::silkscreen::logo(g,s.section+7,s.model,bounds,face.ink);
+                const juce::Colour ink(expanded?s.expanded:s.compact);
+                require(effectLettering::draw(reference,bounds.reduced(3,1),name,ink),"POST logo outline missing");
+            }
+            // The panel must show through every gap, including the counters inside letters.
+            for(int y=0;y<area.getHeight();++y)for(int x=0;x<area.getWidth();++x)
+                require(actual.getPixelAt(x,y)==expected.getPixelAt(x,y),"POST logo ink or transparency changed");
+        }
+    }
+}
+
 inline void checkPostRackGeometry() {
+    checkPostLogoInk();
     using namespace spectralforge;
     using Rect=juce::Rectangle<int>;
     const auto check=[](const juce::String& name,Rect body,const std::vector<Rect>& parts) {
@@ -240,16 +271,16 @@ inline void checkPostRackGeometry() {
         std::vector<Rect> parts{strip.title,strip.meter};
         if(family==1)parts.push_back(strip.sync());
         for(int i=0;i<strip.count;++i)parts.push_back(positions[size_t(i)]);
-        check(name,rackArea({0,0,864,64}),parts);
+        check(name,rackArea({0,0,864,postHardware::stripHeight}),parts);
         const auto pixels=[&](float value) {
-            juce::Image image(juce::Image::ARGB,864,64,true);
+            juce::Image image(juce::Image::ARGB,864,postHardware::stripHeight,true);
             juce::Graphics g(image);
-            postHardware::rack(g,{0,0,864,64},family,model,value);
+            postHardware::rack(g,{0,0,864,postHardware::stripHeight},family,model,value);
             return image;
         };
         const auto lo=pixels(0.f),hi=pixels(1.f);
         int changed=0;
-        for(int y=0;y<64;++y)for(int x=0;x<864;++x)
+        for(int y=0;y<postHardware::stripHeight;++y)for(int x=0;x<864;++x)
             if(lo.getPixelAt(x,y)!=hi.getPixelAt(x,y)) {
                 require(strip.meter.contains(x,y),"Meter activity leaked into panel artwork or controls");
                 ++changed;
@@ -291,19 +322,37 @@ inline void checkPostSurface(juce::Component& panel) {
     }
 }
 
+inline void stepPostRack(juce::Component& canvas,int delta) {
+    auto* button=find<juce::TextButton>(canvas,delta<0?"postRackUp":"postRackDown");
+    require(button && button->isVisible() && button->isEnabled(),"POST row navigation disabled");
+    button->triggerClick();settle(120);
+}
 inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Component& canvas,const juce::File& directory) {
     checkPostRackGeometry();
     tab(canvas,"POST");int cases=0;
     for(int scale=0;scale<2;++scale) {
         editor.setSize(scale?885:1180,scale?585:780);settle();
-        for(int section=0;section<6;++section) {
-            require(find(canvas,"postModule"+juce::String(section))==nullptr,"Obsolete POST module rail remains in the rack overview");
-            auto* expand=find<juce::TextButton>(canvas,"postExpand"+juce::String(section));require(expand && expand->isVisible(),"A POST rack row has no ALL button");inside(editor,*expand,"Rack ALL button exceeds scaled editor bounds");
+        for(int first=0;first<=spectralforge::postRack::lastFirst;++first) {
+            if(first)stepPostRack(canvas,1);
+            int visible=0;
+            for(int section=0;section<6;++section) {
+                require(find(canvas,"postModule"+juce::String(section))==nullptr,"Obsolete POST module rail remains in the rack overview");
+                auto* expand=find<juce::TextButton>(canvas,"postExpand"+juce::String(section));
+                require(expand && canvas.isParentOf(expand),"POST row has no ALL button on the editor canvas");
+                // Native rows hide their whole panel. The editor need not have a desktop peer here.
+                bool shown=true;
+                for(juce::Component* c=expand;c!=&canvas;c=c->getParentComponent())shown=shown && c->isVisible();
+                require(shown==spectralforge::postRack::inWindow(section,first),"POST row outside selected window");
+                if(shown){++visible;inside(editor,*expand,"Rack ALL button exceeds scaled editor bounds");}
+            }
+            require(visible==4,"POST must show four full-size rack faces");
         }
+        snapshot(editor,directory,scale?"Native-Post-Rack-Lower-75pct":"Native-Post-Rack-Lower");
+        for(int i=0;i<spectralforge::postRack::lastFirst;++i)stepPostRack(canvas,-1);
         snapshot(editor,directory,scale?"Native-Post-Rack-75pct":"Native-Post-Rack");
         for(int section=0;section<3;++section) {
             auto* compact=find<PostNativePanel>(canvas,"postNativePanel"+juce::String(section));require(compact && compact->isVisible(),"POST rack does not show all three native modules together");
-            require(compact->getHeight()==64,"POST rack row no longer matches the compact hardware layout");inside(editor,*compact,"Compact POST module exceeds scaled editor bounds");
+            require(compact->getHeight()==spectralforge::postHardware::stripHeight,"POST rack row no longer matches the compact hardware layout");inside(editor,*compact,"Compact POST module exceeds scaled editor bounds");
             auto* compactModel=find<juce::ComboBox>(*compact,spectralforge::postNativeModelID(section));require(compactModel!=nullptr,"Compact POST model selector missing");
             for(int model=0;model<spectralforge::postNativeModelsPerSection;++model) {
                 compactModel->setSelectedId(model+1,juce::sendNotificationSync);settle();const auto& spec=spectralforge::postNativeModel(section,model);
@@ -365,6 +414,7 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 close(window);
             }
         }
+        for(int i=0;i<spectralforge::postRack::lastFirst;++i)stepPostRack(canvas,1);
         for(int section=3;section<6;++section) {
             const int family=section==3?10:section==4?1:2;
             if(family==1)set(processor,"delaysync",0);
@@ -543,13 +593,14 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 if(keyAuto){keyAuto->setValueNotifyingHost(0.f);settle(120);}}
             if(scale==0)snapshot(panel,directory,section==3?"Native-Post-Modulation-ALL":section==4?"Native-Post-Delay-ALL":"Native-Post-Reverb-ALL");close(window);
         }
+        for(int i=0;i<spectralforge::postRack::lastFirst;++i)stepPostRack(canvas,-1);
     }
     editor.setSize(1180,780);settle();return cases;
 }
 inline void dialogTeardown() {
     auto processor=std::make_unique<ChimeraProcessor>();auto editor=std::make_unique<ChimeraEditor>(*processor);auto* canvas=editorSurface(*editor);tab(*canvas,"POST");
     std::vector<juce::Component::SafePointer<juce::DialogWindow>> windows;
-    for(int section=0;section<6;++section){const int family=section==3?10:section==4?1:2;windows.push_back(open(*canvas,"postExpand"+juce::String(section),section<3?"postNativePanel"+juce::String(section):"postEffectDetail"+juce::String(family)));}
+    for(int section=0;section<6;++section){if(section>=spectralforge::postRack::visibleRows)stepPostRack(*canvas,1);const int family=section==3?10:section==4?1:2;windows.push_back(open(*canvas,"postExpand"+juce::String(section),section<3?"postNativePanel"+juce::String(section):"postEffectDetail"+juce::String(family)));}
     editor.reset();settle();for(auto window:windows)require(window==nullptr,"Editor destruction left an ALL window or live parameter attachment");
 }
 inline void dynamicsEditors(const juce::File& directory,bool queueStress=false) {

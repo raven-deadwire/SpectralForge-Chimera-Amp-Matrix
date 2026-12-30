@@ -120,7 +120,11 @@ private:
     ChimeraLookAndFeel look;
     struct Canvas : juce::Component {
         std::function<void(juce::Graphics&)> draw;
+        std::function<bool(juce::Point<int>,float)> wheel;
         void paint(juce::Graphics& g) override {if(draw)draw(g);}
+        void mouseWheelMove(const juce::MouseEvent& event,const juce::MouseWheelDetails& detail) override {
+            if(!wheel || !wheel(event.getPosition(),detail.deltaY))juce::Component::mouseWheelMove(event,detail);
+        }
     };
     // Non-owning hierarchy: viewport -> scrollContent -> transformed canvas.
     // Members are declared in parent-before-child order for safe teardown.
@@ -229,7 +233,13 @@ private:
     // the POST page"): row r (rackOrder) sits in display slot rackSlots[r].
     std::array<int,6> rackSlots{0,1,2,3,4,5};
     spectralforge::PostOrder shownRackOrder=spectralforge::PostOrder::initial();
-    int rackRowY(int row) const noexcept {return spectralforge::postRack::rowY(rackSlots[(size_t)juce::jlimit(0,5,row)]);}
+    int firstRackRow{};
+    float rackWheelRemainder{};
+    juce::TextButton rackUp{"UP"},rackDown{"DOWN"};
+    bool scrollRack(int delta);
+    bool rackVisible(int row) const noexcept {return spectralforge::postRack::inWindow(rackSlots[size_t(row)],firstRackRow);}
+    int rackRowY(int row) const noexcept {return spectralforge::postRack::rowY(rackSlots[size_t(row)],firstRackRow);}
+    void showRackRows();
     std::unique_ptr<spectralforge::postRack::Overlay> rackDrag;
     void layoutRack();
     // POST second slots (docs/POST_SECOND_SLOTS.md): each row and the CREATIVE

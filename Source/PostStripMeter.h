@@ -35,13 +35,13 @@ inline void arc(juce::Graphics& g,Box r,I kind,int id,float value) {
         if(i)g.drawLine({point(t-1.f/24.f,0),point(t,0)},.77f);
     }
     g.setColour(ink.withAlpha(.76f));
-    g.setFont(juce::FontOptions(juce::jmin(8.f,h*.27f),juce::Font::bold));
+    g.setFont(juce::FontOptions(juce::jmin(10.f,h*.25f),juce::Font::bold));
     g.drawText(kind==I::centreZero?"−     0     +":kind==I::blackArc?(id==0?"GR":"dBFS"):kind==I::bridge?"REDUCTION":"VU",
                r.withTrimmedTop(.28f*h).toNearestInt(),juce::Justification::centred);
     if(value>=0.f) {
         const auto end=point(value,-.045f);
-        g.setColour(Colour(dark?0xffff9454:0xffaf311c));g.drawLine(x,pivot,end.x,end.y,1.52f);
-        g.setColour(ink);g.fillEllipse(x-2,pivot-2,4,4);
+        g.setColour(Colour(dark?0xffff9454:0xffaf311c));g.drawLine(x,pivot,end.x,end.y,1.72f);
+        g.setColour(ink);g.fillEllipse(x-2.5f,pivot-2.5f,5,5);
     }
     if(kind==I::blueArc)for(int i=0;i<9;++i) {
         const auto colour=Colour(i<6?0xff87ed8b:i<8?0xffffc950:0xffff5338);
@@ -59,7 +59,7 @@ inline void paint(juce::Graphics& g,const Strip& s,int id,float value) {
     g.setColour(Colour(0x5cffffff));g.fillRoundedRectangle(box.translated(0,1),3);
     g.setColour(Colour(0xff080a0c));g.fillRoundedRectangle(box,3);
     g.setColour(Colour(0xff151616));g.fillRoundedRectangle(box.reduced(2),2);
-    auto r=box.withTrimmedBottom(13).reduced(3,3);
+    auto r=box.withBottom(float(s.readout().getY())).reduced(4,4);
     if(kind<=I::blueArc){arc(g,r,kind,id,value);return;}
     const float x=r.getX(),y=r.getY(),w=r.getWidth(),h=r.getHeight();
     const bool two=kind==I::hold, lamps=two || kind==I::dots || id==14 || id==10;
@@ -76,7 +76,7 @@ inline void paint(juce::Graphics& g,const Strip& s,int id,float value) {
                           kind==I::ruby || kind==I::ice || kind==I::dots?phosphor(kind):tint;
         const auto glass=lit?colour:colour.darker(2.65f);
         if(lamps) {
-            const float d=juce::jmin(10.f,slot*.71f,h*.53f);
+            const float d=juce::jmin(two?16.f:12.f,slot*.76f,h*.53f);
             auto lens=Box(d,d).withCentre({x+(i+.5f)*slot,y+h*(two?.32f:.39f)});
             g.setColour(juce::Colours::black);g.fillEllipse(lens.expanded(1.2f));
             g.setGradientFill({glass.brighter(.28f),lens.getTopLeft(),glass.darker(.44f),lens.getBottomRight(),false});
@@ -88,7 +88,7 @@ inline void paint(juce::Graphics& g,const Strip& s,int id,float value) {
             else g.fillRect(x+slot*i+1,y+h*.21f,slot-1.45f,h*(kind==I::ruby?.38f:.45f));
         }
     }
-    g.setColour(Colour(0xffd5ccb0));g.setFont(juce::FontOptions(8.f,juce::Font::bold));
+    g.setColour(Colour(0xffd5ccb0));g.setFont(juce::FontOptions(10.f,juce::Font::bold));
     if(vertical) {
         g.drawText("LO",r.withWidth(w*.28f).toNearestInt(),juce::Justification::bottomRight);
         g.drawText("HI",r.withTrimmedLeft(w*.72f).toNearestInt(),juce::Justification::topLeft);
