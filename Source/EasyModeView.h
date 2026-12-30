@@ -1,6 +1,6 @@
 #pragma once
 #include "EasyMode.h"
-#include "AmpCatalog.h"
+#include "AmpDisplayNames.h"
 #include "GuitarSignaturePresets.h"
 #include "PresetSummaries.h"
 #include "InputGuide.h"
@@ -316,7 +316,7 @@ private:
             k.hint.setAlpha(parameter?1.f:.5f);
         }
         const auto& panel=spectralforge::ampNativePanel(t.model);
-        auto amp="AMP:  "+juce::String::fromUTF8(spectralforge::ampInfo(t.model).name);
+        auto amp="AMP:  "+juce::String::fromUTF8(spectralforge::ampDisplayName(t.model));
         if(panel.channels.size()>1 && t.channel>=0 && t.channel<(int)panel.channels.size())amp+="  /  "+juce::String::fromUTF8(panel.channels[(size_t)t.channel]);
         if(t.native && panel.routes.size()>1 && t.route>=0 && t.route<(int)panel.routes.size())amp+="  /  input "+juce::String::fromUTF8(panel.routes[(size_t)t.route]);
         if(t.mode>0)amp+=t.mode==1?"  /  amp 1 of 2":"  /  MID amp of 3";

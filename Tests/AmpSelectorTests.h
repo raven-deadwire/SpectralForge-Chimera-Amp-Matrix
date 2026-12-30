@@ -1,4 +1,5 @@
 #pragma once
+#include "AmpDisplayNames.h"
 #include "AmpSelector.h"
 #include <array>
 #include <stdexcept>
@@ -8,6 +9,8 @@ inline void run() {
     using namespace spectralforge;
     const auto check=[](bool value,const char* reason){if(!value)throw std::runtime_error(reason);};
     AmpSelector selector;check(selector.getNumItems()==ampModelCount,"Amp selector inventory incomplete");
+    check(selector.getItemText(1)=="Albion 45" && selector.getItemText(2)==juce::String::fromUTF8("VIVØ"),
+          "Collapsed amp list lost the released index-to-label mapping");
     selector.setSelectedId(8,juce::dontSendNotification);
     auto menu=selector.browsingMenu();std::array<int,ampModelCount> found{};int ticked=0;
     for(juce::PopupMenu::MenuItemIterator it(menu,true);it.next();) {
@@ -15,7 +18,7 @@ inline void run() {
         if(item.itemID==0)continue;
         check(item.itemID>=1&&item.itemID<=ampModelCount,"Non-product target in amp selector");
         check(item.isEnabled,"Selectable DSP unexpectedly disabled");
-        check(item.text==juce::String::fromUTF8(ampInfo(item.itemID-1).name),"Selector exposes reference or extra name");
+        check(item.text==juce::String::fromUTF8(ampDisplayName(item.itemID-1)),"Selector exposes reference or extra name");
         for(const auto& info:ampCatalog)check(!item.text.containsIgnoreCase(info.reference),"Original amplifier name exposed");
         ++found[(size_t)item.itemID-1];
         if(item.isTicked){check(item.itemID==8,"Wrong amp ticked");++ticked;}

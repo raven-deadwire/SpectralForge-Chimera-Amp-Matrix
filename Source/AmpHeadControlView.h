@@ -1,4 +1,5 @@
 #pragma once
+#include "AmpDisplayNames.h"
 #include "AmpHeadLayout.h"
 #include "AmpHeadKnobLook.h"
 #include "AmpHeadOverview.h"
@@ -248,7 +249,7 @@ public:
         if(!enlarged && overview.refresh(processor,lane))repaint();
     }
     juce::String contextName() const {return mode==0?"CLASSIC":mode==1?"DUAL / RIG "+juce::String(lane+1):"MATRIX / "+juce::String(lane==0?"LOW":lane==1?"MID":"HIGH");}
-    juce::String caption() const {return contextName()+" / "+juce::String::fromUTF8(spectralforge::ampInfo(model).name)+" / "+juce::String::fromUTF8(spectralforge::ampNativePanel(model).channels[size_t(channel)]);}
+    juce::String caption() const {return contextName()+" / "+juce::String::fromUTF8(spectralforge::ampDisplayName(model))+" / "+juce::String::fromUTF8(spectralforge::ampNativePanel(model).channels[size_t(channel)]);}
     void resized() override {
         focus.setBounds(headBounds().toNearestInt());
         const auto layout=spectralforge::cabHead::geometry(headBounds(),juce::jmax(0,model));

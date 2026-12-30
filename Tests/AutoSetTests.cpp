@@ -1,3 +1,4 @@
+#include "AmpDisplayNames.h"
 #include "PluginProcessor.h"
 #include "AutoSetController.h"
 #include "CommonDynamicsPanel.h"
@@ -503,7 +504,7 @@ void controllerIntegration() {
         check(near(get(*p,gainID),amp.proposed[ampGain].value,.011f*(amp.before[ampGain].maximum-amp.before[ampGain].minimum)),"Applied GAIN does not match the amp analysis");
         std::cout<<"MEASURE auto set channel (processBlock): "<<channelBefore<<" > "<<channel<<", target "<<moved.target<<", reach";
         for(const auto& r:moved.reach)std::cout<<" "<<r.low<<"-"<<r.high<<" (now "<<r.now<<")";std::cout<<'\n';
-        std::cout<<"MEASURE auto set amp (processBlock): "<<spectralforge::ampInfo(model).name<<" drive "<<amp.compressionBefore<<" > "<<amp.compressionAfter<<" (target "<<amp.compressionTarget
+        std::cout<<"MEASURE auto set amp (processBlock): "<<spectralforge::ampDisplayName(model)<<" drive "<<amp.compressionBefore<<" > "<<amp.compressionAfter<<" (target "<<amp.compressionTarget
                  <<"), tone error "<<amp.toneErrorBeforeDb<<" > "<<amp.toneErrorAfterDb<<" dB, "<<amp.changedKnobs()<<" knobs\n";
     }
     // Phase 9: the default cabinet plays a captured IR, which the pass keeps with the reason.
@@ -1053,7 +1054,7 @@ void ampNativeProbe() {
         const auto r=analyseAmp(di,render(v),48000,k,render,false,Style::rock);
         const double ms=juce::Time::getMillisecondCounterHiRes()-started;
         check(r.playingDetected && ms<15000,"Native amp analysis failed or took too long");
-        std::cout<<"MEASURE amp native "<<spectralforge::ampInfo(model).name<<": drive at GAIN 10% "<<cLow<<", max "<<cHigh<<"; rock analysis "<<r.compressionBefore<<" > "<<r.compressionAfter
+        std::cout<<"MEASURE amp native "<<spectralforge::ampDisplayName(model)<<": drive at GAIN 10% "<<cLow<<", max "<<cHigh<<"; rock analysis "<<r.compressionBefore<<" > "<<r.compressionAfter
                  <<", "<<r.changedKnobs()<<" knobs, "<<juce::roundToInt(ms)<<" ms\n";
     }
     std::cout<<"PASS auto set amp native probe: drive rises with GAIN on four heads, analysis time\n";

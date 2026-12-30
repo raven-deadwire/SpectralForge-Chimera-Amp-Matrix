@@ -1,5 +1,6 @@
 #include "EditorSurface.h"
 #pragma once
+#include "AmpDisplayNames.h"
 #include "PluginEditor.h"
 #include "PublicNameTests.h"
 #include "RigViewTestHelpers.h"
@@ -139,7 +140,7 @@ inline void run(const juce::File& directory) {
         require(amp.selectMenuResult(model+1),"New amplifier cannot be selected in the product editor");settle();
         require(processor.selectedAmpModel(0)==model && amp.getSelectedId()==model+1,
                 "New amplifier menu selection did not reach the actual AudioProcessor");
-        require(amp.getText()==spectralforge::ampInfo(model).name,"Selected amplifier field uses a reference name");
+        require(amp.getText()==juce::String::fromUTF8(spectralforge::ampDisplayName(model)),"Selected amplifier field uses a reference name");
         require(!amp.getTooltip().containsIgnoreCase(spectralforge::ampInfo(model).reference),
                 "Selected amplifier tooltip reveals its original reference name");
         auto output=render(processor);

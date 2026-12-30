@@ -1,4 +1,5 @@
 #pragma once
+#include "AmpDisplayNames.h"
 #include "PluginProcessor.h"
 #include "EffectSelectionCatalog.h"
 #include "PostNativeParameters.h"
@@ -100,7 +101,7 @@ inline Snapshot read(ChimeraProcessor& p) {
         const int model=p.selectedAmpModel(i);const auto& definition=ampNativePanel(model);
         const int channel=juce::jlimit(0,int(definition.channels.size())-1,p.selectedAmpChannel(i));
         const bool low=s.mode==2&&i==0;
-        add(amp,juce::String::fromUTF8(ampInfo(model).name),Target::amp,626,y,low || on("ampon"+n),low?"LOW AMP BRANCH":on("ampon"+n)?"ACTIVE":"BYPASSED",i,-1,"Context: "+juce::String(ampNativeContextNames[context])+" / "+juce::String::fromUTF8(definition.channels[size_t(channel)])+(low?". Processed internally; AMP switch sets blend to DI when off.":""));edge(source,amp);
+        add(amp,juce::String::fromUTF8(ampDisplayName(model)),Target::amp,626,y,low || on("ampon"+n),low?"LOW AMP BRANCH":on("ampon"+n)?"ACTIVE":"BYPASSED",i,-1,"Context: "+juce::String(ampNativeContextNames[context])+" / "+juce::String::fromUTF8(definition.channels[size_t(channel)])+(low?". Processed internally; AMP switch sets blend to DI when off.":""));edge(source,amp);
         const bool modeledA=on(originalCabID(i,"Aon")),modeledB=on(originalCabID(i,"Bon"));
         const bool modeled=modeledA||modeledB;
         const int layout=cabLayout::selectedLayout(int(v(cabLayoutID(i,"layout"))),on(cabLayoutID(i,"eightTen")));

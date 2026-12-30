@@ -1,6 +1,7 @@
 #pragma once
 #include "PluginProcessor.h"
-#include "AmpCatalog.h"
+#include "AmpDisplayNames.h"
+#include "CabRoom.h"
 
 namespace spectralforge::rigMixer {
 using State=juce::AudioProcessorValueTreeState;
@@ -106,7 +107,7 @@ public:
             aux.onValueChange=[this]{repaint(0,356,getWidth(),24);};addAndMakeVisible(aux);
         }
     }
-    void refresh(int mode,bool cross) {
+    void refresh(int mode,bool cross,bool lowDirect) {
         juce::String title,sub;
         if(index==0){title="INPUT";sub="INPUT TRIM";meter.sample(processor.inputMeter());}
         else if(index==4){title="MASTER";sub="MAIN OUTPUT";meter.sample(processor.outputMeter());}
@@ -114,8 +115,11 @@ public:
             constexpr const char* names[]{"LOW","MID","HIGH"};
             title=mode==2?juce::String(names[index-1]):cross?(index==1?"LOW":"HIGH"):"RIG "+juce::String(index);
             const int model=juce::jlimit(0,int(ampCatalog.size())-1,processor.selectedAmpModel(index-1));
-            sub=juce::String::fromUTF8(ampCatalog[size_t(model)].name).toUpperCase();
-            if(mode==2 && index==1 && processor.parameters().getRawParameterValue("lowampmix")->load()<=0)sub="DIRECT IN";
+            const bool direct=lowDirect && index==1;
+            const bool bypassed=processor.parameters().getRawParameterValue("ampon"+juce::String(index))->load()<=.5f;
+            sub=direct?"DIRECT IN":bypassed?"AMP OFF":juce::String::fromUTF8(ampDisplayName(model)).toUpperCase();
+            // The LOW send is tapped from the amp branch before the DI joins it.
+            if(aux.isEnabled()==direct){aux.setEnabled(!direct);repaint();}
             meter.sample(processor.rigMeter(index-1));
         }
         if(top!=title || name!=sub){top=title;name=sub;repaint();}
@@ -140,6 +144,7 @@ public:
         text(juce::String(fader.getValue(),1)+" dB",288,25,17.f,cream);
         if(index==0)text("SOURCE",357,22,12.f,muted);
         else if(index==4)text("RETURN   "+juce::String(aux.getValue(),1)+" dB",357,22,12.f,teal);
+        else if(!aux.isEnabled())text("DI   /   NO ROOM SEND",357,22,12.f,muted);
         else text("ROOM SEND   "+juce::String(juce::roundToInt(aux.getValue()))+"%",357,22,12.f,teal);
     }
 private:
@@ -149,9 +154,104 @@ private:
     std::unique_ptr<SA> gain,auxLink;std::unique_ptr<CA> inputLink;
     std::array<std::unique_ptr<BA>,3> toggleLinks;
 };
+// Reuse the final bus detector and loudness history. Snapshots are quantised
+// on the message thread so quiet meters do not repaint the entire mixer.
+class MasterMonitor final : public juce::Component {
+public:
+    explicit MasterMonitor(ChimeraProcessor& p):processor(p) {
+        setComponentID("mixer.masterMonitor");
+        auto& state=processor.parameters();
+        limiter.setComponentID("mixer.liveLimiterOn");
+        limiter.setName("Output limiter");
+        limiter.setTooltip("Enable the output limiter. Select Live or Studio and release time in Dynamics.");
+        limiter.setClickingTogglesState(true);
+        limiter.setColour(juce::TextButton::buttonOnColourId,gold);
+        limiter.setColour(juce::TextButton::textColourOnId,juce::Colour(0xff111214));
+        limiterLink=std::make_unique<BA>(state,"liveLimiterOn",limiter);
+        addAndMakeVisible(limiter);
+        bindSlider(ceiling,ceilingLink,state,"liveLimiterCeiling");
+        ceiling.setColour(juce::Slider::trackColourId,gold);
+        ceiling.setColour(juce::Slider::thumbColourId,cream);
+        ceiling.setTooltip("Output ceiling. Live uses sample peak and Studio uses true peak. Double-click for the default.");
+        ceiling.onValueChange=[this]{repaint(115,0,169,getHeight());};
+        addAndMakeVisible(ceiling);
+        reset.setComponentID("mixer.resetLoudness");
+        reset.setName("Reset output loudness and maximum true peak");
+        reset.setTooltip("Start a new loudness and peak measurement in the mixer and main editor. Audio settings are unchanged.");
+        reset.onClick=[this]{processor.resetOutputLoudness();};addAndMakeVisible(reset);
+    }
+    void refresh() {
+        const auto& meters=processor.outputLoudness();
+        const auto& dynamics=processor.commonDynamics();
+        const auto db=[](float value) {
+            return !std::isfinite(value) || value<=LoudnessMeter::silent ? -2000 : juce::roundToInt(value*10.f);
+        };
+        const bool enabled=processor.parameters().getRawParameterValue("liveLimiterOn")->load()>.5f;
+        const Reading next{enabled,dynamics.limiterModeInUse()==1,
+            enabled?juce::jmax(0,db(dynamics.limitReduction.load())):0,
+            db(meters.shortTerm()),db(meters.integrated()),db(meters.truePeak())};
+        if(next==reading)return;
+        reading=next;repaint();
+    }
+    int reductionTenths() const noexcept {return reading.gr;}
+    bool truePeakMode() const noexcept {return reading.studio;}
+    void resized() override {
+        limiter.setBounds(12,9,96,28);
+        ceiling.setBounds(116,28,168,26);
+        reset.setBounds(getWidth()-85,16,73,29);
+    }
+    void paint(juce::Graphics& g) override {
+        g.setColour(juce::Colour(0xff17191b));g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
+        g.setColour(juce::Colour(0xff494641));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
+        const auto fmt=[](int n){return n<=-2000?juce::String("--.-"):juce::String(n*.1,1);};
+        const auto ink=reading.on?gold:muted;
+        label(g,reading.studio?"STUDIO":"LIVE",{12,38,96,18},11.5f,ink,true);
+        label(g,"CEILING   "+juce::String(ceiling.getValue(),1)+(reading.studio?" dBTP":" dBFS"),
+              {115,6,169,22},13.f,ink,true);
+        label(g,reading.on?"GR    "+fmt(reading.gr)+" dB":juce::String("GR    OFF"),
+              {297,6,148,22},13.f,ink,true);
+        for(int i=0;i<24;++i){
+            const auto colour=juce::Colour(i<12?0xff80d3c7:i<20?0xffe5bf84:0xffff7961);
+            g.setColour(colour.withAlpha(reading.gr>i*5?1.f:.13f));g.fillRect(300+i*6,33,4,14);
+        }
+        const int values[]{reading.shortTerm,reading.integrated,reading.peak};
+        const char* headings[]{"SHORT  /  LUFS","INT  /  LUFS","MAX  /  dBTP"};
+        for(int i=0;i<3;++i){
+            const int x=465+117*i;
+            g.setColour(juce::Colour(0xff454544));g.fillRect(x,11,1,38);
+            label(g,headings[i],{x,6,116,19},12.f,muted,true);
+            const auto colour=i<2?cream:reading.peak>=0?juce::Colour(0xffff8266):teal;
+            label(g,fmt(values[i]),{x,24,116,29},21.f,colour,true);
+        }
+    }
+private:
+    struct Reading {
+        bool on{},studio{};
+        int gr{},shortTerm{-2000},integrated{-2000},peak{-2000};
+        bool operator==(const Reading&) const = default;
+    } reading;
+    ChimeraProcessor& processor;
+    juce::TextButton limiter{"LIMITER"},reset{"RESET"};
+    juce::Slider ceiling;
+    std::unique_ptr<BA> limiterLink;
+    std::unique_ptr<SA> ceilingLink;
+};
 class Panel final : public juce::Component,private juce::Timer {
 public:
-    explicit Panel(ChimeraProcessor& p):processor(p){
+    explicit Panel(ChimeraProcessor& p):processor(p),monitor(p){
+        addAndMakeVisible(monitor);
+        clearSolo.setComponentID("mixer.clearSolo");clearSolo.setName("Clear active solos");
+        clearSolo.setTooltip("Clear solo on the active rigs. Mute, level and inactive rigs stay unchanged.");
+        clearSolo.onClick=[this]{
+            const auto& params=processor.parameters();
+            const int count=1+juce::jlimit(0,2,juce::roundToInt(params.getRawParameterValue("mode")->load()));
+            for(int i=1;i<=count;++i){
+                auto* solo=params.getParameter("solo"+juce::String(i));
+                if(solo->getValue()>.5f){solo->beginChangeGesture();solo->setValueNotifyingHost(0.f);solo->endChangeGesture();}
+            }
+            refresh();
+        };
+        addAndMakeVisible(clearSolo);
         setComponentID("rigMixer");setName("Rig mixer");
         for(int i=0;i<5;++i){auto& strip=strips[size_t(i)];strip=std::make_unique<Strip>(p,i);addChildComponent(*strip);}
         auto& state=p.parameters();
@@ -164,7 +264,7 @@ public:
             auto& s=sliders[i];bindSlider(s,links[i],state,ids[i]);s.setColour(juce::Slider::trackColourId,gold);s.setColour(juce::Slider::thumbColourId,cream);
             s.onValueChange=[this]{repaint(0,470,getWidth(),68);};addChildComponent(s);
         }
-        setSize(940,540);processor.observeRigLevels(true);timerCallback();startTimerHz(25);
+        setSize(940,606);processor.observeRigLevels(true);timerCallback();startTimerHz(25);
     }
     ~Panel() override {stopTimer();processor.observeRigLevels(false);}
     void resized() override {
@@ -177,6 +277,8 @@ public:
             strip.setVisible(shown);
             if(shown){strip.setBounds(12+col*(w+8),48,w,419);++col;}
         }
+        clearSolo.setBounds(260,9,114,29);
+        monitor.setBounds(12,535,getWidth()-24,60);
         mode.setBounds(getWidth()-164,9,151,29);dual.setBounds(getWidth()-319,9,147,29);dual.setVisible(current==1);
         for(size_t i=0;i<sliders.size();++i) {
             auto& s=sliders[i];const bool visible=i==6 || (current==0?i==0:current==1?i==(cross?2u:1u):(i>=3 && i<=5));
@@ -192,24 +294,53 @@ public:
         const char* captions[]{"MIC A / B","RIG 1 / 2","LOW / HIGH","LOW / MID","MID / HIGH","LOW AMP","POST B"};
         for(size_t i=0;i<sliders.size();++i)if(sliders[i].isVisible()){
             const auto& s=sliders[i];const auto val=juce::roundToInt(s.getValue()*(i>=2 && i<=4?1.:100.));
-            label(g,i==6 && !parallel?juce::String("POST  /  SERIAL"):juce::String(captions[i])+"    "+juce::String(val)+(i>=2 && i<=4?" Hz":"%"),
-                  {s.getX(),474,s.getWidth(),24},13.f,i==6&&!parallel?muted:gold,true);
+            const auto caption=i==6 && !parallel?juce::String("POST  /  SERIAL")
+                :i==0 || i==5?blendCaption()
+                :juce::String(captions[i])+"    "+juce::String(val)+(i>=2 && i<=4?" Hz":"%");
+            label(g,caption,{s.getX(),474,s.getWidth(),24},13.f,s.isEnabled()?gold:muted,true);
         }
         if(current!=2)label(g,"M   MUTE          S   SOLO          "+juce::String::fromUTF8("Ø")+"   POLARITY",{261,481,412,36},13.f,muted,true);
     }
-private:
-    void timerCallback() override {
-        const auto on=[this](const char* id){return processor.parameters().getRawParameterValue(id)->load();};
-        const int next=juce::jlimit(0,2,juce::roundToInt(on("mode")));
-        const bool split=next==1 && on("dualtype")>.5f,ab=on("postParallel")>.5f;
-        if(current!=next || cross!=split || parallel!=ab) {
-            current=next;cross=split;parallel=ab;
-            sliders[6].setEnabled(ab);resized();repaint();
+    juce::String blendCaption() const {
+        if(current==0){
+            if(!cabOn)return "CAB OFF";
+            if(route.offA)return "MIC B ONLY";
+            if(route.offB)return "MIC A ONLY";
+            const int percent=juce::roundToInt(route.blend*100.f);
+            return "MIC A  "+juce::String(100-percent)+"%     B  "+juce::String(percent)+"%";
         }
-        for(auto& strip:strips)if(strip->isVisible())strip->refresh(current,cross);
+        if(!ampOn)return "LOW AMP OFF";
+        return "LOW AMP    "+juce::String(juce::roundToInt(sliders[5].getValue()*100.))+"%";
     }
+    int reductionTenths() const noexcept {return monitor.reductionTenths();}
+    bool truePeakMode() const noexcept {return monitor.truePeakMode();}
+    void refresh() {
+        const auto& params=processor.parameters();
+        const auto on=[&](const char* id){return params.getRawParameterValue(id)->load()>.5f;};
+        const int next=juce::jlimit(0,2,juce::roundToInt(params.getRawParameterValue("mode")->load()));
+        const bool split=next==1 && on("dualtype"),ab=on("postParallel");
+        const auto mics=processor.micRouting(0);
+        const auto low=cabRoom::lowBlendState(processor);
+        if(current!=next || cross!=split || parallel!=ab || low.ampEnabled!=ampOn || low.cabEnabled!=cabOn
+           || route.offA!=mics.offA || route.offB!=mics.offB || route.blend!=mics.blend){
+            const bool relayout=current!=next || cross!=split;
+            current=next;cross=split;parallel=ab;route=mics;ampOn=low.ampEnabled;cabOn=low.cabEnabled;
+            sliders[0].setEnabled(cabOn && !route.offA && !route.offB);
+            sliders[5].setEnabled(ampOn);sliders[6].setEnabled(ab);
+            if(relayout)resized();
+            repaint(0,467,getWidth(),68);
+        }
+        clearSolo.setEnabled(on("solo1") || (current>=1 && on("solo2")) || (current==2 && on("solo3")));
+        monitor.refresh();
+        for(auto& strip:strips)if(strip->isVisible())strip->refresh(current,cross,current==2 && low.effective<=0.f);
+    }
+private:
+    void timerCallback() override {refresh();}
     ChimeraProcessor& processor;
-    int current{-1};bool cross{},parallel{};
+    MasterMonitor monitor;
+    juce::TextButton clearSolo{"CLEAR SOLO"};
+    int current{-1};bool cross{},parallel{},ampOn{},cabOn{};
+    CabMicRouting route{};
     std::array<std::unique_ptr<Strip>,5> strips;
     juce::ComboBox mode,dual;
     std::array<juce::Slider,7> sliders;

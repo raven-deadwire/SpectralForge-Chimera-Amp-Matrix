@@ -70,7 +70,26 @@ def revision() -> str:
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
 
-def stage() -> None:
+def studio_instructions(destination: Path, version: dict) -> None:
+    """Keep old public installation and expiry information out of the Studio preview."""
+    summary = (f"SpectralForge Chimera {version['version']} | Windows x64 preview {version['build_id']}\n"
+               f"Source commit: {version['source_sha']}\n\n"
+               "Internal unsigned test build. Back up the existing plugin and sessions before use.\n"
+               "Check SETTINGS for this build ID. See BETA_LIFECYCLE.txt for the exact expiry.\n"
+               "Earlier public releases have their own deadlines. Check SETTINGS for this build.\n\n")
+    guide = (ROOT / "docs/STUDIO_CANDIDATE_KO.md").read_text(encoding="utf-8")
+    for name, body in (("INSTALLATION.md", guide),
+                       ("WINDOWS_INSTALL.txt", guide),
+                       ("OPEN_BETA_RELEASE_NOTES.md", "Studio preview | See INSTALLATION.md for the "
+                        "changes to mixer controls and file IR levels.\n\n"
+                        + (destination / "BETA_LIFECYCLE.txt").read_text(encoding="utf-8")),
+                       ("UPDATES.md", "To roll back, close all hosts, uninstall this preview, "
+                        "reinstall your previous build and reopen a backup of the project.\n\n"
+                        + (destination / "BETA_LIFECYCLE.txt").read_text(encoding="utf-8"))):
+        (destination / name).write_text(summary + body, encoding="utf-8", newline="\n")
+
+
+def stage(*, studio: bool = False) -> None:
     check_ir_distribution.validate_source(ROOT)
     sha = revision()
     version = chimera_version.identity(ROOT, sha)
@@ -117,6 +136,10 @@ def stage() -> None:
         "VST3 폴더를 변경하면 이전 설치 경로의 제품 바이너리만 정리합니다.\n"
         "코드서명 전 테스트 설치 파일입니다. SHA256과 동봉된 검사 결과를 확인하세요.\n",
         encoding="utf-8")
+    if studio:
+        if obs:
+            raise RuntimeError("Unexpected OBS bundle in Studio preview")
+        studio_instructions(destination, version)
     release.verify_stage(destination, ["Standalone/SpectralForge Chimera.exe", "MANUAL.html",
         "Verification.txt", "VST3/SpectralForge Chimera.vst3/Contents/x86_64-win/SpectralForge Chimera.vst3"], version=version)
     path = destination / "payload-manifest.json"
@@ -159,4 +182,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("stage", "transfer"))
     args = parser.parse_args()
-    globals()[args.operation]()
+    if args.operation == "stage":
+        stage(studio=os.environ.get("CHIMERA_STUDIO_PREVIEW") == "1")
+    else:
+        transfer()

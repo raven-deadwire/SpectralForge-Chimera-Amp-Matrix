@@ -70,11 +70,31 @@ class PublicPresentationContracts(unittest.TestCase):
             25: "Niflheimr", 27: "Plexus 87",
         }
         source = (ROOT / "Source/AmpCatalog.h").read_text(encoding="utf-8")
-        catalog = source.split("ampCatalog{{", 1)[1].split("}};", 1)[0]
-        labels = re.findall(r'\{\s*"([^"]+)"\s*,', catalog)
+        enum = re.search(r"enum class AmpModel\s*:\s*int\s*\{(.*?)\bcount\s*\}", source, re.S)
+        self.assertIsNotNone(enum)
+        ids = [key.strip() for key in enum.group(1).split(",") if key.strip()]
+        display = (ROOT / "Source/AmpDisplayNames.h").read_text(encoding="utf-8")
+        entries = re.findall(r'\{\s*AmpModel::(\w+)\s*,\s*"([^"]+)"\s*\}', display)
+        self.assertEqual(len(ids), 37)
+        self.assertEqual([key for key, _ in entries], ids)
+        labels = [label for _, label in entries]
+        self.assertEqual(len(set(labels)), 37)
+        self.assertEqual((ids[16], labels[16]), ("ironCompact", "Iron Compact"))
+        for label in labels:
+            names.validate_text(label, "public amp display", policy=self.policy)
+        # All unchanged names stay at the original slots. Presentation is never
+        # granted an exception to the independent byte-for-byte NAM gate.
+        frozen = source.split("ampCatalog{{", 1)[1].split("}};", 1)[0]
+        old = re.findall(r'\{\s*"([^"]+)"\s*,', frozen)
+        self.assertEqual(len(old), 37)
+        self.assertEqual(labels, [expected.get(i, label) for i, label in enumerate(old)])
         manual = (ROOT / "docs/MANUAL.html").read_text(encoding="utf-8")
         routes = ast.literal_eval(manual.split("const AMP_ROUTES=", 1)[1].split("];", 1)[0] + "]")
         models = ast.literal_eval(manual.split("const AMP=", 1)[1].split("];", 1)[0] + "]")
+        # The manual is grouped for browsing. Its row numbers are not state IDs.
+        active = [label for i, label in enumerate(labels) if i != 16]
+        self.assertCountEqual([row[0] for row in routes], active)
+        self.assertCountEqual([row[1] for row in models], active)
         for index, label in expected.items():
             with self.subTest(index=index):
                 self.assertEqual(labels[index], label)

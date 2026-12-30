@@ -11,7 +11,7 @@
 #include "HardwareArtwork.h"
 #include "StudioSurface.h"
 #include "RigMixer.h"
-#include "AmpCatalog.h"
+#include "AmpDisplayNames.h"
 #include "FactoryPresets.h"
 #include "SupportPanel.h"
 #include "ReleaseInfo.h"
@@ -1050,7 +1050,7 @@ void ChimeraEditor::updateHardwareStyles()
         repaintDesign({20+(int)i*(width+14),330,width,412});
         lane.lastModel=model;const auto& amp=spectralforge::ampInfo(model);
         lane.ampReference.setText(juce::String::fromUTF8(amp.character),juce::dontSendNotification);
-        lane.amp.setTooltip(juce::String::fromUTF8(amp.name)+"\n"+juce::String::fromUTF8(amp.character));
+        lane.amp.setTooltip(juce::String::fromUTF8(spectralforge::ampDisplayName(model))+"\n"+juce::String::fromUTF8(amp.character));
         lane.ampReference.setTooltip(lane.ampReference.getText());
         const auto hardware=spectralforge::art::headStyle(model);
         for(auto* slider:lane.controls())apply(*slider,hardware.knobStyle,false);

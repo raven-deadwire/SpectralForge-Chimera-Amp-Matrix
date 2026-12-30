@@ -29,33 +29,33 @@ constexpr bool ampRequiresNative(int model) { return model>=releasedNativeAmpMod
 struct AmpInfo { const char* name; const char* reference; const char* character; bool bass; };
 inline constexpr std::array<AmpInfo, ampModelCount> ampCatalog{{
     {"Glass", "Fender '65 Twin Reverb", "Open clean / bright American voicing", false},
-    {"Albion 45", "Marshall JTM45", "Dynamic British edge / soft breakup", false},
-    {"VIVØ", "Peavey 6505 / 5150 family", "Tight lows / focused high gain", false},
-    {"Dual Kiln", "Mesa Dual Rectifier", "Broad lows / saturated modern rhythm", false},
-    {"Marked IV", "Mesa Mark IV Lead", "Focused mids / sustained lead", false},
-    {"Vesper VR", "Ampeg SVT-VR", "Weighty low mids / soft tube drive", true},
-    {"Rail 800", "Gallien-Krueger 800RB", "Fast bass attack / clear upper mids", true},
-    {"Obsidian 751", "Darkglass B7K Ultra + Aguilar DB751", "Blended bass drive / reference chain", true},
+    {"Brit Edge", "Marshall JTM45", "Dynamic British edge / soft breakup", false},
+    {"Tight 515", "Peavey 6505 / 5150 family", "Tight lows / focused high gain", false},
+    {"Wide Rect", "Mesa Dual Rectifier", "Broad lows / saturated modern rhythm", false},
+    {"Liquid Lead", "Mesa Mark IV Lead", "Focused mids / sustained lead", false},
+    {"Iron Tube", "Ampeg SVT-VR", "Weighty low mids / soft tube drive", true},
+    {"Solid Punch", "Gallien-Krueger 800RB", "Fast bass attack / clear upper mids", true},
+    {"Modern Bass", "Darkglass B7K Ultra + Aguilar DB751", "Blended bass drive / reference chain", true},
     {"Chime 30", "VOX AC30 Top Boost", "Bright edge breakup / responsive upper mids", false},
     {"Amber Crown", "Orange Rockerverb 50 MKIII", "Dense low mids / thick high gain", false},
     {"Vintage Valve", "Fender Super Bassman", "Rounded tube bass / retained fundamentals", true},
     {"Metro Clean", "Mesa Subway TT-800", "Two-channel bass / classic passive and modern active EQ", true},
     {"Prism Chime", "Matchless DC-30", "Complex chime / firm mids and responsive breakup", false},
     {"Silk Lead", "Dumble Overdrive Special", "Smooth singing drive / rounded high mids", false},
-    {"Teuton 900", "EICH T900", "Open bass dynamics / clear mids and extended lows", true},
+    {"Taste Punch", "EICH T900", "Open bass dynamics / clear mids and extended lows", true},
     {"Cinder 120", "ZUTA GBG120", "Four-channel drive / layered saturation", false},
     {"Iron Compact", "ENGL Ironball E606", "Clean and lead / tight attack", false},
     {"Fourfold", "Diezel VH4", "Four channels / controlled low end", false},
-    {"Vesper CL", "Ampeg SVT-CL", "Single-channel tube bass / firm fundamentals", true},
+    {"Classic Tube", "Ampeg SVT-CL", "Single-channel tube bass / firm fundamentals", true},
     {"Monolith", "SUNN Model T", "Normal and bright input paths / broad breakup", false},
     {"Night Harvest", "Fortin Evil Pumpkin", "Two gain paths and clean / aggressive attack", false},
-    {"Sable 100", "Soldano SLO-100", "Overdrive voice / singing sustain", false},
+    {"Hot Lead", "Soldano SLO-100", "Overdrive voice / singing sustain", false},
     {"Blue Storm", "Bogner Uberschall Rev Blue", "Clean and lead / dense low mids", false},
-    {"Foundry 670", "ENGL E670FE Founders Edition", "Five paths / Modern and Classic voicing", false},
+    {"Special Edition", "ENGL E670FE Founders Edition", "Five paths / Modern and Classic voicing", false},
     {"Náströnd", "SpectralForge Original", "Five-character high gain / tight attack and broad sustain", false},
     {"Niflheimr", "SpectralForge Original", "Five-channel metal bass / protected lows and independent clean blend", true},
     {"Crystal 120", "Roland JC-120", "Solid-state stereo clean / chorus and vibrato", false},
-    {"Plexus 87", "Marshall 1987X", "Non-master four-input British / loud breakup", false},
+    {"Bluestack 100", "Marshall 1987X", "Non-master four-input British / loud breakup", false},
     {"Eightyfire", "Marshall JCM800 2203", "Master-volume British drive / biting upper mids", false},
     {"Fortress 103", "Hiwatt DR103", "High-headroom British power / firm clean", false},
     {"Northlight", "Vanderkley Aurora", "Class-D clean bass / five-band active EQ", true},
@@ -80,20 +80,20 @@ inline constexpr std::array<AmpRoleInfo,5> ampRoleChoices{{
 }};
 inline constexpr std::array<unsigned,ampModelCount> ampRoleTags{{
     roleBits(AmpRole::clean),                                      // Glass
-    AmpRole::clean|AmpRole::crunch,                               // Albion 45
-    AmpRole::lead|AmpRole::highGain,                              // VIVØ
-    roleBits(AmpRole::highGain),                                  // Dual Kiln
-    AmpRole::lead|AmpRole::highGain,                              // Marked IV
-    AmpRole::clean|AmpRole::crunch|AmpRole::bass,                  // Vesper VR
-    AmpRole::clean|AmpRole::crunch|AmpRole::bass,                  // Rail 800
-    AmpRole::crunch|AmpRole::highGain|AmpRole::bass,               // Obsidian 751
+    AmpRole::clean|AmpRole::crunch,                               // Brit Edge
+    AmpRole::lead|AmpRole::highGain,                              // Tight 515
+    roleBits(AmpRole::highGain),                                  // Wide Rect
+    AmpRole::lead|AmpRole::highGain,                              // Liquid Lead
+    AmpRole::clean|AmpRole::crunch|AmpRole::bass,                  // Iron Tube
+    AmpRole::clean|AmpRole::crunch|AmpRole::bass,                  // Solid Punch
+    AmpRole::crunch|AmpRole::highGain|AmpRole::bass,               // Modern Bass
     AmpRole::clean|AmpRole::crunch,                               // Chime 30
     AmpRole::crunch|AmpRole::lead|AmpRole::highGain,               // Amber Crown
     AmpRole::clean|AmpRole::crunch|AmpRole::bass,                  // Bassman Valve
     AmpRole::clean|AmpRole::bass,                                 // Subway Clean
     AmpRole::clean|AmpRole::crunch,                               // Match Chime
     AmpRole::clean|AmpRole::crunch|AmpRole::lead,                  // Silk ODS
-    AmpRole::clean|AmpRole::bass,                                 // Teuton 900
+    AmpRole::clean|AmpRole::bass,                                 // Taste Punch
     AmpRole::clean|AmpRole::crunch|AmpRole::lead|AmpRole::highGain,
     AmpRole::clean|AmpRole::highGain,
     AmpRole::clean|AmpRole::crunch|AmpRole::lead|AmpRole::highGain,
@@ -106,7 +106,7 @@ inline constexpr std::array<unsigned,ampModelCount> ampRoleTags{{
     AmpRole::lead|AmpRole::highGain,
     AmpRole::clean|AmpRole::highGain|AmpRole::bass,
     roleBits(AmpRole::clean),                                      // Crystal 120
-    AmpRole::clean|AmpRole::crunch,                               // Plexus 87
+    AmpRole::clean|AmpRole::crunch,                               // Bluestack 100
     AmpRole::crunch|AmpRole::lead|AmpRole::highGain,               // Eightyfire
     AmpRole::clean|AmpRole::crunch,                               // Fortress 103
     AmpRole::clean|AmpRole::bass,                                 // Northlight

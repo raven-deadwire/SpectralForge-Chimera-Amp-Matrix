@@ -1,5 +1,6 @@
 #include "EditorSurface.h"
 #pragma once
+#include "AmpDisplayNames.h"
 #include "GateUITests.h"
 #include "PluginEditor.h"
 #include "RigViewTestHelpers.h"
@@ -1002,7 +1003,7 @@ inline void run(const juce::File& directory){
             require(channel && channel->isVisible()==(spec.channels.size()>1),"Native UI single-channel selector not hidden");
             auto* reference=find<juce::Label>(*canvas,"ampreference1");require(reference && reference->isVisible() && reference->getText()==juce::String::fromUTF8(spectralforge::ampInfo(model).character),"Native amp caption must describe the selected sound");
             publicNameTests::safeText(reference->getText(),"selected AMP caption");
-            require(selector->getText()==juce::String::fromUTF8(spectralforge::ampInfo(model).name),"Native amp list exposes original reference name");
+            require(selector->getText()==juce::String::fromUTF8(spectralforge::ampDisplayName(model)),"Native amp list exposes original reference name");
             require(canvas->getLocalBounds().contains(panel->getBounds()),"Native amp panel exceeds editor bounds");
             for(int ch=0;ch<(int)spec.channels.size();++ch){
                 channel->setSelectedId(ch+1,juce::sendNotificationSync);settle(45);require(processor.selectedAmpChannel(0)==ch,"Original amplifier channel callback not connected");++channelCases;

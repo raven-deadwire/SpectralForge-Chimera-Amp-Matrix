@@ -1,4 +1,4 @@
-# SpectralForge Chimera — Open Beta 1.3.2
+# SpectralForge Chimera — Studio preview
 
 **SpectralForge Chimera** is a guitar and bass amp simulator: amps, cabinets, pedals and studio effects in one plug-in. Use it in your DAW (VST3 on Windows, macOS and Linux; AU on macOS) or as a standalone app.
 
@@ -6,7 +6,7 @@
 
 ## Get started in three steps
 
-1. **Install.** Download the installer for your computer from the [releases page](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases) and follow [Installation](docs/INSTALLATION.md). This open beta expires on **2027-02-11**; see [Beta status](#beta-status).
+1. **Install.** Download the installer for your computer from the [releases page](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases) and follow [Installation](docs/INSTALLATION.md). For the deadline of your build, see [Beta status](#beta-status).
 2. **Pick a sound.** Open Chimera and choose a sound from the **PRESET** menu: 48 ready-made guitar and bass sounds, from clean to modern metal.
 3. **Make it yours.** Turn the amp's knobs to taste and set **OUTPUT** for overall loudness. **TUNER** is at the bottom left.
 
@@ -25,7 +25,9 @@ Help is under **SETTINGS → Manual** inside the app, in English, German and Kor
 
 ## Beta status
 
-As of 2026-10-18 KST, the public version is [`1.3.2-beta.1`](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.3.2-beta.1) (product `1.3.2`, source `3bec6c70a50bbb4021dcc6133f37e0c2fb3e9e58`). Its approved expiry is **2027-02-11T14:59:00Z / 2027-02-11 23:59:00 KST**. The SETTINGS countdown improvement on this branch is not yet published; the beta.1 date does not approve any future version. See the [lifecycle policy](docs/BETA_LIFECYCLE.md). Direct head controls, revised model-specific knobs, Signal Path navigation and two graphical EQ stages extend the published 1.3.0 feature set. It contains **25 active amp heads, 39 PRE models and 21 POST models — 85 models in those three sections — plus 48 factory and signature presets**. Náströnd and Niflheimr each provide five Original channels. The expanded CAB section adds 14 speaker designs, 20 microphones, three tweeters and nine explicit enclosure layouts. The releases page lists available downloads and their validation records; the published 1.3.0 tag and packages remain unchanged. Product-wide manual acceptance remains incomplete; see the [release scope](docs/OPEN_BETA_RELEASE_NOTES.md). Model controls and musical roles use Chimera naming throughout the app and manual; [naming and saved sounds](docs/PUBLIC_PRODUCT_NAMING.md) explains the current presentation. The offline EN/DE/KO manual is available under SETTINGS → Manual. Windows publisher signing and macOS Developer ID signing/notarization remain pending.
+The **Studio preview** on this branch expires **2027-12-31 23:59:00 KST** (2027-12-31T14:59:00Z). Check the build ID in SETTINGS. See the [Windows preview guide](docs/STUDIO_CANDIDATE_KO.md).
+
+The [published 1.7.0-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.7.0-beta.1) retains its **2027-08-31 23:59:00 KST** deadline. Previously installed binaries keep their own expiry. See the [lifecycle policy](docs/BETA_LIFECYCLE.md).
 
 ## Feature overview (includes the 1.3.1 baseline)
 

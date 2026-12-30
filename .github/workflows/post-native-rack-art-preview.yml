@@ -10,6 +10,13 @@ on:
       - 'Source/PostSlotRow.h'
       - 'Source/PostRack*.h'
       - 'Source/PostParallel.h'
+      - 'Source/RigMixer.h'
+      - 'Source/MixerParameters.h'
+      - 'Tests/RigMixer*'
+      - 'Tests/ChimeraUITests.cpp'
+      - 'docs/STUDIO_CANDIDATE_KO.md'
+      - 'Validation/beta-lifecycle-policy.json'
+      - 'Tools/package_installer_candidate.py'
       - 'Tests/EditorSnapshotProbe.cpp'
       - '.github/workflows/post-native-rack-art-preview.yml'
   workflow_dispatch:
@@ -48,10 +55,11 @@ jobs:
           if-no-files-found: error
 
   windows-preview:
-    # Development playtest artifacts only. The release and installer jobs are independent.
+    # Internal, unsigned Windows preview only. No publication, tag or feed update.
+    # Full regression and release qualification remain separate workflows.
     if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/pre-flexible-board'
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
         with:
@@ -64,16 +72,34 @@ jobs:
         run: python Tools/fetch_asio_sdk.py --dest "${{ runner.temp }}/asiosdk" --github-env --require-pin
       - name: Configure the Windows x64 preview
         run: cmake -S . -B build -A x64 -DCHIMERA_REQUIRE_ASIO=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Verify the configured beta deadline, warning and active instance behavior
+        shell: pwsh
+        run: |
+          $policy = Get-Content build/chimera-beta-lifecycle.json -Raw | ConvertFrom-Json
+          if ($policy.expires_at_utc -ne '2027-12-31T14:59:00Z' -or $policy.expires_at_unix -ne 1830265140 -or
+              $policy.mode -ne 'approved' -or $policy.source_sha -ne (git rev-parse HEAD).Trim()) {
+            throw "Unexpected Studio lifecycle metadata"
+          }
+          cmake --build build --config Release --target ChimeraBetaLifecycleTests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --test-dir build -C Release -R "^ChimeraBetaLifecycle(Tool)?Tests$" --output-on-failure --no-tests=error
       - name: Build both formats and the VST3 test host
         run: cmake --build build --config Release --target ChimeraAmpMatrix_Standalone ChimeraAmpMatrix_VST3 ChimeraVST3LifecycleTests --parallel 2
       - name: Verify the build identity and prepare separate test packages
         shell: pwsh
         run: |
-          $sha = git rev-parse HEAD
+          $sha = (git rev-parse HEAD).Trim()
           $manifest = Get-Content build/chimera-build-version.json -Raw | ConvertFrom-Json
           if ($manifest.source_sha -ne $sha) { throw "Wrong preview revision" }
+          "STUDIO_ID=$($sha.Substring(0, 10))" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Path playtest,build/studio-evidence | Out-Null
+          $sha | Set-Content build/studio-evidence/source-commit.txt
+          Copy-Item build/Testing/Temporary/LastTest.log build/studio-evidence/BetaLifecycle.log
+          Copy-Item build/chimera-build-version.json,build/chimera-beta-lifecycle.json -Destination build/studio-evidence
           foreach ($format in 'Standalone','VST3') {
-            $path = "build/ChimeraAmpMatrix_artefacts/Release/$format"
+            # The canonical build directories must remain untouched for installer staging.
+            $path = "playtest/$format"
+            Copy-Item -LiteralPath "build/ChimeraAmpMatrix_artefacts/Release/$format" -Destination $path -Recurse -Force
             $extension = if ($format -eq 'VST3') { '.vst3' } else { '.exe' }
             $file = @(Get-ChildItem $path -Recurse -File | Where-Object { $_.Extension -eq $extension })
             if ($file.Count -ne 1 -or $file[0].Length -eq 0) { throw "Missing $format binary" }
@@ -88,14 +114,150 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: Chimera-POST-Win64-Standalone
-          path: build/ChimeraAmpMatrix_artefacts/Release/Standalone/
+          path: playtest/Standalone/
           if-no-files-found: error
           retention-days: 7
       - name: Load, exercise and unload the actual Windows VST3
-        run: ctest --test-dir build -C Release -R "^ChimeraVST3LifecycleTests$" --output-on-failure --no-tests=error
+        timeout-minutes: 10
+        shell: pwsh
+        run: ctest --test-dir build -C Release -R "^ChimeraVST3LifecycleTests$" --output-on-failure --no-tests=error --output-junit "$env:GITHUB_WORKSPACE/build/studio-evidence/vst3.xml"
       - uses: actions/upload-artifact@v6
         with:
           name: Chimera-POST-Win64-VST3
-          path: build/ChimeraAmpMatrix_artefacts/Release/VST3/
+          path: playtest/VST3/
           if-no-files-found: error
+          retention-days: 7
+      - name: Preserve the VST3 log and build the renderer, mixer regression and installed IR probe
+        shell: pwsh
+        run: |
+          Copy-Item build/Testing/Temporary/LastTest.log build/studio-evidence/VST3Lifecycle.log
+          cmake --build build --config Release --target ChimeraRender ChimeraUITests --parallel 2
+      - name: Exercise the installed reference renderer
+        timeout-minutes: 5
+        shell: pwsh
+        run: ctest --test-dir build -C Release -R "^ChimeraNativeRendererTests$" --output-on-failure --no-tests=error --output-junit "$env:GITHUB_WORKSPACE/build/studio-evidence/renderer.xml"
+      - name: Require both focused CTest results
+        shell: python
+        run: |
+          import shutil, xml.etree.ElementTree as ET
+          cases = [case for suite in ("vst3", "renderer")
+                   for case in ET.parse(f"build/studio-evidence/{suite}.xml").findall(".//testcase")]
+          expected = {"ChimeraVST3LifecycleTests", "ChimeraNativeRendererTests"}
+          if len(cases) != 2 or {case.get("name") for case in cases} != expected:
+              raise SystemExit("Expected both the VST3 and renderer tests")
+          if any(case.get("status") != "run" or any(case.find(x) is not None for x in ("skipped", "error", "failure")) for case in cases):
+              raise SystemExit("Missing or unsuccessful focused CTest result")
+          shutil.copyfile("build/Testing/Temporary/LastTest.log", "build/studio-evidence/LastTest.log")
+      - name: Exercise the rig mixer and capture its Matrix view
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          $snapshots = (Resolve-Path build/studio-evidence).Path
+          & build/ChimeraUITests_artefacts/Release/ChimeraUITests.exe $snapshots --rig-mixer-only 2>&1 |
+            Tee-Object -FilePath "$snapshots/rig-mixer.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-Item -LiteralPath "$snapshots/mixer-matrix.png").Length -le 0) {
+            throw "Missing Matrix mixer screenshot"
+          }
+      - name: Preserve focused Windows test evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Chimera-Studio-Win64-Playtest-Evidence
+          path: build/studio-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Stage the exact-source internal Setup payload
+        env:
+          CHIMERA_STUDIO_PREVIEW: '1'
+        run: python Tools/package_installer_candidate.py stage
+      - name: Build unsigned internal Setup with Inno Setup
+        shell: pwsh
+        run: ./Tools/Build-WindowsInstaller.ps1 -Stage installer-candidate/payload -OutputDirectory installer-candidate -BuildId $env:STUDIO_ID
+      - name: Verify installation, launch, VST3, repair, removal and real previous release upgrade
+        timeout-minutes: 7
+        shell: pwsh
+        run: |
+          ./Tools/Verify-WindowsInstaller.ps1 -Installer "installer-candidate/SpectralForge-Chimera-update-$($env:STUDIO_ID)-win64-Setup.exe" -Stage installer-candidate/payload -LogDirectory build/candidate-installer-verification
+      - name: Scan the exact Setup with Microsoft Defender
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          ./Tools/Scan-WindowsArtifacts.ps1 -Path "installer-candidate/SpectralForge-Chimera-update-$($env:STUDIO_ID)-win64-Setup.exe" -ReportDirectory build/candidate-installer-security
+      - name: Bind Setup, verification, upgrade and security receipts to one internal package
+        shell: python
+        run: |
+          import json, os, shutil, sys
+          from pathlib import Path
+          sys.path.insert(0, "Tools")
+          import chimera_version, package_release as release
+          root = Path.cwd()
+          version = chimera_version.identity(root)
+          setup = Path("installer-candidate") / f"SpectralForge-Chimera-update-{version['build_id']}-win64-Setup.exe"
+          digest = release.sha256(setup)
+          checksum = setup.with_name(setup.name + ".sha256.txt")
+          if checksum.read_text(encoding="utf-8-sig").split() != [digest, setup.name]:
+              raise SystemExit("Installer checksum mismatch")
+          verification = Path("build/candidate-installer-verification")
+          security = Path("build/candidate-installer-security")
+          payload = setup.parent / "payload" / "payload-manifest.json"
+          def read(path):
+              return json.loads(path.read_text(encoding="utf-8-sig"))
+          manifest = read(payload)
+          chimera_version.validate_manifest(manifest, version)
+          if manifest["publisher_signed"] or manifest["published_release"] or manifest["obs_filter_bundled"]:
+              raise SystemExit("Unexpected Studio candidate scope")
+          for name in ("InstallerVerification", "PreviousReleaseUpgradeVerification"):
+              receipt = read(verification / (name + ".json"))
+              if not (receipt["success"] and receipt["actual_previous_release_upgrade_verified"]
+                      and receipt["source_sha"] == version["source_sha"] and receipt["run_id"] == os.environ["GITHUB_RUN_ID"]
+                      and receipt["installer"] == setup.name and receipt["installer_sha256"] == digest):
+                  raise SystemExit(f"Invalid {name} receipt")
+          install = read(verification / "InstallerVerification.json")
+          chimera_version.validate_manifest(install, version)
+          if install["payload_manifest_sha256"] != release.sha256(payload):
+              raise SystemExit("Installer payload inventory changed")
+          scanned = read(security / "FileInventory.json")
+          scanned = scanned if isinstance(scanned, list) else [scanned]
+          report = (security / "WindowsSecurity.txt").read_text(encoding="utf-8-sig")
+          if (len(scanned) != 1 or scanned[0]["SHA256"] != digest or scanned[0]["Bytes"] != setup.stat().st_size
+                  or f"Source revision: {version['source_sha']}" not in report
+                  or "PASS: completed local Defender inspection." not in report):
+              raise SystemExit("Missing Defender approval for this executable")
+          # One workflow artifact, no transfer fragments or public distribution metadata.
+          out = Path("studio-internal")
+          out.mkdir()
+          for file in (setup, checksum, Path("docs/STUDIO_CANDIDATE_KO.md"), payload.parent / "BETA_LIFECYCLE.txt", payload.parent / "WINDOWS_INSTALL.txt"):
+              shutil.copy2(file, out)
+          evidence = out / "evidence"
+          shutil.copytree("build/studio-evidence", evidence)
+          shutil.copy2(payload, evidence)
+          for name in ("InstallerVerification", "PreviousReleaseUpgradeVerification"):
+              for ext in (".json", ".txt"):
+                  shutil.copy2(verification / (name + ext), evidence)
+          for name in ("FileInventory.json", "DefenderStatus.json", "WindowsSecurity.txt", "SignatureUpdateAttempts.json"):
+              shutil.copy2(security / name, evidence)
+          if release.sha256(out / setup.name) != digest:
+              raise SystemExit("Copied installer differs from tested bytes")
+          (out / "SHA256SUMS.txt").write_text("".join(
+              f"{release.sha256(file)}  {file.relative_to(out).as_posix()}\n"
+              for file in sorted(out.rglob("*")) if file.is_file()), encoding="utf-8", newline="\n")
+      - name: Downloadable internal Setup and verification records
+        uses: actions/upload-artifact@v6
+        with:
+          name: Chimera-Studio-Win64-Unsigned-Setup
+          path: studio-internal/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain diagnostics on failure only, excluding installer binaries
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Chimera-Studio-Win64-Failure-Diagnostics
+          path: |
+            build/Testing/Temporary/LastTest.log*
+            build/candidate-installer-verification/
+            build/candidate-installer-security/
+          if-no-files-found: warn
           retention-days: 7

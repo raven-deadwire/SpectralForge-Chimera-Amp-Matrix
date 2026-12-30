@@ -1,5 +1,5 @@
 #pragma once
-#include "AmpCatalog.h"
+#include "AmpDisplayNames.h"
 #include "AmpNativeCatalog.h"
 #include "EffectSelectionCatalog.h"
 #include "GuitarSignaturePresets.h"
@@ -61,7 +61,7 @@ inline void catalogPresentation() {
     negativeControls();
     for(int model=0;model<ampModelCount;++model) {
         const auto context="AMP "+juce::String(model);
-        safeText(juce::String::fromUTF8(ampInfo(model).name),context+" alias");
+        safeText(juce::String::fromUTF8(ampDisplayName(model)),context+" alias");
         safeText(juce::String::fromUTF8(ampInfo(model).character),context+" caption");
         const auto& panel=ampNativePanel(model);
         for(const auto* channel:panel.channels)safeText(juce::String::fromUTF8(channel),context+" channel");

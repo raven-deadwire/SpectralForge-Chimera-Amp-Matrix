@@ -2,12 +2,13 @@
 
 ## Current public release and lifecycle
 
-As of 2026-10-18 KST, the public release is
-[v1.3.2-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.3.2-beta.1):
-product `1.3.2`, package `1.3.2-beta.1`, product source
-`3bec6c70a50bbb4021dcc6133f37e0c2fb3e9e58`, build `3bec6c70a5`.
-Its approved expiry is **2027-02-11T14:59:00Z / 2027-02-11 23:59:00 KST**.
-The earlier beta.3 / unapproved-date description was a historical development state.
+The Studio preview on this branch expires **2027-12-31 23:59:00 KST**
+(2027-12-31T14:59:00Z). Warnings begin 14 days earlier. Check the build ID
+in SETTINGS to identify your installation.
+
+The [published 1.7.0-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.7.0-beta.1)
+retains its original **2027-08-31 23:59:00 KST** deadline. Install the new
+build to use the extended deadline. Back up your sessions before updating.
 
 SETTINGS > Beta / Updates shows BETA, version, source/build ID, UTC expiry and
 current state. This development branch additionally displays exact KST and

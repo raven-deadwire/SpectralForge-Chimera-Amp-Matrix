@@ -1,4 +1,5 @@
 #pragma once
+#include "AmpDisplayNames.h"
 #include "PluginProcessor.h"
 #include <cmath>
 #include <iostream>
@@ -16,7 +17,22 @@ inline void run() {
     using namespace spectralforge;
     const auto storage=std::make_unique<ChimeraProcessor>();auto& p=*storage;
     const auto restoredStorage=std::make_unique<ChimeraProcessor>();auto& restored=*restoredStorage;
-    const auto legacyNames=legacyAmpNames();
+    const auto legacyNames=legacyAmpDisplayChoices();
+    require(legacyNames.size()==15 && legacyNames[1]=="Albion 45" && legacyNames[2]==juce::String::fromUTF8("VIVØ")
+            && legacyNames[14]=="Teuton 900","Legacy public aliases moved");
+    // Check the actual host-facing strings, including the native-only bank.
+    const auto hasLabel=[&](const juce::String& id, const juce::String& label) {
+        const juce::AudioProcessorParameter* parameter=p.parameters().getParameter(id);
+        return parameter && parameter->getName(512).contains(label);
+    };
+    for(int context=0;context<ampNativeContextCount;++context) {
+        require(hasLabel(ampNativeChannelID(context,2),juce::String::fromUTF8("VIVØ")),"Native legacy alias missing");
+        require(hasLabel(ampNativeChannelID(context,23),"Foundry 670"),"Native-only alias missing");
+        require(hasLabel(ampNativeRouteID(context,27),"Plexus 87"),"Appended route alias missing");
+    }
+    for(int lane=0;lane<3;++lane)
+        require(hasLabel(ampChannelID(lane,18),"Vesper CL") && hasLabel(ampChannelID(lane,21),"Sable 100"),
+                "Extension bank host aliases missing");
     raw(p,"mode",2);
     for(int context=0;context<ampNativeContextCount;++context)raw(p,ampNativeEnabledID(context),0);
     require(legacyNames.size()==15,"Legacy amp names no longer contain exactly 15 host choices");
@@ -24,6 +40,7 @@ inline void run() {
         auto* legacy=dynamic_cast<juce::AudioParameterChoice*>(p.parameters().getParameter("amp"+juce::String(lane+1)));
         require(legacy && legacy->choices==legacyNames,"Legacy host amp labels or choices changed");
         require(legacy->getParameterIndex()==3+15*lane,"Legacy amp host parameter index moved");
+        require(std::abs(static_cast<const juce::AudioProcessorParameter&>(*legacy).getDefaultValue()-2.f/14.f)<1.e-6f,"Legacy default moved");
         require(legacy->isAutomatable(),"Original amp automation was disabled");
         require(!p.parameters().getParameter(ampExtensionID(lane))->isAutomatable(),"Extension selection must be an explicit structural edit");
         for(int index=0;index<15;++index) {
@@ -89,6 +106,14 @@ inline void run() {
             require(restored.selectedAmpChannel(lane)==ampNativePanel(model).defaultChannel,"Old project inherited a new channel bank");
         }
     }
+    // Recall the pre-extension numeric IDs into occupied banks. No public string is a state key.
+    const int oldModels[]{2,1,14};
+    for(int lane=0;lane<3;++lane)
+        legacyTree.getChildWithProperty("id","amp"+juce::String(lane+1)).setProperty("value",oldModels[lane],nullptr);
+    const auto oldXml=legacyTree.createXml();juce::AudioProcessor::copyXmlToBinary(*oldXml,saved);
+    restored.setStateInformation(saved.getData(),int(saved.getSize()));
+    for(int lane=0;lane<3;++lane)
+        require(restored.selectedAmpModel(lane)==oldModels[lane],"Renamed old amp restored to a different model");
     restored.setAmpModel(0,15);restored.setAmpChannel(0,3);
     restored.loadFactoryPreset(-1);
     require(restored.selectedAmpModel(0)==15 && restored.selectedAmpChannel(0)==3,"Invalid preset changed amp state");
