@@ -1,50 +1,67 @@
-# Five-slot PRE board: implementation boundary
+# Ten-slot PRE board
 
-New plugin instances start with the universal five-slot PRE board active and
-visible. Loading a project without board state explicitly selects the preserved
-Legacy PRE engine (`boardEnabled=0`), including its original raw values, order and
-latency. Existing factory presets also retain their Legacy PRE sound and are
-labelled accordingly in the preset menu.
+The PRE board offers 51 models plus Empty. The overview shows ten positions.
+Use the page buttons to edit five cards at a time. A pedal keeps its control
+bank, automation and MIDI assignments when moved.
 
-The PRE page always identifies the active engine. When Legacy PRE is active,
-the new board remains visible with editing disabled and a **USE NEW 5-SLOT BOARD**
-button; **LEGACY CONTROLS** explicitly opens the old controls. Switching engines
-retains both parameter banks without converting old raw values to hardware
-positions. Up to six original controls, including all five M87 controls, appear
-directly on a pedal card. Larger panels use the fixed-size detail view.
+## Routing and editing
 
-## Production state and routing
+- **SERIAL** is the default. The signal passes through positions 1–10 in order.
+  Drag a title to insert the pedal at a different position, including across pages.
+- **PARALLEL** sends the same PRE input to two fixed chains. A runs through 1–5
+  and B through 6–10. Dragging within a row inserts the pedal at the destination.
+  Dragging between rows swaps only the two selected positions.
+- **A / B** mixes the aligned paths before the rigs. For blend value `b`, the
+  output is `(1 − b) × A + b × B`. Left solos A, right solos B. Double-click
+  to restore the 50/50 default. Both paths keep running, even at the endpoints.
+  Live blend changes use a 20 ms linear ramp. An empty path carries dry input.
+- **Auto Set** skips automatic boost placement in parallel mode because there
+  is no shared pedal slot after the merge. Choose a path manually. In serial
+  mode the boost step checks position 5 if the extension is untouched and
+  position 10 otherwise. It requires an empty target and the usual boost checks.
 
-There are exactly five prepared DSP owners and a five-entry display/process
-order. Reordering changes the order, not the owner of an automated control.
-Parameters have model-specific names such as `board0_m26_drive`. The model
-parameter has a permanently reserved integer range 0–255; adding catalog entries
-does not rescale existing host automation. Unknown model values fail to Empty.
-Model selection, engine enable, order and LOW tap are marked non-automatable;
-host-driven structural changes are not supported in this build. Bypass also has
-its own owner/model bank, so another model cannot inherit an old bypass lane.
+Stop playback before changing models, order, routing or the LOW tap when possible.
+Smoothing continuous controls and bypass does not guarantee click-free structural
+edits. Buffers, delay storage and all ten DSP owners are prepared in advance.
 
-Ordinary owners reserve the same small oversampling transport latency. The
-spectral octaver reserves its actual frame delay only in the slot where it is
-selected: 2048 samples at 44.1/48 kHz and 4096 at 96 kHz. Empty owners do not
-inherit that extra delay. Bypass preserves the selected owner's delay while
-skipping settled effect processing. Host delay and the clean gate detector use
-the sum of the selected owner delays; the LOW tap is aligned by the delays of
-the owners after it. Distortion before the tap really reaches LOW. The tap does
-not create another effect slot.
+## Matrix LOW and latency
 
-All DSP objects, buffers and delay capacities are prepared before processing.
-Host block processing uses a bounded five-owner loop. The current implementation
-does **not** certify click-free structural editing during playback. Stop playback
-before replacing, reordering or moving the LOW tap. Continuous output, bypass and
-selected processing controls are smoothed; this is not a guarantee for every
-filter/switch change or for state restoration during playback.
+| LOW TAP | SERIAL | PARALLEL |
+|---|---|---|
+| 0 | PRE input | PRE input |
+| 1–5 | After the selected position | After the selected position in A |
+| 6–9 | After the selected position | After the selected position in B |
+| 10 | After position 10 | After the aligned A/B mix |
 
-Owner/model IDs prevent an old automation lane from controlling a different
-model's function. Reusing the same owner and model can still reconnect an older
-host automation lane; instance retirement across arbitrary replacement histories
-is not implemented. This is a known production limitation, not a completed
-equivalent of the preparation prototype's unbounded identity allocator.
+A tap follows a position. Moving distortion before that position feeds it to LOW.
+Each tap is delayed to match the board output, accounting only for the processing
+it has already passed through. A branch tap is independent of the A/B blend.
+
+The original five owners retain their fixed transport delay even when empty.
+An empty extension owner adds no delay. Bypass preserves the selected model’s
+delay, including the Spectral Octaver frame of 2048 samples at 44.1/48 kHz or
+4096 at 96 kHz. SERIAL reports the sum of the delays. PARALLEL delays the faster
+path by the difference and reports the longer path’s delay. The clean gate
+detector follows the same total.
+
+## State and compatibility
+
+Five-slot projects recall SERIAL with positions 6–10 empty, preserving the
+original sound, order and latency. Projects without board state retain Legacy
+PRE (`boardEnabled=0`) and the original raw parameters until the board is
+activated or edited. The two engines keep separate banks.
+
+The host layout appends new parameters at version 55. The original five order
+parameters still describe the original permutation. Each later order parameter
+inserts one new owner at its stored rank. `boardLowTap` retains its 0–5 range.
+At 5, `boardLowTapExtra` adds 0–5 to reach positions 5–10. Board enable, model,
+order, tap and `boardParallel` are structural and non-automatable. The normalized
+`boardBlend` parameter is automatable.
+
+Model selectors reserve 0–255 and unknown values resolve to Empty. Each owner
+has separate control and bypass banks per model, with IDs such as
+`board0_m26_drive`. Reusing an owner with the same model can reconnect previous
+host automation for that combination.
 
 ## Sound and controls
 
@@ -93,13 +110,10 @@ compression before adding the Cali DRY control, avoiding a hidden fixed dry path
 
 ## Verification
 
-`Tests/PedalBoardTests.cpp` is a JUCE DSP test executable. It exercises all 39
-available catalog paths at 44.1/48/96 kHz, exact Empty/LOW impulse alignment for
-all six tap boundaries, selected poly dry/bypass latency at three positions and
-all tap boundaries, repeated SD-1 instances, audible order
-changes without moving parameter owners, LOW membership, representative dedicated
-controls, all six JB-2 topologies, invalid-order normalization and the legacy/new
-FET parallel equations.
+`Tests/PedalBoardTests.cpp` exercises the model catalog, repeated instances,
+order changes, LOW membership, latency and bypass alignment. The routing tests
+cover all eleven tap boundaries, A/B endpoints, intermediate blends, live
+smoothing, an empty branch and unequal spectral delays.
 
 `Tests/PedalOctaverTests.cpp` separately checks mono /2 and /4 and spectral
 octaves at 55/110/220/440 Hz, a 220/277/330 Hz three-note chord, dry impulse
@@ -111,12 +125,10 @@ octaver callback allocation probe observed zero allocator/free calls over 1920
 callbacks. The host-state test also verifies delay reporting for poly selection,
 bypass, deletion and replacement with the mono divider.
 
-The separate Linux `Tests/PedalBoardAllocationTests.cpp` harness intercepts
-malloc/calloc/realloc/free and C++ new/delete during 900 board callbacks. The
-matrix covers 44.1/48/96 kHz, mono/stereo, 64/256/1024 samples, five simultaneously
-assigned owners, and model/order/tap/bypass transitions. The measured result is
-zero intercepted allocation calls and zero frees. This does not measure all
-possible third-party allocator mechanisms or prove click-free structural edits.
+The Linux `Tests/PedalBoardAllocationTests.cpp` harness intercepts allocator
+calls during board callbacks at 44.1/48/96 kHz, mono/stereo and 64/256/1024
+samples. It covers both routing modes and changes to the blend, model, order,
+tap and bypass. It cannot detect every third-party allocator mechanism.
 
 These synthetic checks do not establish Windows host automation correctness,
 real DAW shutdown behavior, musical DI quality, hardware matching, or exhaustive

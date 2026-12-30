@@ -1,6 +1,6 @@
 # Models and reference workflow
 
-SpectralForge Chimera 1.1.1 candidate exposes **60 selectable effect variants: 39 PRE pedal DSPs (plus the Empty slot) and 21 POST rack models**, alongside **23 active amplifier voices (24 serialized including legacy Ironball)**. These are original algorithms with hardware-informed controls and artwork, not licensed circuit models or verified replicas. Choosing a model changes processing as well as its appearance. The PRE board can host up to five independent owners at once; A/B and project recall include model-specific banks. See the compatibility note below for the boundary between the preserved legacy parameter set and appended structural/model parameters.
+The SpectralForge Chimera 1.1.1 candidate exposed **60 selectable effect variants: 39 PRE pedal DSPs (plus the Empty slot) and 21 POST rack models**, alongside **23 active amplifier voices (24 serialized including legacy Ironball)**. These are original algorithms with hardware-informed controls and artwork, not licensed circuit models or verified replicas. Choosing a model changes processing as well as its appearance. That release supported five PRE pedal instances. The current board supports ten. A/B snapshots and project recall include model-specific banks. See the compatibility note below for the boundary between the preserved legacy parameter set and appended structural/model parameters.
 
 | Module | Choices | Actual processing differences |
 |---|---|---|
@@ -20,11 +20,13 @@ SpectralForge Chimera 1.1.1 candidate exposes **60 selectable effect variants: 3
 | Delay | Digital 229 / Tape Echo / Analog Memory | Clear repeat, filtered wow/flutter, dark modulated repeat |
 | Reverb | Studio Plate / Concert Hall / Spring Tank | Short dense diffusion, predelayed hall, dispersive feedback spring |
 
-The controls are deliberately consistent within each module. No claim is made that every knob range or circuit topology matches the referenced hardware. The six rack modules run exactly once after merge. Matrix LOW keeps its clean tap before Fuzz/Boost/Drive, compresses the low band, and blends the DI with the selected amp/cab. Head drive is fixed at zero; the DI delay matches the head algorithmic latency. Gate and Transpose remain global on every page.
+The controls are deliberately consistent within each module. No claim is made that every knob range or circuit topology matches the referenced hardware. The six rack modules run exactly once after merge. Matrix LOW takes its signal from the selected PRE tap, compresses the low band, and blends the DI with the selected amp/cab. Head drive is fixed at zero; the DI delay matches the head algorithmic latency. Gate and Transpose remain global on every page.
 
 ## PRE references, board inventory and order
 
-The current five-slot PRE board has **40 catalog entries including Empty, of which 39 are implemented DSP models**. The original five families still account for 25 models and retain their existing model banks. Four additional drive references, Manual Wah, PRE Graphic EQ, six PRE modulation variants and two octave processors are appended as independent owner/model banks rather than by renumbering the legacy families.
+The ten-slot PRE board offers **51 models plus Empty**. The original five families retain 25 model banks. Four additional drives, Manual Wah, Graphic EQ, six modulation variants and two octavers add 14. [Expansion A](PRE_EXPANSION_A_1_4.md) and [Expansion B](PRE_EXPANSION_B_1_5.md) each add six.
+
+SERIAL runs positions 1–10 in order. PARALLEL sends the same input to A (1–5) and B (6–10) and blends their time-aligned outputs before the rigs. Dragging inserts a pedal within a chain and swaps positions across parallel rows. See [PRE routing and LOW taps](PEDAL_BOARD_DSP.md).
 
 | Family | Reference 1 | Reference 2 | Reference 3 | Added reference 4 | Added reference 5 |
 |---|---|---|---|---|---|
@@ -47,9 +49,9 @@ Additional current PRE references are:
 | PRE modulation | CE-2 / Dimension / Small Stone / Electric Mistress / Eddy / Pulsar reference families | Six PRE instances of the original modulation algorithms |
 | Mono Octaver / Spectral Octaver | Tracking-divider / experimental spectral pitch references | Mono /2 and /4 tracking plus STFT octave processing; not circuit replicas |
 
-New instances default to **TOUCH: Envelope -> Compressor -> Fuzz -> Boost -> Overdrive**. The envelope detector then receives the playing dynamics before PRE compression. **SUSTAIN: Compressor -> Envelope -> Fuzz -> Boost -> Overdrive** remains selectable for a more level-controlled detector input. Both follow global Gate/Transpose, so those utilities can still affect the signal that reaches the envelope. Old states without the order parameter restore Compressor first.
+The legacy PRE engine offers **TOUCH: Envelope -> Compressor -> Fuzz -> Boost -> Overdrive**. The envelope detector then receives the playing dynamics before PRE compression. **SUSTAIN: Compressor -> Envelope -> Fuzz -> Boost -> Overdrive** remains selectable for a more level-controlled detector input. Both follow global Gate/Transpose, so those utilities can still affect the signal that reaches the envelope. Old states without the order parameter restore Compressor first.
 
-Fuzz precedes Boost/Overdrive so those stages can shape its output and subsequent amp drive. This is an in-plugin signal-order decision. Pickup loading, pedal input impedance and the guitar-volume interaction of a physical early-chain Fuzz Face are not simulated; moving a digital module cannot establish that circuit behavior. A separate gain-order selector switches Fuzz → Boost → Overdrive (default) to Fuzz → Overdrive → Boost. After-drive boost can lift level if the downstream amp has headroom; it does not guarantee a clean solo lift. Use lane LEVEL or OUTPUT after the amp for final level. General drag-and-drop reordering is not implemented.
+Fuzz precedes Boost/Overdrive so those stages can shape its output and subsequent amp drive. This is an in-plugin signal-order decision. Pickup loading, pedal input impedance and the guitar-volume interaction of a physical early-chain Fuzz Face are not simulated; moving a digital module cannot establish that circuit behavior. A separate gain-order selector switches Fuzz → Boost → Overdrive (default) to Fuzz → Overdrive → Boost. After-drive boost can lift level if the downstream amp has headroom; it does not guarantee a clean solo lift. Use lane LEVEL or OUTPUT after the amp for final level. These fixed order selectors apply only to Legacy PRE.
 
 The new Bass DI and Micro Bass algorithms preserve more low-frequency content than the guitar-tightening drive variants. Their fixed blend/contour choices do not reproduce every SansAmp or B3K control. Variable Mu uses an original progressive gain-control law; it is not a vacuum-tube circuit simulation. NAM head comparisons do not validate these pedal algorithms.
 
@@ -65,7 +67,7 @@ Special Edition / ENGL E670FE is appended as model 23 with 32 native controls an
 
 The original amplifier host choice parameters remain exactly **15 legacy choices** with their existing normalized positions and automation meaning. Models 15–22 are selected through appended structural/native parameters, so old amp automation is not silently rescaled to 23 choices. E670FE native banks are appended after the entire released POST layout; no legacy index or parameter ordinal is reused. Channel/input-route selectors for appended/native amps are structural and non-automatable; native control IDs are appended under stable `nativeAmp_c{context}_m{model}_...` namespaces.
 
-The five-slot PRE board similarly uses fixed owner/model/control IDs. Board enable, model selection, order and LOW-tap structure are non-automatable; model-specific control and bypass banks remain separate, and binary project/A/B tests preserve inactive banks. A pre-board legacy project keeps its compatibility audio path and raw legacy PRE parameters until the user deliberately activates/edits the board.
+PRE keeps fixed owner/model/control IDs. Board enable, model selection, order, routing mode and LOW tap are structural and non-automatable. The A/B blend is automatable. Model controls and bypass keep separate banks. Five-slot sessions restore in SERIAL with 6–10 empty, preserving automation and latency. Projects predating the board keep Legacy PRE and its raw values until the board is activated or edited.
 
 These are processor/APVTS compatibility guarantees exercised by the repository tests. They do **not** establish correctness of every pre-existing automation lane in an external DAW, and they do not substitute for current Windows host/session validation.
 

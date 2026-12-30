@@ -49,7 +49,7 @@ active audio block in the shipping product.
 | Region | Initially supported | Fixed boundaries |
 |---|---|---|
 | Input gate / transpose / tuner | Inspect and use existing controls/bypass | Retain input/tap relationships |
-| PRE board | Reorder installed pedals within their current supported owner/board | Maximum five pedals; no implicit change of lane ownership |
+| PRE board | Drag to insert within a chain or swap two positions across parallel paths | SERIAL runs 1–10 in order. PARALLEL splits into A (1–5) and B (6–10) and blends the aligned outputs before the rigs. |
 | Amp and CAB | Select models, use controls, inspect existing bypass and routing | Amp-to-CAB relationship and LOW DI routing remain explicit |
 | Room send/return, from 1.3.3 | Inspect the weighted sends and shared room; open its controls | Keep send taps and wet return fixed in the first order editor; wet return follows the optional post-rig gate |
 | Common pre-POST block | Reorder Tone EQ, clean dynamics and multiband when implemented | Stay after rig merge, the optional post-rig gate and Room return, and before POST in the first release |

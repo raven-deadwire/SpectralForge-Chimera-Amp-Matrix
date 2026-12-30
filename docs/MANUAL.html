@@ -102,7 +102,7 @@ footer{border-top:1px solid var(--line);margin-top:58px;padding-top:22px;color:v
 <section id="quick"><h2 data-k="quickTitle"></h2><details class="vg-reading"><summary id="visual-quick-more"></summary><div id="quickBody"></div></details></section>
 <section id="install"><h2 data-x="installTitle"></h2><div id="installBody"></div><h3 data-x="requirementsTitle"></h3><p class="section-intro" data-x="requirementsNote"></p><div id="requirementsBody"></div><h3 data-x="performanceTitle"></h3><div id="performanceBody"></div><p class="tip" data-x="performanceTip"></p></section>
 <section id="operation"><h2 data-x="operationTitle"></h2><p class="section-intro" data-x="operationIntro"></p><h3 data-x="boardTitle"></h3><div id="boardBody"></div><h3 data-x="stateTitle"></h3><div id="stateBody"></div><h3 data-x="supportTitle"></h3><div id="supportBody"></div></section>
-<section id="signal"><h2 data-k="signalTitle"></h2><p class="flow">INPUT → Transpose → 5-slot PRE → Rig(s) + Cabinet/IR → Merge → TONE EQ → POST Rack → Doubler / Click → FINAL EQ → OUTPUT</p><div id="signal131Body"></div><div id="modeTable"></div></section>
+<section id="signal"><h2 data-k="signalTitle"></h2><p class="flow">INPUT → Transpose → 10-slot PRE → Rig(s) + Cabinet/IR → Merge → TONE EQ → POST Rack → Doubler / Click → FINAL EQ → OUTPUT</p><div id="signal131Body"></div><div id="modeTable"></div></section>
 <section id="compare"><h2 data-k="compareTitle"></h2><p class="section-intro" data-k="compareIntro"></p><h3 data-k="preFamilyTitle"></h3><div id="preFamilyTable"></div><h3 data-k="ampFamilyTitle"></h3><div id="ampFamilyTable"></div><h3 data-k="postFamilyTitle"></h3><div id="postFamilyTable"></div><h3 data-k="stageTitle"></h3><div id="stageTable"></div></section>
 <section id="pre"><h2 data-k="preTitle"></h2><p class="section-intro" data-k="preIntro"></p><div id="preModels"></div></section>
 <section id="amps"><h2 data-k="ampTitle"></h2><p class="section-intro" data-k="ampIntro"></p><div id="ampModels"></div><h3 data-x="ampRouteTitle"></h3><div id="ampRouteBody"></div></section>
@@ -190,7 +190,7 @@ navQuick:'Quick start',navSignal:'Signal & routing',navCompare:'Model-family com
 referenceNote:'Chimera model names identify each sound and processing role. Choose by character, controls and intended use; hardware equivalence is not claimed.',
 quickTitle:'01 · Quick start',signalTitle:'04 · Signal flow and routing',compareTitle:'05 · Model-family differences',compareIntro:'Choose the family before the individual model. PRE defines what reaches the amp, the amp defines the core identity, Cabinet/IR strongly shapes the audible spectrum, and POST finishes dynamics, colour, movement and space.',
 preFamilyTitle:'PRE families',ampFamilyTitle:'Amplifier families',postFamilyTitle:'POST families',stageTitle:'PRE / AMP / CAB / POST — different jobs',
-preTitle:'06 · PRE — 5-slot pedalboard / 51 models',preIntro:'Five slots can be filled, duplicated and reordered. During this beta, stop transport before model replacement or reorder when possible.',
+preTitle:'06 · PRE — 10-slot pedalboard / 51 models',preIntro:'Use SERIAL for one chain or PARALLEL for two independent paths before the rigs. For a dry blend, put effects on A and leave B empty. Earlier screenshots show the original five slots. Stop playback before changing models, routing or order when possible.',
 ampTitle:'07 · Amplifiers — 30 models',ampIntro:'Models are grouped by primary role for browsing, but every amp can be selected in every rig lane. Model-specific channels and input routes appear where implemented.',
 postTitle:'08 · POST Rack — 39 models',creativeTitle:'08b · CREATIVE 9 · SYNTH 3',creativeIntro:'CREATIVE effects are rhythmic, pitch and texture processors with three controls (A/B/C) each. The SYNTH engines are the starting points of the SYNTH page: they follow the played pitch and are layered with the guitar or bass.',postSlots:'Every POST section has a second slot, so you can run, for example, two delays or two modulations at once. Use the small 1 | 2 switch at the right end of a row\'s title (or left of the CREATIVE caption) to show slot 1 or slot 2. Slot 2 has its own model, controls and ON switch; a green light on the 2 means it is on. Second slots start off and cost nothing while off. By default they run after REVERB in the same section order; drag them anywhere (on the POST page, a row\'s grip moves the slot it shows) or move them in ROUTING, where they appear as DELAY 2, REVERB 2 and so on. Projects from earlier versions open with every second slot off and sound exactly as before. The second POST preamp adds a few samples of latency while it is on.',postOrder:'You can change the POST order. On the POST page, drag a unit by its grip (the six dots at the left of the row, or the left edge of the CREATIVE strip) and drop it on another unit to take that unit\'s place. The rows follow the new order. Escape or letting go outside the rack cancels. Knobs and menus work as before. Each move is one undo step (Ctrl/Cmd + Z in the ROUTING view), and the change fades out and back in within about 10 ms, so it does not click.',postIntro:'POST processes the merged rig once. Use it for overall dynamics, colour, final EQ, modulation, delay and reverb.',
 irTitle:'09 · Cabinet / IR',workflowTitle:'10 · Practical workflows',presetTitle:'11 · Factory presets / A·B / Save',globalTitle:'12 · Global controls',diagTitle:'14 · Diagnostics and troubleshooting',limitsTitle:'15 · Open Beta scope and known limits',
@@ -219,7 +219,7 @@ navQuick:'Schnellstart',navSignal:'Signal & Routing',navCompare:'Modellgruppen',
 referenceNote:'Chimera-Modellnamen kennzeichnen Klang und Aufgabe. Nach Charakter, Reglern und Einsatzzweck wählen; Hardware-Gleichwertigkeit wird nicht behauptet.',
 quickTitle:'01 · Schnellstart',signalTitle:'04 · Signalfluss und Routing',compareTitle:'05 · Unterschiede der Modellgruppen',compareIntro:'Zuerst die Modellgruppe wählen, dann das Einzelmodell. PRE bestimmt das Signal am Amp-Eingang, der Amp prägt die Grundidentität, Cabinet/IR formt das hörbare Spektrum stark und POST vollendet Dynamik, Klangfarbe, Bewegung und Raum.',
 preFamilyTitle:'PRE-Gruppen',ampFamilyTitle:'Amp-Gruppen',postFamilyTitle:'POST-Gruppen',stageTitle:'PRE / AMP / CAB / POST — unterschiedliche Aufgaben',
-preTitle:'06 · PRE — 5-Slot-Pedalboard / 51 Modelle',preIntro:'Fünf Slots lassen sich belegen, duplizieren und neu anordnen. Modellwechsel und Reihenfolge sollten während dieser Beta möglichst bei gestopptem Transport geändert werden.',
+preTitle:'06 · PRE — Pedalboard mit 10 Slots / 51 Modelle',preIntro:'SERIAL schaltet alle Pedale hintereinander. PARALLEL führt zwei unabhängige Signalwege vor den Rigs zusammen. Für einen trockenen Signalanteil die Effekte auf A legen und B leer lassen. Ältere Abbildungen zeigen die ersten fünf Slots. Vor Änderungen an Modellen, Routing oder Reihenfolge möglichst die Wiedergabe stoppen.',
 ampTitle:'07 · Verstärker — 30 Modelle',ampIntro:'Die Auswahl gruppiert Modelle nach Hauptrolle; jeder Amp kann dennoch in jeder Rig-Spur verwendet werden. Modellspezifische Kanäle und Eingangswege erscheinen, sofern implementiert.',
 postTitle:'08 · POST-Rack — 39 Modelle',creativeTitle:'08b · CREATIVE 9 · SYNTH 3',creativeIntro:'CREATIVE-Effekte sind Rhythmus-, Tonhöhen- und Texturprozessoren mit je drei Reglern (A/B/C). Die SYNTH-Engines sind die Ausgangspunkte der SYNTH-Seite: Sie folgen der gespielten Tonhöhe und werden mit Gitarre oder Bass geschichtet.',postSlots:'Jede POST-Sektion hat einen zweiten Slot, zum Beispiel für zwei Delays oder zwei Modulationen gleichzeitig. Mit dem kleinen 1 | 2-Schalter am rechten Ende des Zeilentitels (oder links neben der CREATIVE-Beschriftung) wird Slot 1 oder Slot 2 angezeigt. Slot 2 hat ein eigenes Modell, eigene Regler und einen eigenen ON-Schalter; ein grünes Licht an der 2 zeigt, dass er an ist. Zweite Slots starten ausgeschaltet und kosten ausgeschaltet nichts. Standardmäßig laufen sie nach REVERB in derselben Sektionsreihenfolge; sie lassen sich beliebig verschieben (auf der POST-Seite bewegt der Griff einer Zeile den angezeigten Slot) oder in ROUTING, wo sie als DELAY 2, REVERB 2 usw. erscheinen. Projekte älterer Versionen öffnen mit ausgeschalteten zweiten Slots und klingen genau wie zuvor. Der zweite POST-Preamp fügt eingeschaltet einige Samples Latenz hinzu.',postOrder:'Die POST-Reihenfolge lässt sich ändern. Auf der POST-Seite eine Einheit an ihrem Griff ziehen (die sechs Punkte links in der Zeile oder der linke Rand der CREATIVE-Leiste) und auf einer anderen Einheit loslassen; sie nimmt deren Platz ein. Die Zeilen folgen der neuen Reihenfolge. Escape oder Loslassen außerhalb des Racks bricht ab. Regler und Menüs funktionieren wie bisher. Jede Verschiebung ist ein Rückgängig-Schritt (Strg/Cmd + Z in der ROUTING-Ansicht); der Wechsel blendet in etwa 10 ms aus und wieder ein und klickt nicht.',postIntro:'POST bearbeitet das zusammengeführte Rig einmal. Hier werden Gesamtdynamik, Farbe, EQ, Modulation, Delay und Reverb eingestellt.',
 irTitle:'09 · Cabinet / IR',workflowTitle:'10 · Praktische Workflows',presetTitle:'11 · Werks-Presets / A·B / Speichern',globalTitle:'12 · Globale Funktionen',diagTitle:'14 · Diagnose und Fehlerbehebung',limitsTitle:'15 · Open-Beta-Umfang und bekannte Grenzen',
@@ -248,7 +248,7 @@ navQuick:'빠른 시작',navSignal:'신호 / 라우팅',navCompare:'모델군 �
 referenceNote:'Chimera 모델명은 각 사운드와 처리 역할을 나타냅니다. 캐릭터·컨트롤·용도를 기준으로 선택하세요. 실물 하드웨어와의 동등성을 주장하지 않습니다.',
 quickTitle:'01 · 빠른 시작',signalTitle:'04 · 신호 흐름과 라우팅',compareTitle:'05 · 모델군별 차이',compareIntro:'개별 모델을 고르기 전에 먼저 모델군의 역할을 정하면 빠릅니다. PRE는 앰프에 들어가는 신호를 만들고, AMP는 기본 정체성을 만들며, Cabinet/IR은 실제 들리는 스펙트럼을 크게 결정하고, POST는 다이내믹·색채·움직임·공간을 마무리합니다.',
 preFamilyTitle:'PRE 모델군',ampFamilyTitle:'AMP 모델군',postFamilyTitle:'POST 모델군',stageTitle:'PRE / AMP / CAB / POST 역할 차이',
-preTitle:'06 · PRE — 5-slot Pedalboard / 51 Models',preIntro:'5개 슬롯 안에서 모델을 선택·복제·재배열할 수 있습니다. 베타에서는 모델 교체·순서 변경 같은 구조 편집은 가능하면 재생을 멈춘 뒤 수행하십시오.',
+preTitle:'06 · PRE — 페달보드 10슬롯 / 모델 51종',preIntro:'SERIAL은 페달을 한 줄로 연결하고, PARALLEL은 두 경로를 독립적으로 처리한 뒤 리그 앞에서 합칩니다. 이펙트에 원음을 섞으려면 A에 페달을 넣고 B를 비워 두세요. 이전 버전 화면에는 기존 5개 슬롯만 보입니다. 모델 교체나 연결 방식·순서 변경 전에는 가급적 재생을 멈추세요.',
 ampTitle:'07 · Amplifier — 30 Models',ampIntro:'앰프는 탐색 편의를 위해 하나의 대표 역할로 분류되지만 모든 rig lane에서 선택할 수 있습니다. 모델별 채널과 입력 경로가 구현된 경우 해당 selector가 표시됩니다.',
 postTitle:'08 · POST Rack — 39 Models',creativeTitle:'08b · CREATIVE 9 · SYNTH 3',creativeIntro:'CREATIVE 이펙트는 리듬·음정·텍스처를 다루는 처리기로, 각각 A/B/C 세 개의 컨트롤을 씁니다. SYNTH 엔진은 SYNTH 페이지의 출발점으로, 연주 음정을 따라가며 기타·베이스와 겹쳐 씁니다.',postSlots:'모든 POST 섹션에는 두 번째 슬롯이 있어, 예를 들어 딜레이 두 개나 모듈레이션 두 개를 동시에 쓸 수 있습니다. 줄 제목 오른쪽 끝(또는 CREATIVE 글자 왼쪽)의 작은 1 | 2 스위치로 슬롯 1과 슬롯 2 중 무엇을 볼지 고릅니다. 슬롯 2는 모델·컨트롤·ON 스위치가 따로 있으며, 2에 녹색 불이 켜져 있으면 켜진 상태입니다. 두 번째 슬롯은 꺼진 상태로 시작하고, 꺼져 있을 때는 CPU를 쓰지 않습니다. 기본적으로 REVERB 뒤에서 같은 섹션 순서로 동작하며, 원하는 곳으로 옮길 수 있습니다(POST 페이지에서는 줄의 손잡이가 지금 보이는 슬롯을 옮깁니다). ROUTING 화면에서는 DELAY 2, REVERB 2처럼 표시됩니다. 이전 버전의 프로젝트는 두 번째 슬롯이 모두 꺼진 채로 열리며 소리도 이전과 똑같습니다. 두 번째 POST 프리앰프는 켜져 있는 동안 몇 샘플의 latency를 더합니다.',postOrder:'POST 순서를 바꿀 수 있습니다. POST 페이지에서 유닛의 손잡이(줄 왼쪽의 점 여섯 개, 또는 CREATIVE 줄의 왼쪽 끝)를 잡아 다른 유닛 위에 놓으면 그 유닛의 자리로 옮겨집니다. 줄은 새 순서대로 다시 배치됩니다. Escape를 누르거나 랙 바깥에서 놓으면 취소됩니다. 노브와 메뉴는 그대로 작동합니다. 이동 한 번이 실행 취소 한 단계이며(ROUTING 화면에서 Ctrl/Cmd + Z), 바뀔 때 약 10 ms 안에 소리가 줄었다가 돌아오므로 클릭 잡음이 없습니다.',postIntro:'POST는 합산된 리그를 한 번 처리합니다. 전체 다이내믹·컬러·최종 EQ를 정리한 뒤 모듈레이션·딜레이·리버브로 움직임과 공간을 완성합니다.',
 irTitle:'09 · Cabinet / IR',workflowTitle:'10 · 실전 사용 예시',presetTitle:'11 · Factory Presets / A·B / Save',globalTitle:'12 · 공통 기능',diagTitle:'14 · Diagnostics / Troubleshooting',limitsTitle:'15 · Open Beta 범위와 알려진 한계',
@@ -278,7 +278,7 @@ const X={
 en:{
 navInstall:'Installation',navOperation:'Operation / state',navHost:'DAW / updates',
 installTitle:'02 · Installation and first launch',requirementsTitle:'System requirements and recommended configuration',requirementsNote:'Platform/architecture entries below are release-supported requirements. CPU and RAM figures are practical recommendations, not certified hard minimums; actual headroom depends on the DAW, interface driver, sample rate, buffer, routing mode and enabled models.',performanceTitle:'Real-time performance starting points',performanceTip:'For troubleshooting, start at 48 kHz / 256 samples / 2× or 4× amp oversampling with one Chimera instance. Add 8× oversampling, Transpose, Spectral Octaver, multiple IR-heavy rigs and additional plugin instances only after the baseline is stable.',operationTitle:'03 · Interface, PRE editing and saved state',operationIntro:'These controls determine how the current sound is edited, stored, recalled and supported. Structural changes should be deliberate; ordinary continuous controls remain automatable.',
-boardTitle:'Five-slot PRE controls',stateTitle:'Save / A·B / MIDI / interface state',supportTitle:'SETTINGS and support',
+boardTitle:'Ten-slot PRE controls',stateTitle:'Save / A·B / MIDI / interface state',supportTitle:'SETTINGS and support',
 ampRouteTitle:'Amplifier channels and input routes',irLibraryTitle:'IR Library operation and limits',irCreditsTitle:'IR credits and external bass IRs',
 presetListTitle:'48 factory & signature presets',recallTitle:'Preset / A·B recall rules',
 hostTitle:'13 · DAW compatibility, updates and reporting',hostIntro:'Chimera should be diagnosed as a hosted audio plugin, not around one specific DAW. The same checks apply to VST3/AU hosts such as Studio One, Cubase/Nuendo, REAPER, Ableton Live, Bitwig Studio, FL Studio, Logic Pro and other compatible hosts. Mentioning a DAW here does not mean full certification.',
@@ -307,10 +307,16 @@ performance:[
 ['Highest-cost features','Transpose, Spectral Octaver, higher amp oversampling, multiple convolution/IR paths, Matrix/Dual multi-rig processing and multiple Chimera instances can all reduce real-time headroom. Spectral Octaver also adds roughly 43–46 ms of frame latency.']
 ],
 board:[
-['Select model','Choose a category/model in any of the five slots. Empty removes processing from that slot.'],
+['Select model','Choose a category and model for any of the ten slots. Empty passes the signal through.'],
+['SERIAL','The default chain runs from 1 to 10. Use 1–5 and 6–10 to switch the five visible cards.'],
+['PARALLEL','A (1–5) and B (6–10) receive the same input. Select A or B to edit that row. The shorter path is delayed to match the longer one before mixing.'],
+['A / B','Left solos A and right solos B. Double-click for 50/50. The linear blend smooths changes over 20 ms.'],
+['LOW TAP · Matrix','0 takes the PRE input. In SERIAL, 1–10 tap the signal after that position. In PARALLEL, 1–5 tap A, 6–9 tap B and 10 takes the merged mix. All taps align with the board output.'],
+['Auto Set','In PARALLEL, Auto Set skips automatic boost placement. Choose a boost for A or B manually.'],
+['Older projects','Five-slot boards open in SERIAL with 6–10 empty and unchanged latency. Earlier projects without a board keep Legacy PRE until you activate or edit the board.'],
 ['ON / OFF','ON processes the selected model; OFF bypasses it while preserving the slot/model state and its required alignment delay.'],
-['< / >','Move the pedal left or right to change processing order.'],
-['COPY','Duplicate a pedal into an empty slot. If all five slots are occupied, delete or replace one first.'],
+['< / > · Drag','Move a pedal with the arrows or drag its title. Within a chain the pedal is inserted at the destination. Between parallel rows the two positions swap.'],
+['COPY','Duplicate a pedal into an empty slot. If all ten slots are occupied, delete or replace one first.'],
 ['X','Remove the pedal and return the slot to Empty.'],
 ['DETAIL / MIDI · ALL CONTROLS','Open all model controls and per-control MIDI Learn. Disabled controls represent reference-hardware functions that are unavailable in Chimera.'],
 ['UNDO / REDO','Undo or redo structural pedalboard edits.'],
@@ -416,7 +422,7 @@ bug:[
 de:{
 navInstall:'Installation',navOperation:'Bedienung / Zustand',navHost:'DAW / Updates',
 installTitle:'02 · Installation und erster Start',requirementsTitle:'Systemanforderungen und empfohlene Konfiguration',requirementsNote:'Plattform und Architektur sind bestätigte Release-Anforderungen. CPU- und RAM-Werte sind praktische Empfehlungen, keine zertifizierten Mindestwerte; die tatsächliche Reserve hängt von DAW, Audiotreiber, Sample-Rate, Buffer, Routing und aktiven Modellen ab.',performanceTitle:'Startwerte für Echtzeit-Performance',performanceTip:'Für die Fehlersuche mit 48 kHz / 256 Samples / 2× oder 4× Amp-Oversampling und einer Chimera-Instanz beginnen. 8×, Transpose, Spectral Octaver, mehrere IR-intensive Rigs und weitere Instanzen erst nach einer stabilen Basis hinzufügen.',operationTitle:'03 · Oberfläche, PRE-Bearbeitung und gespeicherter Zustand',operationIntro:'Diese Funktionen bestimmen Bearbeitung, Speicherung, Recall und Support. Strukturänderungen sollten bewusst erfolgen; kontinuierliche Audio-Regler bleiben automatisierbar.',
-boardTitle:'Bedienung des 5-Slot-Pedalboards',stateTitle:'Speichern / A·B / MIDI / Oberfläche',supportTitle:'SETTINGS und Support',
+boardTitle:'Bedienung des Pedalboards mit 10 Slots',stateTitle:'Speichern / A·B / MIDI / Oberfläche',supportTitle:'SETTINGS und Support',
 ampRouteTitle:'Amp-Kanäle und Eingangswege',irLibraryTitle:'IR-Library: Bedienung und Grenzen',irCreditsTitle:'IR-Credits und externe Bass-IRs',
 presetListTitle:'48 Werks- und Signature-Presets',recallTitle:'Preset- / A·B-Recall-Regeln',
 hostTitle:'13 · DAW-Kompatibilität, Updates und Fehlerberichte',hostIntro:'Chimera wird als gehostetes Audio-Plugin diagnostiziert, nicht rund um eine einzelne DAW. Dieselben Prüfungen gelten für VST3-/AU-Hosts wie Studio One, Cubase/Nuendo, REAPER, Ableton Live, Bitwig Studio, FL Studio, Logic Pro und andere kompatible Hosts. Eine Erwähnung bedeutet keine vollständige Zertifizierung.',
@@ -445,10 +451,16 @@ performance:[
 ['Teuerste Funktionen','Transpose, Spectral Octaver, höheres Amp-Oversampling, mehrere Convolution/IR-Pfade, Matrix/Dual-Multi-Rig und mehrere Chimera-Instanzen reduzieren Echtzeitreserve. Spectral Octaver fügt außerdem etwa 43–46 ms Frame-Latenz hinzu.']
 ],
 board:[
-['Modell wählen','In jedem der fünf Slots Kategorie/Modell wählen. Empty entfernt die Bearbeitung aus dem Slot.'],
+['Modell wählen','In jedem der zehn Slots eine Kategorie und ein Modell wählen. Empty lässt das Signal unbearbeitet durch.'],
+['SERIAL','Standardmäßig durchläuft das Signal die Slots 1–10. Mit 1–5 und 6–10 zwischen den beiden Ansichten wechseln.'],
+['PARALLEL','A (1–5) und B (6–10) erhalten dasselbe Eingangssignal. A oder B zur Bearbeitung wählen. Vor dem Mischen wird der kürzere Weg um die Latenzdifferenz verzögert.'],
+['A / B','Ganz links ist nur A hörbar, ganz rechts nur B. Doppelklick stellt 50/50 ein. Änderungen des linearen Mischverhältnisses werden über 20 ms geglättet.'],
+['LOW TAP · Matrix','0 greift den PRE-Eingang ab. In SERIAL liegt der Abgriff nach dem gewählten Slot (1–10). In PARALLEL liegen 1–5 auf A und 6–9 auf B. 10 liefert die Mischung. Alle Abgriffe sind zeitlich auf den Board-Ausgang abgestimmt.'],
+['Auto Set','In PARALLEL fügt Auto Set keinen Boost ein. Den Boost für A oder B von Hand wählen.'],
+['Ältere Projekte','Boards mit fünf Slots öffnen sich in SERIAL mit leeren Slots 6–10 und unveränderter Latenz. Projekte ohne Board behalten Legacy PRE bis zur Aktivierung oder Bearbeitung des Boards.'],
 ['ON / OFF','ON verarbeitet das Modell; OFF bypasst es, behält aber Modellzustand und erforderliche Ausrichtungsverzögerung.'],
-['< / >','Pedal nach links/rechts verschieben und damit die Bearbeitungsreihenfolge ändern.'],
-['COPY','Pedal in einen freien Slot duplizieren. Sind alle fünf belegt, zuerst einen Slot löschen/ersetzen.'],
+['< / > · Ziehen','Mit den Pfeilen verschieben oder den Pedaltitel ziehen. In derselben Kette wird das Pedal am Ziel eingefügt. Beim Wechsel zwischen parallelen Reihen tauschen die beiden Slots ihre Inhalte.'],
+['COPY','Pedal in einen freien Slot duplizieren. Sind alle zehn belegt, zuerst einen Slot löschen/ersetzen.'],
 ['X','Pedal entfernen und Slot auf Empty setzen.'],
 ['DETAIL / MIDI · ALL CONTROLS','Alle Modellregler und MIDI Learn pro Regler öffnen. Deaktivierte Regler sind Referenz-Hardwarefunktionen, die Chimera nicht bereitstellt.'],
 ['UNDO / REDO','Strukturelle Pedalboard-Änderungen rückgängig machen/wiederholen.'],
@@ -554,7 +566,7 @@ bug:[
 ko:{
 navInstall:'설치',navOperation:'조작 / 저장',navHost:'DAW / 업데이트',
 installTitle:'02 · 설치와 첫 실행',requirementsTitle:'시스템 요구사항과 권장 사양',requirementsNote:'운영체제와 CPU 아키텍처는 실제 릴리스가 지원하는 조건입니다. CPU·RAM 수치는 공식 최소 벤치마크가 아니라 실사용 권장치이며, 실제 여유는 DAW·오디오 드라이버·sample rate·buffer·routing mode·활성 모델에 따라 달라집니다.',performanceTitle:'실시간 성능 권장 시작값',performanceTip:'문제를 진단할 때는 48 kHz / 256 samples / Amp Oversampling 2× 또는 4× / Chimera 1개 인스턴스로 시작하세요. 이 상태가 안정된 뒤 8×, Transpose, Spectral Octaver, 다중 IR Rig, 추가 Chimera 인스턴스를 하나씩 늘리는 방식이 원인 파악에 가장 좋습니다.',operationTitle:'03 · 인터페이스·PRE 편집·상태 저장',operationIntro:'이 절은 현재 톤을 어떻게 편집하고 저장·복원하며 지원 기능을 사용하는지 설명합니다. 구조 변경은 의도적으로 수행하고, 일반적인 연속 오디오 컨트롤은 호스트 자동화를 사용할 수 있습니다.',
-boardTitle:'5-slot PRE 조작법',stateTitle:'Save / A·B / MIDI / 인터페이스 상태',supportTitle:'SETTINGS와 지원 기능',
+boardTitle:'PRE 10슬롯 조작법',stateTitle:'Save / A·B / MIDI / 인터페이스 상태',supportTitle:'SETTINGS와 지원 기능',
 ampRouteTitle:'앰프 채널과 입력 경로',irLibraryTitle:'IR Library 사용법과 제한',irCreditsTitle:'IR 크레딧과 외부 베이스 IR',
 presetListTitle:'팩토리·시그니처 프리셋 48개',recallTitle:'Preset / A·B Recall 규칙',
 hostTitle:'13 · DAW 호환성·업데이트·버그 리포트',hostIntro:'Chimera는 특정 DAW 하나가 아니라 호스트형 오디오 플러그인으로 진단해야 합니다. Studio One, Cubase/Nuendo, REAPER, Ableton Live, Bitwig Studio, FL Studio, Logic Pro 및 기타 호환 VST3/AU 호스트에 같은 절차를 적용합니다. 여기서 DAW 이름을 언급하는 것은 완전한 호환 인증을 뜻하지 않습니다.',
@@ -583,10 +595,16 @@ performance:[
 ['부하가 큰 기능','Transpose, Spectral Octaver, 높은 Amp Oversampling, 여러 convolution/IR 경로, Matrix/Dual 다중 Rig, 여러 Chimera 인스턴스는 실시간 여유를 줄입니다. Spectral Octaver는 약 43–46 ms의 frame latency도 추가합니다.']
 ],
 board:[
-['모델 선택','5개 슬롯 어디서든 카테고리와 모델을 선택합니다. Empty는 해당 슬롯의 처리를 제거합니다.'],
+['모델 선택','10개 슬롯 어디서든 카테고리와 모델을 선택하세요. Empty는 해당 위치에서 신호를 그대로 통과시킵니다.'],
+['SERIAL','기본값은 1번부터 10번까지 차례로 연결하는 직렬 방식입니다. 1–5와 6–10을 눌러 다섯 개씩 확인하고 편집합니다.'],
+['PARALLEL','A(1–5)와 B(6–10)에 같은 입력이 들어갑니다. A 또는 B를 눌러 편집할 줄을 선택하세요. 합치기 전에 지연이 짧은 경로를 긴 경로에 맞춥니다.'],
+['A / B','왼쪽 끝에서는 A만, 오른쪽 끝에서는 B만 들립니다. 두 번 클릭하면 50/50으로 돌아옵니다. 두 경로의 비율은 선형으로 섞이며 변경 시 20 ms에 걸쳐 부드럽게 전환됩니다.'],
+['LOW TAP · Matrix','0은 PRE 입력입니다. SERIAL의 1–10은 해당 슬롯을 지난 직후의 신호입니다. PARALLEL의 1–5는 A, 6–9는 B에서 해당 슬롯 직후의 신호를 가져오고 10은 두 경로를 합친 신호를 사용합니다. 모든 탭의 지연은 보드 출력에 맞춥니다.'],
+['Auto Set','PARALLEL에서는 Auto Set이 부스트를 자동으로 추가하지 않습니다. 원하는 경로에 직접 배치하세요.'],
+['이전 프로젝트','기존 5슬롯 보드는 6–10번을 비운 SERIAL로 열리며 지연이 그대로 유지됩니다. 보드 도입 전 프로젝트는 보드를 활성화하거나 편집할 때까지 Legacy PRE로 동작합니다.'],
 ['ON / OFF','ON은 모델을 처리하고 OFF는 bypass합니다. OFF여도 슬롯/모델 상태와 필요한 latency 정렬은 유지됩니다.'],
-['< / >','페달을 왼쪽/오른쪽으로 이동해 처리 순서를 바꿉니다.'],
-['COPY','현재 페달을 빈 슬롯에 복제합니다. 5칸이 모두 차 있으면 먼저 삭제하거나 교체해야 합니다.'],
+['< / > · 드래그','화살표를 누르거나 페달 제목을 끌어 옮기세요. 같은 경로에서는 원하는 위치에 끼워 넣고, 병렬의 두 줄 사이에서는 두 슬롯의 내용만 맞바꿉니다.'],
+['COPY','현재 페달을 빈 슬롯에 복제합니다. 10칸이 모두 차 있으면 먼저 삭제하거나 교체해야 합니다.'],
 ['X','페달을 제거하고 슬롯을 Empty로 되돌립니다.'],
 ['DETAIL / MIDI · ALL CONTROLS','모델 전체 컨트롤과 각 컨트롤별 MIDI Learn을 엽니다. 비활성 컨트롤은 레퍼런스 하드웨어에는 있지만 Chimera에서는 제공하지 않는 기능입니다.'],
 ['UNDO / REDO','페달보드의 구조 편집을 실행 취소하거나 다시 적용합니다.'],
