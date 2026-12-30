@@ -173,10 +173,10 @@ inline Layout layout(int model,bool compact=false) {
             body(S::box,120,224);row(0,2,100,22,48,48);row(2,2,100,71,48,46);
             light(100,18,8);title(119,88,100,19);foot(100,164,39,41,A::soft);
             l.art={71,138,58,26};break;
-        case 22: // Amp-top unit: on/off slider at left, SET in the centre and input on the right.
+        case 22: // Amp-top unit: on/off rocker at left, SET in the centre, engraving on the right.
             body(S::rack,196,133);title(71,107,70,21);
             foot(39,111,29,45,A::rocker);light(39,102,10);control(0,94,104,54,60);
-            l.art={128,69,52,37};break;
+            l.art={125,93,61,57};break;
         case 23:
             body(S::box,115,211);control(0,100,31,78,66);
             l.art={65,98,70,35};light(100,143,14);foot(100,152,37,37);
@@ -285,7 +285,7 @@ inline Layout layout(int model,bool compact=false) {
             title(116,66,79,20);l.art={51,139,64,30};foot(100,170,39,40);break;
         case 42:
             body(S::box,124,234);control(0,100,24,73,65);light(100,100,13);
-            l.art={53,108,94,54};foot(100,163,40,41,A::plunger);title(205,95,100,17);break;
+            l.art={53,108,94,52};foot(100,161,40,39,A::plunger);title(201,95,100,33);break;
         case 43:
             // Tel-Ray style. The centre rocker carries the engraving.
             // The nameplate above it is the unobstructed drag handle.

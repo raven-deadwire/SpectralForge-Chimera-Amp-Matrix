@@ -154,10 +154,18 @@ inline void paint(G& g,int model,const Layout& l,Rect top) {
             }
             break;
         case 41: {
-            const Rect field(55,154,90,61);
-            g.setColour(C(0xff007ad5));g.fillRoundedRectangle(field,3.f);
-            for(int i=0;i<5;++i) {
-                g.setColour(black);g.fillEllipse(61.f,166.f+i*9.f,78.f,7.7f);
+            // Split blue bands fold in towards the switch, leaving the
+            // piston print and the black paint visible between the banks.
+            for(int i=0;i<4;++i) {
+                const float x=45.f+3.2f*i, y=165.f+12.f*i, width=7.8f-1.15f*i;
+                juce::Path band;
+                band.startNewSubPath(x,y);band.lineTo(72.f,y+4.f);
+                band.lineTo(87.f,y+12.f);band.lineTo(85.f,y+12.f+width);
+                band.lineTo(70.f,y+4.f+width);band.lineTo(x,y+width);
+                band.closeSubPath();
+                g.setColour(C(0xff128ce7).interpolatedWith(C(0xff1460c6),float(i)/3.f));
+                g.fillPath(band);
+                g.fillPath(band,juce::AffineTransform(-1,0,200,0,1,0));
             }
             break;
         }

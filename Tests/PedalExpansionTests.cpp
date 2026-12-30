@@ -50,7 +50,7 @@ void parametersAppend() {
     // The banks need not be last: later releases append after them.
     int first=-1;for(auto* raw:p->getParameters())if(const auto* q=dynamic_cast<juce::AudioProcessorParameterWithID*>(raw);q && expansionID(q->paramID)){first=raw->getParameterIndex();break;}
     require(first>=0,"No expansion parameter found");
-    require(pedalExpansionParameterCount==5*(12+6+2+5+9+11+9+6+10+7+7+4),"Expansion banks: 5 x (bypass + controls) for Para EQ (11), Multi Comp (5), Tight Boost (1), Power Wah (4), Bass Synth (8), Dreadful Peril (10), Seven EQ (8), Multi Wah (5), Octave Fuzz (9), Violet Rage (6), Fire Drake (6), Pitch Bend (3)");
+    require(pedalExpansionParameterCount==5*(12+6+2+5+9+11+9+6+10+7+7+4),"Expansion banks: 5 x (bypass + controls) for Para EQ (11), Multi Comp (5), Tight Boost (1), Power Wah (4), Bass Synth (8), Dreadful Peril (10), 7th One (8), Multi Wah (5), Octave Fuzz (9), Violet Rage (6), Fire Drake (6), Pitch Bend (3)");
     int seen=0,lastA=-1,firstB=total;
     for(auto* raw:p->getParameters()) {
         const auto* parameter=dynamic_cast<juce::AudioProcessorParameterWithID*>(raw);require(parameter!=nullptr,"Parameter without ID");
@@ -437,10 +437,11 @@ void dreadfulPerilResponse() {
     require(h.latency()==drive.latency(),"Dreadful Peril changes the PRE slot latency");
     std::cout<<"PASS Dreadful Peril: small-signal = design, WEIGHT, distortion grows with GAIN and LITE/HEAVY/HEAVIER, gate holds noise and closes after notes, slot latency unchanged\n";
 }
-// ---- Seven EQ (PRE Expansion B) ----
+// ---- 7th One (PRE Expansion B) ----
 void sevenEQResponse() {
     const auto& m=pedalModel(sevenEQ);
-    require(juce::String(m.id)=="pre.seveneq" && juce::String(m.name)=="Seven EQ" && m.controlCount==8 && pedalMenuEntries[sevenEQ].kind==PedalMenuKind::equalizer,"Seven EQ catalog entry");
+    require(juce::String(m.id)=="pre.seveneq" && juce::String(m.name)=="7th One" && m.controlCount==8,"7th One catalog entry");
+    require(juce::String(pedalMenuName(sevenEQ))=="7th One" && pedalMenuEntries[sevenEQ].kind==PedalMenuKind::equalizer,"7th One Equalizer menu entry");
     PedalSevenEQ eq;eq.prepare(48000);
     const auto measured=[&](const Controls& c,double hz){
         eq.reset();juce::AudioBuffer<float> b(2,256);double in=0,out=0;long t=0;
@@ -451,7 +452,7 @@ void sevenEQResponse() {
         return 10*std::log10(out/in);};
     // Flat is transparent; each slider gives +-15 dB at its band (the 6.4 kHz
     // shelf at its plateau); LEVEL is exact; measured = analytic.
-    Controls flat{};require(std::abs(measured(flat,1000.))<1e-4,"Flat Seven EQ is not transparent");
+    Controls flat{};require(std::abs(measured(flat,1000.))<1e-4,"Flat 7th One is not transparent");
     double worstCentre=0,worst=0;
     for(int b=0;b<7;++b)for(const float g:{15.f,-15.f}) {
         Controls c{};c[size_t(b)]=g;
@@ -461,9 +462,9 @@ void sevenEQResponse() {
     }
     {Controls c{};c[7]=-15;require(std::abs(measured(c,500.)+15)<1e-3,"LEVEL is not exact");}
     {Controls c{};c[0]=6;c[2]=-9;c[3]=12;c[5]=-4;c[6]=8;c[7]=3;for(const double hz:{80.,300.,800.,2500.,7000.})worst=std::max(worst,std::abs(measured(c,hz)-eq.magnitudeDb(c,hz)));}
-    std::cout<<"MEASURE Seven EQ: centre gain error "<<worstCentre<<" dB (shelf within 1 dB of 15 at 16 kHz), measured vs analytic "<<worst<<" dB\n";
-    require(worstCentre<1e-6 && worst<.02,"Seven EQ response differs from its design");
-    std::cout<<"PASS Seven EQ: flat transparent, +-15 dB at each band (6.4 kHz shelf), LEVEL exact, measured = analytic\n";
+    std::cout<<"MEASURE 7th One: centre gain error "<<worstCentre<<" dB (shelf within 1 dB of 15 at 16 kHz), measured vs analytic "<<worst<<" dB\n";
+    require(worstCentre<1e-6 && worst<.02,"7th One response differs from its design");
+    std::cout<<"PASS 7th One: flat transparent, +-15 dB at each band (6.4 kHz shelf), LEVEL exact, measured = analytic\n";
 }
 // ---- Multi Wah (PRE Expansion B) ----
 Controls multi(float position,int range,float q,float boostDb,bool boostOn){Controls c{};c[0]=position;c[1]=float(range);c[2]=q;c[3]=boostDb;c[4]=boostOn?1.f:0.f;return c;}
@@ -738,7 +739,7 @@ void noAllocation() {
     PedalSevenEQ se;se.prepare(48000);Controls g{};
     allocations=0;countAllocations=true;
     for(int i=0;i<200;++i){g[size_t(i%7)]=-15.f+30.f*float(i%11)/10.f;g[7]=float(i%5)-2.f;se.process(b,g);}
-    countAllocations=false;require(allocations==0,"Seven EQ allocates while processing");
+    countAllocations=false;require(allocations==0,"7th One allocates while processing");
     PedalMultiWah mw;mw.prepare(48000);
     allocations=0;countAllocations=true;
     for(int i=0;i<200;++i)mw.process(b,multi(float(i%9)/8.f,i%6,float(i%4)/3.f,8,i%2==0));

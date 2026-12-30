@@ -33,7 +33,7 @@ def generate():
         # append their parameters after the released list (version hint 16).
         'Para EQ', 'Multi Comp', 'XXXIII', 'Power Wah', 'Bass Synth', 'Dreadful Peril',
         # 1.5 PRE Expansion B (docs/PRE_EXPANSION_B_1_5.md), version hint 17.
-        'Seven EQ', 'Q 535', 'Octave Fuzz', 'Violet Rage', 'Fire Drake', 'Red Arc')
+        '7th One', 'Q 535', 'Octave Fuzz', 'Violet Rage', 'Fire Drake', 'Red Arc')
     models = [('empty', 'Empty', 'EMPTY', [], True)]
     for family in ('drive', 'comp', 'filter', 'fuzz', 'boost'):
         for i in range(5):
@@ -74,7 +74,7 @@ def generate():
     models.append(('pre.dreadfulperil','Dreadful Peril / Heavy Menace reference','DRIVE',
         [knob('gain','GAIN',initial=.6),knob('weight','WEIGHT'),knob('output','OUTPUT',-24,6,-12),knob('low','LOW',-12,12,0),knob('mid','MID',-12,12,0),knob('high','HIGH',-12,12,0),
          knob('gate.threshold','GATE THRESHOLD',-80,-20,-60),knob('mid.freq','MID FREQ'),choice('mode','MODE',['LITE','HEAVY','HEAVIER'],1),choice('gate.on','GATE',['OFF','ON'],1)],True))
-    models.append(('pre.seveneq','Seven EQ / GE-7 reference','EQUALIZER',
+    models.append(('pre.seveneq','7th One / GE-7 reference','EQUALIZER',
         [knob(f'band.{hz}',label,-15,15,0) for hz,label in (('100','100 Hz'),('200','200 Hz'),('400','400 Hz'),('800','800 Hz'),('1600','1.6 kHz'),('3200','3.2 kHz'),('6400','6.4 kHz'))]
         +[knob('level','LEVEL',-15,15,0)],True))
     models.append(('pre.multiwah','Multi Wah / Cry Baby 535Q reference','WAH',

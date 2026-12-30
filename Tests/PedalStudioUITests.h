@@ -182,6 +182,8 @@ inline void checkMotifs() {
         const auto& d=design(model);
         if(!d.motif || !*d.motif || !motifs.emplace(d.motif).second)
             throw std::runtime_error("Missing or reused PRE motif for model "+std::to_string(model));
+        if(model==19)require(d.sheet==Sheet::mammoth && std::string(d.motif)=="woolly mammoth","Mammoth Wool lost the mammoth print");
+        if(model==46)require(juce::String(spectralforge::pedalMenuName(model))=="7th One","Unexpected front-panel EQ name");
         if(model==42)require(std::string(d.motif)=="tiger","XXXIII lost the tiger print");
         if(model==43)require(std::string(d.motif)=="cthulhu","Power Wah lost its Cthulhu print");
         const auto physical=layout(model);

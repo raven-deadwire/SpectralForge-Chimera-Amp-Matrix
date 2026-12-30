@@ -113,13 +113,8 @@ inline void paint(Graphics& g,int model,const Layout& l,Rect top) {
             g.setColour(Colour(0xff2f3235));g.fillRect(x+5,y+6,top.getWidth()-10,4.f);
             g.setColour(ink);g.drawRect(10,68,180,109,2);
             legend(g,"TREBLE BOOSTER",{20,91,105,8},8,ink);
-            legend(g,"GUITAR",{131,153,46,11},9,ink);
-            juce::Path nut;nut.addPolygon({154,133},6,17,.35f);
-            g.setGradientFill({Colour(0xff716559),144,123,Colour(0xfffef7e4),160,145,false});
-            g.fillPath(nut);g.setColour(ink);g.strokePath(nut,juce::PathStrokeType(.9f));
-            g.fillEllipse(142,121,24,24);g.setColour(Colour(0xffc7bfb0));g.drawEllipse(145,124,18,18,1.3f);
             for(int i=0;i<5;++i) {
-                const float v=86+float(i)*4;
+                const float v=art.getCentreY()-4+float(i)*5;
                 g.setColour(ink.withAlpha(.5f));g.drawLine(126,v,182,v-13,1.f);
             }
             break;
@@ -148,14 +143,6 @@ inline void paint(Graphics& g,int model,const Layout& l,Rect top) {
             }
             legend(g,"V2",{126,96,21,13},10,accent);break;
         case 42:
-            // Gloss black-on-black twin lightning forms frame the tiger.
-            for(float xx:{55.f,124.f}) {
-                juce::Path bolt;bolt.startNewSubPath(xx,78);bolt.lineTo(xx+27,78);
-                bolt.lineTo(xx+14,110);bolt.quadraticTo(xx+48,117,xx-2,171);
-                bolt.quadraticTo(xx+24,114,xx-3,132);bolt.lineTo(xx+12,89);bolt.lineTo(xx,89);
-                bolt.closeSubPath();g.setColour(Colour(0xff070609));g.fillPath(bolt);
-                g.setColour(Colour(0x554d5159));g.strokePath(bolt,juce::PathStrokeType(.9f));
-            }
             legend(g,"9 V",{80,14,40,10},9,Colour(0xff8c8987));break;
         default:break;
     }

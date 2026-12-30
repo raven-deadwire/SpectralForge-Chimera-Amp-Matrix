@@ -179,6 +179,10 @@ void ChimeraLookAndFeel::drawLinearSlider(juce::Graphics& g,int x,int y,int widt
 }
 void ChimeraLookAndFeel::drawRotarySlider(juce::Graphics& g,int x,int y,int width,int height,float value,float start,float end,juce::Slider& slider)
 {
+    if(bool(slider.getProperties()["postDial"])) {
+        spectralforge::postHardware::Look::dial(g,{float(x),float(y),float(width),float(height)},slider,value);
+        return;
+    }
     if(slider.getComponentID().startsWith("easy.knob.") ||
        (studio && (slider.findParentComponentOfClass<AmpNativePanel>()!=nullptr || slider.getName()=="Input gain"
                    || slider.getName()=="Output gain" || slider.getName()=="Transpose semitones"))) {
@@ -924,7 +928,7 @@ void ChimeraEditor::refreshMeters()
         lanes[0].cabStatus.setText("GR "+juce::String(processor.lowCompMeter(),1)+" dB | DRIVE 0 | "+lanes[0].status,juce::dontSendNotification);
         repaintDesign({37,732,336,5});
     }
-    if(page==2)for(int p=3;p<6;++p)if(postMeterKeys[(size_t)p-3].update(meterKey(processor.postModuleLevel(p))))repaintDesign({315,rackRowY(p)+13,140,38});
+    if(page==2)for(int p=3;p<6;++p)if(postMeterKeys[(size_t)p-3].update(meterKey(processor.postModuleLevel(p))))repaintDesign(spectralforge::postHardware::meter(296,float(rackRowY(p))).toNearestInt().expanded(2));
 
     const auto cpu="AUDIO "+juce::String(processor.cpuLoad(),1)+"%  |  PEAK "+juce::String(processor.cpuPeakLoad(),1)+"%";
     if(cpuText.update(cpu)){callbackLoad.setText(cpu,juce::dontSendNotification);callbackLoad.setColour(juce::Label::textColourId,processor.cpuPeakLoad()>=100?juce::Colours::salmon:muted);}
@@ -952,6 +956,11 @@ void ChimeraEditor::updateHardwareStyles()
         effect.description.setText(juce::String(info.character).replace(" / ","\n"),juce::dontSendNotification);effect.scope.setText("AFTER RIG MERGE",juce::dontSendNotification);
         if(family==9){effect.labels[0].setText(model==1?"LOW 110 Hz":model==2?"LOW 60 Hz":"LOW 80 Hz",juce::dontSendNotification);effect.labels[4].setText(model==1?"HIGH 12 kHz":model==2?"HIGH 10 kHz":"HIGH 8 kHz",juce::dontSendNotification);}
         for(int position=3;position<6;++position)if(rackOrder[(size_t)position]==(int)family)repaintDesign({20,rackRowY(position),1140,64});
+        const bool motion=family==10 || family==1 || family==2;
+        if(motion) {
+            const int row=family==10?3:family==1?4:5;
+            for(int k=0;k<3;++k)spectralforge::postHardware::layoutMotion(effect.controls[size_t(k)],effect.labels[size_t(k)],int(family),model,k,20,rackRowY(row));
+        }
         const bool pedal=family==0 || (family>=3 && family<=6);
         const auto hardware=pedal ? spectralforge::art::pedalStyle((int)family,model) : spectralforge::art::rackStyle((int)family,model);
         const auto labelInk=hardware.brightFace ? juce::Colour(0xff202923) : ink;
@@ -962,6 +971,14 @@ void ChimeraEditor::updateHardwareStyles()
         effect.description.setColour(juce::Label::textColourId,ink);
         effect.enabled.getProperties().set("brightFace",hardware.brightFace);
         for(size_t k=0;k<effect.controls.size();++k) {
+            if(motion) {
+                auto& slider=effect.controls[k];
+                slider.getProperties().set("postDial",true);
+                apply(slider,spectralforge::postMotion::style(spectralforge::postMotion::plan(int(family),model)),false);
+                effect.labels[k].setColour(juce::Label::textColourId,ink);
+                effect.labels[k].setColour(juce::Label::backgroundColourId,juce::Colours::transparentBlack);
+                continue;
+            }
             int knob=hardware.knobStyle;
             if(knob==8)knob=k==0 ? 6 : 5;
             else if(knob==5)knob=k%3==0 ? 5 : k%3==1 ? 7 : 0;
@@ -1143,11 +1160,11 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
             const float y=float(rackRowY(position));const int family=rackOrder[(size_t)position];const auto& effect=effects[(size_t)family];
             if(rowShowsSecond(position) || !g.clipRegionIntersects({20,(int)y,1140,64}))continue;   // the second slot's row draws itself
             g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(20,y,1140,64,4);
-            spectralforge::art::compactRack(g,{296,y,864,64},family,effect.model.getSelectedId()-1);
+            spectralforge::postHardware::rack(g,{296,y,864,64},family,effect.model.getSelectedId()-1);
             g.setColour(juce::Colour(spectralforge::modelInfo(family,effect.model.getSelectedId()-1).colour).withAlpha(.85f));g.fillRect(28.f,y+8,2.f,46.f);
             g.setColour(effect.enabled.getToggleState()?juce::Colour(0xffa5c1a0):line);g.fillEllipse(36,y+26,5,5);
             const float level=processor.postModuleLevel(position);
-            const auto meterBox=spectralforge::art::compactRackMeterWindow(296.f,y);
+            const auto meterBox=spectralforge::postHardware::meter(296.f,y);
             spectralforge::art::rackPhysicalMeter(g,meterBox);
             text(g,juce::String(juce::Decibels::gainToDecibels(level,-60.f),1)+" dBFS",(int)meterBox.getX()+4,(int)y+17,(int)meterBox.getWidth()-8,14,8.5f,ink,juce::Justification::centred);
             const float amount=juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(level,-60.f)+60.f)/60.f);
@@ -1282,10 +1299,12 @@ void ChimeraEditor::layoutControls()
         auto& effect=effects[(size_t)rackOrder[(size_t)position]];const int y=rackRowY(position);
         // The header leaves x 166-232 to the slot 1-4 switch.
         effect.header.setBounds(48,y+2,116,19);effect.model.setBounds(48,y+23,182,24);effect.scope.setBounds(48,y+47,182,15);effect.enabled.setBounds(241,y+13,43,25);effect.expand.setBounds(241,y+42,43,19);
-        int count=0;for(auto& attachment:effect.attachments)if(attachment)++count;const int cell=692/count;
-        for(int k=0;k<count;++k){const int controlWidth=juce::jmin(144,cell-7),x=458+k*cell+(cell-controlWidth)/2;effect.labels[(size_t)k].setBounds(x,y+2,controlWidth,16);effect.controls[(size_t)k].setTextBoxStyle(juce::Slider::TextBoxRight,false,68,22);effect.controls[(size_t)k].setBounds(x,y+17,controlWidth,45);}
+        for(int k=0;k<3;++k) {
+            effect.controls[size_t(k)].setTextBoxStyle(juce::Slider::TextBoxRight,false,68,22);
+            spectralforge::postHardware::layoutMotion(effect.controls[size_t(k)],effect.labels[size_t(k)],rackOrder[size_t(position)],effect.model.getSelectedId()-1,k,20,y);
+        }
     }
-    delaySync.setBounds(spectralforge::art::compactRackSyncBounds(296,rackRowY(4)));
+    delaySync.setBounds(spectralforge::postHardware::syncBounds(296,rackRowY(4)));
     diVoice.setBounds(32,616,60,20);lowAmpMix.setBounds(90,615,158,23);diNote.setVisible(false);
     lowCompLabel.setBounds(253,616,43,20);lowComp.setSliderStyle(juce::Slider::LinearHorizontal);lowComp.setTextBoxStyle(juce::Slider::TextBoxRight,false,37,20);lowComp.setBounds(296,615,82,23);
     const bool matrix=lastMode==2,split=matrix || (lastMode==1 && lastDualCross); const int count=lastMode==0 ? 1 : lastMode==1 ? 2 : 3;

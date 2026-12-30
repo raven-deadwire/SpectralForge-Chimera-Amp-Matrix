@@ -56,7 +56,7 @@ inline constexpr std::array<PedalMenuEntry,pedalModelCount> pedalMenuEntries{{
     {"Power Wah",PedalMenuKind::wah},
     {"Bass Synth",PedalMenuKind::pitch},
     {"Dreadful Peril",PedalMenuKind::distortion},
-    {"Seven EQ",PedalMenuKind::equalizer},
+    {"7th One",PedalMenuKind::equalizer},
     {"Q 535",PedalMenuKind::wah},
     {"Octave Fuzz",PedalMenuKind::fuzz},
     {"Violet Rage",PedalMenuKind::distortion},

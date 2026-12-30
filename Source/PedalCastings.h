@@ -50,6 +50,7 @@ inline Path contour(Rect r,Shape shape,int model) {
         }
         case Shape::treadle: {
             if(sideWah(model))return classicWah::outline(r,model);
+            if(model==51)return redArc::outline(r);
             p.addRoundedRectangle(r,model==43?2.8f:3.5f);
             break;
         }
@@ -209,7 +210,7 @@ inline void paintCasting(juce::Graphics& g,int model,const Layout& l,const juce:
         g.setColour(Colour(0x4b050302));
         g.fillPath(contour(body.expanded(spread).translated(1.f,2.6f),shape,model));
     }
-    if(shape!=Shape::treadle)jacks(g,body);
+    if(shape!=Shape::treadle && model!=22)jacks(g,body);
     const float x=top.getX(),y=top.getY(),right=top.getRight(),bottom=top.getBottom();
     // Cast wall, exposed metal along the lower seam and a dark gasket.
     Gradient wall(base.darker(1.25f),x,y,base.darker(2.6f),right,y,false);

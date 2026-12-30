@@ -1,4 +1,4 @@
-# PRE Expansion B 1.5 — Seven EQ, Multi Wah, Octave Fuzz, Violet Rage, Fire Drake, Pitch Bend
+# PRE Expansion B 1.5 — 7th One, Multi Wah, Octave Fuzz, Violet Rage, Fire Drake, Pitch Bend
 
 Status: **all six models implemented on `claude/pre-expansion-b`**
 (based on `claude/pre-paraeq`), covered by `ChimeraPedalExpansionTests`.
@@ -24,7 +24,7 @@ releasing Expansion A first and B later moves no host index (tested: every
 version-16 index precedes every version-17 index). Each further Expansion B
 model is one catalog entry, one DSP branch and its tests.
 
-## 2. Seven EQ (model 46, `pre.seveneq`)
+## 2. 7th One (model 46, `pre.seveneq`)
 
 Reference: BOSS GE-7. Public specification used (retailer listings: Full
 Compass, Fair Deal Music, Musicmatter, Adorama):
@@ -125,7 +125,7 @@ algorithmic equivalence.
 | Hardware (published) | Chimera |
 |---|---|
 | One selector: 10 Whammy, 9 Harmony, 2 Detune settings | SETTING with 21 entries in that split |
-| Interval names | Host order: 2 OCT UP, OCT UP, 5TH UP, 4TH UP, 2ND DN, 4TH DN, 5TH DN, OCT DN, 2 OCT DN, DIVE BOMB; harmony pairs 2ND–3RD UP, b3–3RD UP, 3RD–4TH UP, 4TH–5TH UP, 5TH–6TH UP, 5TH–7TH UP, 4TH–3RD DN, 5TH–4TH DN, OCT DN–OCT UP; DETUNE SHALLOW / DEEP. The printed harmony bank runs bottom to top in this order. |
+| Interval names | Host order: 2 OCT UP, OCT UP, 5TH UP, 4TH UP, 2ND DN, 4TH DN, 5TH DN, OCT DN, 2 OCT DN, DIVE BOMB; harmony pairs 2ND–3RD UP, b3–3RD UP, 3RD–4TH UP, 4TH–5TH UP, 5TH–6TH UP, 5TH–7TH UP, 4TH–3RD DN, 5TH–4TH DN, OCT DN–OCT UP; DETUNE SHALLOW / DEEP. On Red Arc the three-by-three harmony bank reads from the lower right to the upper left in this order. |
 | Treadle sets the bend | TREADLE: Whammy heel unison → toe interval (shifted signal only); Harmony heel first → toe second interval over the dry signal; Detune heel 0 → toe the detune, over dry |
 | CLASSIC (single notes) / CHORDS switch | Base window 25 ms / 60 ms; the change fades the shifted signal out and in (5 ms) |
 | The manual describes a three-octave dive. Detune offsets and algorithm are implementation choices. | DIVE BOMB −36 semitones; detune −10 / −25 cents; two crossfaded delay taps (sine² windows) |
@@ -193,7 +193,7 @@ allocation (the delay lines are sized in `prepare`).
   period windows (taps half a period out of phase) up to 3.8 % peak error;
   hence the even-period windows.
 - 440 appended parameters in total (Expansion A 225 at version 16, then
-  Seven EQ 45, Multi Wah 30, Octave Fuzz 50, Violet Rage 35, Fire Drake 35
+  7th One 45, Multi Wah 30, Octave Fuzz 50, Violet Rage 35, Fire Drake 35
   and Pitch Bend 20 at version 17).
 
 ## 9. Not done

@@ -197,6 +197,16 @@ inline void lowOverview(ChimeraProcessor& processor,ChimeraEditor& editor,juce::
     }
     editor.setSize(1180,780);settle();
 }
+inline void checkPostSurface(juce::Component& panel) {
+    std::vector<NativeControlView*> controls;views(panel,controls);
+    for(auto* a:controls)if(a->isVisible()) {
+        const auto r=a->getBounds();
+        require(!r.isEmpty() && a->getParentComponent()->getLocalBounds().contains(r),"POST control outside its hardware");
+        for(auto* b:controls)if(a!=b && b->isVisible() && a->getParentComponent()==b->getParentComponent())
+            require(!r.intersects(b->getBounds()),"Overlapping POST controls");
+    }
+}
+
 inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Component& canvas,const juce::File& directory) {
     tab(canvas,"POST");int cases=0;
     for(int scale=0;scale<2;++scale) {
@@ -230,6 +240,21 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 }
                 auto* modelBox=find<juce::ComboBox>(*panel,spectralforge::postNativeModelID(section));require(modelBox && modelBox->getSelectedId()==model+1,"POST ALL opened the wrong model");
                 postModelPresentation(*panel,section,model);
+                checkPostSurface(*compact);checkPostSurface(*panel);
+                const auto face=spectralforge::outboard::layout(section,model);
+                if(section==0 && model==1) {
+                    auto* plate=find<spectralforge::outboard::Surface>(*panel,"postNativeControls0");
+                    require(plate,"Missing outboard surface");
+                    const auto glass=plate->box(face.vu).reduced(12);
+                    const auto image=plate->createComponentSnapshot(glass);
+                    const auto lit=image.getPixelAt(image.getWidth()/4,image.getHeight()*3/4);
+                    require(lit.getBrightness()>.45f,"The shadow opacity has darkened the VU panel");
+                }
+                for(int c=0;c<spec.controlCount;++c) {
+                    const auto cell=face.controls[size_t(c)];
+                    require(face.body.contains(cell) && !cell.intersects(face.vu) && !cell.intersects(face.meter)
+                            && !cell.intersects(face.title),"Outboard control obscures printed panel or live meter");
+                }
                 std::vector<NativeControlView*> all;views(*panel,all);require((int)all.size()==spec.controlCount+2,"POST ALL omitted original controls or software trim/level");
                 for(auto* view:all){require(view->isVisible(),"POST ALL contains a hidden original control");inside(*panel,*view,"POST ALL control exceeds the expanded panel");}
                 for(int c=0;c<spec.controlCount;++c) {
@@ -270,6 +295,13 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 model->setSelectedId(choice+1,juce::sendNotificationSync);settle(35);
                 require(model->getText()==spectralforge::effectFamilyMenuName(family,choice),"Time/modulation ALL model list exposes a hardware name");
                 publicNameTests::componentText(panel,"time/modulation detail panel");
+                checkPostSurface(panel);
+                std::array<bool,3> occupied{};
+                for(int i=0;i<3;++i) {
+                    const int column=spectralforge::postMotion::compactPosition(family,choice,i);
+                    require(juce::isPositiveAndBelow(column,3) && !occupied[size_t(column)],"Invalid or overlapping POST overview column");
+                    occupied[size_t(column)]=true;
+                }
                 require(spectralforge::effectSelectedModel(family,processor.parameters().getRawParameterValue(spectralforge::modelFamilies[(size_t)family].parameter)->load(),
                             processor.parameters().getRawParameterValue(spectralforge::effectExtensionID(family))->load())==choice,"Time/modulation ALL model callback is disconnected");
             }
@@ -695,6 +727,14 @@ inline void dynamicsEditors(const juce::File& directory,bool queueStress=false) 
             "Native dynamics editor destruction retained analyzer capture");
     std::cout<<"PASS native dynamics: 5 PRE compressor models with stable reordered owners / "<<preCases
              <<" control cases, 3 POST models / "<<postCases<<" original control cases plus trim/level, Matrix LOW compression/blend, real IN/OUT spectra, inactive native/legacy isolation, scrollable controls, frozen source invalidation, navigation without parameter writes or gestures, and 75/100/125/150 percent layouts\n";
+}
+inline void runPost(const juce::File& directory) {
+    auto processor=std::make_unique<ChimeraProcessor>();
+    auto editor=std::make_unique<ChimeraEditor>(*processor);
+    editor->setEasyMode(false);
+    auto* canvas=editorSurface(*editor);require(canvas,"POST canvas missing");
+    const int cases=postPanels(*processor,*editor,*canvas,directory);
+    std::cout<<"PASS POST rack: 18 outboard models / "<<cases<<" control checks plus 21 modulation, delay and reverb models at 100/75%\n";
 }
 inline void run(const juce::File& directory){
     auto storage=std::make_unique<ChimeraProcessor>();auto& processor=*storage;

@@ -1,5 +1,6 @@
 #pragma once
 #include "PedalStudioHardware.h"
+#include "PedalLettering.h"
 #include "PedalCastings.h"
 #include <ChimeraArtworkData.h>
 #include <optional>
@@ -13,7 +14,7 @@ struct Artwork {
     using Pixels=Image::BitmapData;
     Image deck=juce::ImageFileFormat::loadFrom(ChimeraArtworkData::preboard_png,ChimeraArtworkData::preboard_pngSize);
     Image metal=juce::ImageFileFormat::loadFrom(ChimeraArtworkData::prepedals_png,ChimeraArtworkData::prepedals_pngSize);
-    Image a,b,c,cthulhu;
+    Image a,b,c,cthulhu,mammoth;
     struct Face {Image plate,stamp,mixerFinish;};
     std::array<Face,pedalModelCount> cache;
     std::array<Face,pedalModelCount> compactCache;
@@ -27,6 +28,7 @@ struct Artwork {
             case Sheet::a:return load(a,preprintA_png,preprintA_pngSize);
             case Sheet::b:return load(b,preprintB_png,preprintB_pngSize);
             case Sheet::c:return load(c,preprintC_png,preprintC_pngSize);
+            case Sheet::mammoth:return load(mammoth,premammoth_png,premammoth_pngSize);
             case Sheet::cthulhu:return load(cthulhu,precthulhu_png,precthulhu_pngSize);
             case Sheet::fuzz:case Sheet::none:break;
         }
@@ -132,7 +134,13 @@ struct Artwork {
             const int resolution=model==17?3:2;
             const auto size=canvas(model,compact);
             item.plate=Image(Image::ARGB,size.getWidth()*resolution,size.getHeight()*resolution,true,juce::SoftwareImageType{});
-            const auto stamp=printedTread(model) && model!=51?rockerPrint(model):engraving(model);
+            auto stamp=printedTread(model) && model!=51?rockerPrint(model):engraving(model);
+            // Keep engraving() at the registered print size. Release the
+            // large original only after its pixel view has gone out of scope.
+            if(design(model).sheet==Sheet::mammoth) {
+                mammoth=Image{};
+                stamp=stamp.rescaled(324,243,juce::Graphics::highResamplingQuality);
+            }
             {
                 juce::Graphics layer(item.plate);
                 layer.addTransform(juce::AffineTransform::scale(float(resolution)));
@@ -205,30 +213,14 @@ struct FaceLook final : juce::LookAndFeel_V4 {
             return;
         }
         g.setColour(print(model));
-        const auto name=box.getText().toUpperCase();
-        if(model==51) {
-            redArc::title(g,area.toFloat(),name);
-            return;
-        }
-        if(sideWah(model)) {
-            auto lettering=juce::Font(juce::FontOptions(float(height)*(model==30?.91f:1.06f),juce::Font::bold));
-            lettering.setExtraKerningFactor(model==30?.075f:.12f);
-            g.setFont(lettering);g.drawFittedText(name,area.reduced(1,0),juce::Justification::centred,1,.55f);
-            return;
-        }
+        const auto name=box.getText();
         if(model==43) {
             auto type=juce::Font(juce::FontOptions(float(height)*.93f,juce::Font::bold));
             type.setExtraKerningFactor(.115f);
-            g.setFont(type);g.drawFittedText(name,area.reduced(2,0),juce::Justification::centred,1,.5f);
+            g.setFont(type);g.drawFittedText(name.toUpperCase(),area.reduced(2,0),juce::Justification::centred,1,.5f);
             return;
         }
-        const auto font=juce::Font(juce::FontOptions(juce::jmin(19.f,float(height)*.88f),juce::Font::bold));
-        const float pixels=juce::jmax(1.f,juce::GlyphArrangement::getStringWidth(font,name));
-        const float scale=juce::jmin(.77f,juce::jmax(1.f,float(width)-8.f)/pixels);
-        g.setFont(font.withHorizontalScale(scale));
-        const int margin=juce::jmax(0,(width-juce::roundToInt(pixels*scale))/2-6);
-        g.drawText(name,area,juce::Justification::centred,false);
-        if(margin>5)for(int x:{0,width-margin})g.fillRect(x,height/2-1,margin,2);
+        wordmark(g,area.toFloat(),model,name,print(model));
     }
 };
 } // namespace spectralforge::pedalStudio

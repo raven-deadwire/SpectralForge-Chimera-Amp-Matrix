@@ -5,6 +5,7 @@
 #include "HardwareArtwork.h"
 #include "KnobInteraction.h"
 #include "PostSlots.h"
+#include "PostRackSurface.h"
 #include <functional>
 
 // POST second slots on the POST page (docs/POST_SECOND_SLOTS.md).
@@ -107,11 +108,11 @@ public:
     void paint(juce::Graphics& g) override {
         const float w = float(getWidth());const int m = selectedModel();
         g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(0, 0, w, 64, 4);
-        art::compactRack(g, {276, 0, w - 276, 64}, family, m);
+        postHardware::rack(g, {276, 0, w - 276, 64}, family, m);
         g.setColour(juce::Colour(modelInfo(family, m).colour).withAlpha(.85f));g.fillRect(8.f, 8.f, 2.f, 46.f);
         g.setColour(enabled.getToggleState() ? lit : line);g.fillEllipse(16, 26, 5, 5);
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
-        const auto meterBox=art::compactRackMeterWindow(276.f,0.f);
+        const auto meterBox=postHardware::meter(276.f,0.f);
         art::rackPhysicalMeter(g,meterBox);
         g.setColour(ink);g.setFont(juce::FontOptions(8.5f));
         g.drawText(juce::String(juce::Decibels::gainToDecibels(level,-60.f),1) + " dBFS",
@@ -122,12 +123,8 @@ public:
     }
     void resized() override {
         header.setBounds(28, 2, 116, 19);model.setBounds(28, 23, 182, 24);scope.setBounds(28, 47, 182, 15);
-        enabled.setBounds(221, 13, 43, 25);expand.setBounds(221, 42, 43, 19);sync.setBounds(art::compactRackSyncBounds(276,0));
-        const int cell = 692 / 3;
-        for (int k = 0; k < 3; ++k) {
-            const int controlWidth = juce::jmin(144, cell - 7), x = 438 + k * cell + (cell - controlWidth) / 2;
-            labels[size_t(k)].setBounds(x, 2, controlWidth, 16);controls[size_t(k)].setBounds(x, 17, controlWidth, 45);
-        }
+        enabled.setBounds(221, 13, 43, 25);expand.setBounds(221, 42, 43, 19);sync.setBounds(postHardware::syncBounds(276,0));
+        for(int k=0;k<3;++k)postHardware::layoutMotion(controls[size_t(k)],labels[size_t(k)],family,selectedModel(),k,0,0);
     }
 private:
     ChimeraProcessor& processor;int family{}, slot{1};int shownModel{-1};
@@ -139,18 +136,17 @@ private:
     float shownLevel{-1};bool shownOn{};
     void refreshStyle() {
         const int m = selectedModel();if (m == shownModel) return;shownModel = m;
-        const auto hardware = art::rackStyle(family, m);
+        const int knob=postMotion::style(postMotion::plan(family,m));
         model.setTooltip(juce::String(effectFamilyMenuName(family, m)) + "\n" + juce::String(modelInfo(family, m).character) + "\nSlot " + juce::String(slot + 1) + ", applied after rig merge.");
         for (size_t k = 0; k < controls.size(); ++k) {
-            int knob = hardware.knobStyle;
-            if (knob == 8) knob = k == 0 ? 6 : 5;
-            else if (knob == 5) knob = k % 3 == 0 ? 5 : k % 3 == 1 ? 7 : 0;
-            controls[k].getProperties().set("knobStyle", knob);controls[k].getProperties().set("brightFace", hardware.brightFace);
-            controls[k].setColour(juce::Slider::textBoxTextColourId, hardware.brightFace ? juce::Colour(0xff202923) : ink);
-            controls[k].setColour(juce::Slider::textBoxBackgroundColourId, hardware.brightFace ? juce::Colour(0xffeae5d9).withAlpha(.67f) : background.withAlpha(.8f));
-            labels[k].setColour(juce::Label::textColourId, hardware.brightFace ? juce::Colour(0xff202923) : ink);
-            labels[k].setColour(juce::Label::backgroundColourId, hardware.brightFace ? juce::Colour(0xffeae5d9).withAlpha(.90f) : background.withAlpha(.88f));
+            controls[k].getProperties().set("postDial",true);
+            controls[k].getProperties().set("knobStyle",knob);
+            controls[k].setColour(juce::Slider::textBoxTextColourId,ink);
+            controls[k].setColour(juce::Slider::textBoxBackgroundColourId,background.withAlpha(.8f));
+            labels[k].setColour(juce::Label::textColourId,ink);
+            labels[k].setColour(juce::Label::backgroundColourId,juce::Colours::transparentBlack);
         }
+        resized();
         repaint();
     }
     void timerCallback() override {
@@ -159,7 +155,7 @@ private:
         if (family == 1) { controls[0].setEnabled(!sync.getToggleState());controls[0].updateText(); }
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
         const float shown = std::round(juce::Decibels::gainToDecibels(level, -60.f) * 10.f);
-        if (shown != shownLevel || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(0, 0, 437, 64); }
+        if (shown != shownLevel || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(postHardware::meter(276,0).toNearestInt().expanded(2)); }
     }
 };
 } // namespace spectralforge::postSlotUI

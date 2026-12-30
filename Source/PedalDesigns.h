@@ -5,7 +5,7 @@
 namespace spectralforge::pedalStudio {
 // One registered print per stable model. The white/red/black separations have
 // hand-trimmed bounds. No slot number, bank or parameter chooses the artwork.
-enum class Sheet { none, a, fuzz, b, c, cthulhu };
+enum class Sheet { none, a, fuzz, b, c, cthulhu, mammoth };
 enum class Knob { black, ivory, brass, chrome, blue, red, amber, oxblood };
 struct Design {
     const char* motif;
@@ -38,7 +38,7 @@ inline constexpr std::array<Design,pedalModelCount> designs{{
     {"raven",Sheet::fuzz,43,282,373,600,0xeae7dd,0x161718,0xb92623,Knob::black},
     {"ouroboros",Sheet::fuzz,439,278,746,584,0x95120d,0xffdf9c,0x2b1917,Knob::black},
     {"wolf",Sheet::fuzz,809,265,1139,609,0xc0bdb1,0x1c1c1a,0x5d584d,Knob::black},
-    {"ram",Sheet::fuzz,1188,339,1519,602,0xc7c6bb,0x151820,0xf6bc2d,Knob::black},
+    {"woolly mammoth",Sheet::mammoth,0,0,1448,1086,0xc7c6bb,0x151820,0xf6bc2d,Knob::black},
     {"twin serpents",Sheet::fuzz,1577,331,1909,606,0x175732,0xa3f5ed,0xfe723b,Knob::black},
     // Boost
     {"swan",Sheet::b,0,0,385,264,0xf7f6ee,0x151618,0x273340,Knob::black},
