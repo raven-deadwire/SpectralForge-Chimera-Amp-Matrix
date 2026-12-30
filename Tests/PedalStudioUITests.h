@@ -45,46 +45,82 @@ inline int secondarySwitch(int model) {
     }
 }
 
+using Models=std::array<int,spectralforge::pedalBoardCapacity>;
+inline int opposite(int i) {
+    return (i+spectralforge::pedalParallelSplit)%spectralforge::pedalBoardCapacity;
+}
+inline juce::Rectangle<int> expectedSlot(int i,int model,int across) {
+    using spectralforge::pedalStudio::shell;
+    if(!model && treadle(across))return {};
+    return treadle(model) && !across?shell(i).getUnion(shell(opposite(i))):shell(i);
+}
+inline bool naturalAspect(int model,juce::Rectangle<int> body) {
+    // Length / width, with a little room for bezels and the fitted scale.
+    if(body.isEmpty())return false;
+    const auto ratio=double(body.getHeight())/body.getWidth();
+    if(model==43)return ratio>=1.50 && ratio<=1.90;
+    if(model==51)return ratio>=1.40 && ratio<=1.85;
+    return ratio>=2.20 && ratio<=2.65;
+}
 inline void checkArrangements() {
     using namespace spectralforge;
     using namespace spectralforge::pedalStudio;
-    // Include odd widths, a 200-unit graphic EQ and an empty, selectable bay.
-    constexpr std::array<int,pedalBoardCapacity> ordinary{19,31,40,24,0,45,46,49,20,48};
-    const juce::Rectangle<int> workspace(0,0,1180,662);
-    for(unsigned mask=0;mask<(1u<<ordinary.size());++mask) {
-        auto models=ordinary;
-        for(size_t i=0;i<models.size();++i)if(mask&(1u<<i))models[i]=rockers[i%rockers.size()];
+    static_assert(pedalBoardCapacity==10 && pedalParallelSplit==5);
+    const Bounds workspace(0,0,1180,662);
+    constexpr Models ordinary{19,31,40,24,15,45,46,49,20,48};
+    for(int i=0;i<pedalBoardCapacity;++i) {
+        const auto cell=shell(i);
+        require(workspace.contains(cell) && !cell.isEmpty(),"Empty cell outside the board");
+        require(cell.getX()==shell(opposite(i)).getX() && cell.getWidth()==shell(opposite(i)).getWidth(),
+                "Top and bottom slots do not share their column");
+        if(i%pedalParallelSplit)require(shell(i-1).getRight()<=cell.getX(),"Columns out of order");
+    }
+    // Exhaust every occupancy pattern, including previously saved dense boards
+    // and a free slot away from the rocker. Never stretch a row to six cells.
+    int patterns=1;
+    for(int i=0;i<pedalBoardCapacity;++i)patterns*=3;
+    for(int mask=0;mask<patterns;++mask) {
+        Models models{};
+        int bits=mask;
+        for(size_t i=0;i<models.size();++i,bits/=3)
+            models[i]=bits%3==0?0:bits%3==1?ordinary[i]:rockers[i%rockers.size()];
         const auto slots=arrange(models);
-        for(size_t i=0;i<slots.size();++i) {
-            const auto check=[&](bool valid,const char* message) {
-                if(!valid)throw std::runtime_error("PRE mask "+std::to_string(mask)+", slot "+std::to_string(i+1)+": "+message);
-            };
-            const auto slot=slots[i];
-            const int model=models[i];
-            check(!slot.isEmpty() && workspace.contains(slot),"slot outside board");
-            for(size_t j=0;j<i;++j)check(!slots[j].intersects(slot),"slots overlap");
-            if(i%pedalParallelSplit)check(slots[i-1].getRight()<=slot.getX(),"signal order reversed");
-            const auto drawing=layout(model);
-            const auto map=[&](Bounds part){return project(slot,part,model);};
-            const auto body=map(drawing.body);
-            check(!body.isEmpty() && slot.contains(body),"body outside slot");
-            for(int row=0;row<2;++row) {
-                const int y=shell(row*pedalParallelSplit).getCentreY();
-                check(body.contains(body.getCentreX(),y)==(treadle(model) || int(i)/pedalParallelSplit==row),
-                      "wrong occupied rows");
-            }
-            std::vector<Bounds> occupied;
-            const auto place=[&](Bounds part) {
-                const auto r=map(part);
-                check(!r.isEmpty() && body.contains(r),"part vanished or escaped its body");
-                for(const auto other:occupied)check(!other.intersects(r),"projected parts overlap");
-                occupied.push_back(r);
-            };
-            place(drawing.name);
-            if(model==0)continue;
-            place(drawing.foot);place(drawing.led);place(drawing.art);
-            for(int k=0;k<frontCount(model);++k)place(drawing.controls[size_t(k)].area);
+        int used=0;
+        for(int i=0;i<pedalBoardCapacity;++i) {
+            const auto slot=slots[size_t(i)];
+            const auto expected=expectedSlot(i,models[size_t(i)],models[size_t(opposite(i))]);
+            if(slot!=expected)
+                throw std::runtime_error("PRE grid mask "+std::to_string(mask)+", wrong footprint in slot "+std::to_string(i+1));
+            if(!slot.isEmpty())used+=slot.getHeight()>shell(i).getHeight()?2:1;
         }
+        require(used==pedalBoardCapacity,"A rocker created or removed a physical cell");
+    }
+    // Each model has only two possible local projections, regardless of which
+    // other columns are occupied. Exercise both sides of the board.
+    for(int model=0;model<pedalModelCount;++model)for(int i:{0,9})for(int across:{0,19}) {
+        Models models{};
+        models[size_t(i)]=model;models[size_t(opposite(i))]=across;
+        const auto slot=arrange(models)[size_t(i)];
+        const auto drawing=layout(model,treadle(model) && across!=0);
+        const auto map=[&](Bounds part){return project(slot,part,model);};
+        const auto body=map(drawing.body);
+        require(!body.isEmpty() && slot.contains(body),"PRE casting outside projected slot");
+        for(int row=0;row<2;++row) {
+            const int y=shell(row*pedalParallelSplit).getCentreY();
+            const bool onRow=row==i/pedalParallelSplit || (treadle(model) && !across);
+            require(body.contains(body.getCentreX(),y)==onRow,"Wrong number of occupied PRE rows");
+        }
+        std::vector<Bounds> occupied;
+        const auto place=[&](Bounds part) {
+            const auto r=map(part);
+            require(!r.isEmpty() && body.contains(r),"Part vanished or escaped its body");
+            for(const auto other:occupied)require(!other.intersects(r),"Projected parts overlap");
+            occupied.push_back(r);
+        };
+        place(drawing.name);
+        if(model==0)continue;
+        place(drawing.foot);place(drawing.led);place(drawing.art);
+        for(int k=0;k<frontCount(model);++k)place(drawing.controls[size_t(k)].area);
     }
 }
 
@@ -109,8 +145,8 @@ inline void checkMotifs() {
             throw std::runtime_error("Missing or reused PRE motif for model "+std::to_string(model));
         const auto physical=layout(model);
         const juce::Rectangle<int> cell(0,0,200,treadle(model)?530:242);
-        require(cell.contains(physical.body) && (physical.body.getHeight()>400)==treadle(model),
-                "PRE casting has the wrong footprint");
+        require(cell.contains(physical.body),"PRE casting has the wrong footprint");
+        if(treadle(model))require(naturalAspect(model,physical.body),"Unnatural treadle proportions");
         std::vector<Bounds> parts;
         const auto place=[&](Bounds r){
             if(r.isEmpty() || !physical.body.contains(r))
@@ -140,6 +176,29 @@ inline void checkMotifs() {
         const auto stamp=artwork.engraving(model);
         if(!stamp.isValid() || stamp.getWidth()!=d.right-d.left || stamp.getHeight()!=d.bottom-d.top)
             throw std::runtime_error("Missing or clipped PRE artwork for model "+std::to_string(model));
+        if(model==17) {
+            // Check the finished plate. The selector thumbnail alone cannot
+            // tell us if the serpent still surrounds all of the hardware.
+            const auto& plate=artwork.face(model).plate;
+            const Artwork::Pixels face(plate,Artwork::Pixels::readOnly);
+            const float scale=float(face.width)/200.f;
+            const auto centre=physical.body.toFloat().withTrimmedBottom(4.f).getCentre();
+            std::array<int,8> rim{};
+            int inner=0;
+            for(int y=0;y<face.height;++y)for(int x=0;x<face.width;++x) {
+                const auto ink=face.getPixelColour(x,y);
+                if(ink.getGreen()<135 || ink.getRed()<185)continue;
+                const float dx=(float(x)+.5f)/scale-centre.x,dy=(float(y)+.5f)/scale-centre.y;
+                const float radius=std::sqrt(dx*dx+dy*dy);
+                if(radius<48.f)++inner;
+                if(radius>=65.f && radius<=90.f) {
+                    const float turn=std::atan2(dy,dx)/juce::MathConstants<float>::pi;
+                    ++rim[size_t(juce::jlimit(0,7,int((turn+1.f)*4.f)))];
+                }
+            }
+            require(*std::min_element(rim.begin(),rim.end())>100 && inner<100,
+                    "Full Circle must keep the gold print on the rim and the control field clear");
+        }
         // Ignore pigment, case colour and source resolution. A recoloured
         // illustration still has the same ink silhouette.
         const juce::Image::BitmapData pixels(stamp,juce::Image::BitmapData::readOnly);
@@ -210,11 +269,12 @@ inline std::vector<juce::Slider*> checkPhysicalCard(PedalBoardPanel& board,int p
     };
     const auto cell=board.studioSlotBounds(position),face=board.studioFaceBounds(position);
     const auto grip=board.dragHandleBounds(position);
-    const auto physical=spectralforge::pedalStudio::layout(model);
+    const bool compact=treadle(model) && cell.getHeight()==spectralforge::pedalStudio::shell(position).getHeight();
+    const auto physical=spectralforge::pedalStudio::layout(model,compact);
     const auto projected=[&](juce::Rectangle<int> part){return spectralforge::pedalStudio::project(cell,part,model);};
     check(board.isStudio() && board.getLocalBounds().contains(cell) && cell.contains(face),"case outside its slot");
     check(face==projected(physical.body) && grip==projected(physical.art),"case or illustration does not match the model");
-    check(treadle(model)?face.getHeight()>400:face.getHeight()<=242,"wrong number of rows");
+    if(treadle(model) && !compact)check(naturalAspect(model,face),"rocker is stretched or squashed");
     check(face.contains(grip) && board.getComponentAt(grip.getCentre())==&board,"drag grip missing or blocked");
     const auto suffix=juce::String(position);
     auto* selector=dynamic_cast<PedalSelector*>(board.findChildWithID("boardModelAt"+suffix));
@@ -253,7 +313,7 @@ inline std::vector<juce::Slider*> checkPhysicalCard(PedalBoardPanel& board,int p
             caption && caption->isVisible() && caption->getBounds().intersects(slider->getBounds()))
             check(!caption->hitTest(1,1),"caption intercepts the editable readout");
         check(slider->isEnabled()==spec.controls[size_t(k)].connected,"parameter availability changed");
-        if(k==0 && treadle(model))check(slider->getHeight()>200,"treadle cannot be swept along the rocker");
+        if(k==0 && treadle(model))check(slider->getHeight()>=(compact?110:180),"treadle cannot be swept along the rocker");
         controls.push_back(slider);
     }
     check(int(controls.size())==frontCount(model),"wrong number of live controls");
@@ -271,7 +331,7 @@ inline void exerciseHardware(ChimeraProcessor& p,PedalBoardPanel& board,int owne
     auto& control=static_cast<juce::Component&>(*slider);
     const auto start=control.getLocalBounds().toFloat().getCentre();
     require(board.getComponentAt(control.getPosition()+start.roundToInt())==slider,"Foot control cannot receive a click");
-    const auto end=sweep?start.translated(0.f,-60.f):start;
+    const auto end=sweep?start.translated(0.f,-std::min(60.f,.35f*float(control.getHeight()))):start;
     const auto now=juce::Time::getCurrentTime();
     const auto event=[&](juce::Point<float> point,bool down){
         return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),point,
@@ -339,7 +399,9 @@ inline void checkTreadleRoute(ChimeraProcessor& p) {
             ==spectralforge::pedalBoardCapacity,"One physical pedal no longer maps to one signal position");
     for(int i=0;i<spectralforge::pedalBoardCapacity;++i) {
         const auto* node=graph.find(id(i));
-        require(node && node->section==i && node->active,"Treadle layout displaced or disabled another signal owner");
+        const auto& instance=state.instances[size_t(state.order[size_t(i)])];
+        require(node && node->section==i && node->active==(instance.model!=0 && !instance.bypass),
+                "Treadle layout displaced or disabled another signal owner");
         const bool input=i==0 || (i==spectralforge::pedalParallelSplit && state.parallel);
         require(edge(graph,input?juce::String("transpose"):id(i-1),id(i)),"Treadle layout changed the signal order");
     }
@@ -358,9 +420,11 @@ inline void captureGallery(ChimeraProcessor& p,ChimeraEditor& editor,PedalBoardP
         for(int i=0;i<slots;++i) {
             const auto model=modelAt(i);
             auto* box=find<PedalSelector>(board,"boardModelAt"+juce::String(i));
-            require(box && box->isShowing() && dispatchUntilNative([&]{return box->getSelectedId()==model+1;}),
-                    "PRE gallery still shows the previous model");
-            require(box->getText()==spectralforge::pedalMenuName(model),"Visible pedal selector uses original hardware names");
+            const bool covered=!model && treadle(modelAt(opposite(i)));
+            require(box && dispatchUntilNative([&]{
+                return box->isShowing()!=covered && (covered || box->getSelectedId()==model+1);
+            }),"PRE gallery still shows the previous model");
+            if(!covered)require(box->getText()==spectralforge::pedalMenuName(model),"Visible pedal selector uses original hardware names");
         }
         signalPathTests::capture(editor,directory,"PRE-models-"+juce::String(first).paddedLeft('0',2));
     }
@@ -401,18 +465,36 @@ inline void run(const juce::File& directory) {
         };
         mixerOnly("boardPage1");mixerOnly("boardPage2");
         for(int i=0;i<spectralforge::pedalBoardCapacity;++i) {
-            const auto suffix=juce::String(i);const bool visible=studio || (i>=mixerStart && i<mixerStart+5);
+            const int owner=state.order[size_t(i)],model=state.instances[size_t(owner)].model;
+            const int across=state.instances[size_t(state.order[size_t(opposite(i))])].model;
+            const auto slot=expectedSlot(i,model,across);
+            const bool covered=slot.isEmpty();
+            const bool visible=!covered && (studio || (i>=mixerStart && i<mixerStart+5));
+            const auto suffix=juce::String(i);
+            const auto cell=board->studioSlotBounds(i);
+            if(studio)require(cell==slot,"Studio does not fit the fixed two-by-five grid");
             auto* selector=dynamic_cast<PedalSelector*>(board->findChildWithID("boardModelAt"+suffix));
             require(selector && selector->isShowing()==visible,"PRE does not expose the correct set of model selectors");
+            if(covered) {
+                auto* jump=board->findChildWithID("boardJump"+suffix);
+                require(!selector->isEnabled() && jump && !jump->isEnabled() && jump->isShowing()==!studio,
+                        "A reserved cell can be selected or targeted from the mixer");
+                for(const auto* prefix:{"boardBypassAt","boardDetailAt","boardCopyAt","boardRemoveAt"}) {
+                    auto* action=board->findChildWithID(prefix+suffix);
+                    require(action && !action->isShowing(),"Covered cell exposes actions behind the rocker");
+                }
+                if(studio)require(board->dragHandleBounds(i).isEmpty() && board->studioFaceBounds(i).isEmpty(),
+                                  "Covered slot has a phantom grip or case");
+                continue;
+            }
             mixerOnly("boardJump"+suffix);
             if(!visible)continue;
             reachable(selector);
+            require(selector->getSelectedId()==1+model,"PRE selector is bound to the wrong owner");
+            if(!model)continue;
             button("boardBypassAt"+suffix);
             auto& detail=button("boardDetailAt"+suffix);
-            const int owner=state.order[size_t(i)],model=state.instances[size_t(owner)].model;
-            require(selector->getSelectedId()==1+model,"PRE selector is bound to the wrong owner");
             if(!studio)continue;
-            const auto cell=board->studioSlotBounds(i);
             require(board->getLocalBounds().contains(detail.getBounds()),"Studio detail action outside the board");
             for(int j=0;j<spectralforge::pedalBoardCapacity;++j) {
                 const auto other=board->studioSlotBounds(j);
@@ -535,8 +617,8 @@ inline void run(const juce::File& directory) {
     checkCards();press("boardUndo");
     require(p.pedalBoardState().order==order,"Serial row insertion took more than one undo step");
 
-    // Start with a full board. Stretching a treadle must not steal the pedal
-    // in the opposite row, even when that pedal is another full-height wah.
+    // A Studio selection cannot silently take an occupied cell from the
+    // opposite row, write an uncommitted model to the host, or change lanes.
     const auto choose=[&](int position,int model) {
         const auto initial=p.pedalBoardState();
         auto* box=find<PedalSelector>(*board,"boardModelAt"+juce::String(position));
@@ -549,12 +631,101 @@ inline void run(const juce::File& directory) {
             require(a.model==b.model && a.bypass==b.bypass && a.controls==b.controls,"Another pedal changed during reflow");
         }
     };
+    const auto restore=[&](const Models& requested) {
+        const auto initial=p.pedalBoardState();
+        require(initial.order==order,"Restore fixture has the wrong order");
+        for(size_t i=0;i<order.size();++i) {
+            const int owner=order[i];
+            if(initial.instances[size_t(owner)].model!=requested[i])p.setPedalModel(owner,requested[i]);
+        }
+        require(dispatchUntilNative([&]{
+            for(int i=0;i<int(order.size());++i) {
+                const int model=requested[size_t(i)];
+                auto* box=find<PedalSelector>(*board,"boardModelAt"+juce::String(i));
+                const auto target=expectedSlot(i,model,requested[size_t(opposite(i))]);
+                if(!box || board->studioSlotBounds(i)!=target || box->isShowing()==target.isEmpty())return false;
+                if(!target.isEmpty() && box->getSelectedId()!=model+1)return false;
+            }
+            return true;
+        }),"Studio did not reflect the recalled model banks");
+        checkCards();checkTreadleRoute(p);
+    };
+    const auto captureBoard=[&](const char* name) {
+        juce::Desktop::setMousePosition({5,5});settle(40);
+        signalPathTests::capture(editor,directory,name);
+    };
     choose(1,15);checkCards();
-    choose(1,30);checkCards();checkTreadleRoute(p);
+    const auto untouched=signalPathTests::values(p);
+    auto* occupied=find<PedalSelector>(*board,"boardModelAt1");
+    require(occupied && occupied->isShowing(),"Missing occupied selector");
+    occupied->selectMenuResult(30+1);
+    require(occupied->getSelectedId()==15+1 && signalPathTests::values(p)==untouched,
+            "Selecting a wah over an occupied column changed the preset or left a stale name");
+    checkCards();
+    restore({1,15,17,3,45,26,0,24,46,50});
+    choose(1,30);
     smallScreenTests::exerciseControl(p,editor,*viewport,*board,spectralforge::pedalControlID(order[1],30,0));
-    choose(6,43);choose(2,47);choose(7,51);
-    press("boardParallel");checkCards();checkTreadleRoute(p);
-    signalPathTests::capture(editor,directory,"PRE-studio-treadles");
+    press("boardParallel");
+    for(int scale:{75,100,125,150}) {
+        editor.setSize(1180*scale/100,780*scale/100);settle(30);
+        checkCards();checkTreadleRoute(p);
+    }
+    captureBoard("PRE-studio-single-wah");
+    choose(1,43);choose(3,0);choose(8,47);
+    checkCards();checkTreadleRoute(p);captureBoard("PRE-studio-dual-wah");
+    const auto parallelState=signalPathTests::values(p);
+    const auto rim=board->studioFaceBounds(2).getCentre().translated(78,-2);
+    auto rimSwap=order;std::swap(rimSwap[2],rimSwap[7]);
+    require(pedalMenuTests::dragPedal(*board,2,board->dragHandleBounds(7).getCentre(),nullptr,rim)==7
+            && p.pedalBoardState().order==rimSwap,"Full Circle could not be moved by the side of its rim");
+    press("boardUndo");checkCards();
+    require(signalPathTests::values(p)==parallelState,"Full Circle drag did not undo in one step");
+    press("preMixer");press("boardPage1");checkCards();
+    press("boardPage2");checkCards(5);press("preMixer");checkCards();
+    require(signalPathTests::values(p)==parallelState,"Mixer changed a two-row pedal or exposed its covered cell");
+    // The top lane's fourth slot is reserved by the lower rocker. Inserting
+    // the pedal on its right at the left must leave that empty owner in place.
+    auto skipped=order;std::swap(skipped[2],skipped[4]);
+    require(pedalMenuTests::dragPedal(*board,4,board->dragHandleBounds(2).getCentre())==2
+            && p.pedalBoardState().order==skipped,"Insertion displaced a covered owner");
+    checkCards();checkTreadleRoute(p);
+    const auto afterInsert=signalPathTests::values(p);
+    pedalMenuTests::dragPedal(*board,1,board->dragHandleBounds(0).getCentre());
+    require(signalPathTests::values(p)==afterInsert,"A drag forced a rocker into an occupied column");
+    press("boardUndo");checkCards();
+    require(signalPathTests::values(p)==parallelState,"Rejected collision polluted the undo stack");
+    press("boardRemoveAt8");checkCards();
+    require(!board->studioSlotBounds(3).isEmpty(),"Deleting a lower wah did not free the upper cell");
+    press("boardUndo");checkCards();
+    require(signalPathTests::values(p)==parallelState,"Undo did not recover the rocker and its reserved cell");
+    // The first two empty logical owners are covered by the two rockers.
+    // A regular copy goes into the remaining single cell, a rocker needs a pair.
+    choose(9,0);
+    const auto loneCell=signalPathTests::values(p);
+    require(!p.duplicatePedal(order[1]) && signalPathTests::values(p)==loneCell,
+            "A single empty cell accepted a second rocker");
+    press("boardCopyAt0");checkCards();
+    require(p.pedalBoardState().instances[size_t(order[9])].model==1,"Copy consumed a reserved cell");
+    press("boardUndo");choose(4,0);press("boardCopyAt1");checkCards();checkTreadleRoute(p);
+    require(p.pedalBoardState().instances[size_t(order[4])].model==43 && board->studioSlotBounds(9).isEmpty(),
+            "Rocker copy did not use the first free pair");
+    press("boardUndo");checkCards();
+    auto moved=order;std::swap(moved[1],moved[9]);
+    require(pedalMenuTests::dragPedal(*board,1,board->studioSlotBounds(9).getCentre())==9
+            && p.pedalBoardState().order==moved,"Moving a full-height rocker failed to exchange its signal owner");
+    checkCards();checkTreadleRoute(p);
+    press("boardUndo");checkCards();
+    restore({30,0,47,0,45,0,43,0,51,46});
+    captureBoard("PRE-studio-treadles");
+    // Old sessions can be denser than the new physical grid. All conflicting
+    // pairs still have editable controls and keep their original host banks.
+    restore({6,30,47,35,46,8,43,51,20,33});
+    captureBoard("PRE-studio-compact");
+    for(int i:{1,2,6,7}) {
+        const int owner=order[size_t(i)],model=p.pedalBoardState().instances[size_t(owner)].model;
+        exerciseHardware(p,*board,owner,model,0);
+        if(secondarySwitch(model)>=0)exerciseHardware(p,*board,owner,model,secondarySwitch(model));
+    }
     editor.setSize(885,585);settle(30);checkCards();
     for(int i=0;i<int(order.size());++i)if(i!=1) {
         auto expected=order;
@@ -566,15 +737,16 @@ inline void run(const juce::File& directory) {
         checkCards();checkTreadleRoute(p);
         press("boardUndo");require(p.pedalBoardState().order==order,"Treadle move was not a single undo step");
     }
-    for(int i=0;i<int(order.size());++i)choose(i,rockers[size_t(i)%rockers.size()]);
-    checkCards();checkTreadleRoute(p);
+    Models dense{};
+    for(size_t i=0;i<order.size();++i)dense[i]=rockers[i%rockers.size()];
+    restore(dense);
     press("boardSerial");checkCards();checkTreadleRoute(p);
-    for(int i=0;i<int(order.size());++i)choose(i,models[size_t(order[size_t(i)])]);
     editor.setSize(1180,780);settle(30);
-    checkCards();checkAllFaces(p,*board);
+    auto catalog=models;catalog[6]=0; // Leave the cell opposite the test selector available.
+    restore(catalog);checkAllFaces(p,*board);
     press("preMixer");require(!board->isStudio(),"Mixer thumbnails were not shown");
     press("boardPage1");checkAllFaces(p,*board);
     press("preMixer");captureGallery(p,editor,*board,directory);
-    std::cout<<"PASS PRE studio: ten simultaneous pedals at four scales, mixer paging, details, navigation isolation, pedal edits, serial insertion and parallel swap\n";
+    std::cout<<"PASS PRE studio: 59049 fixed-grid layouts, full and compact treadles, four scales, mixer paging, details, navigation isolation, pedal edits, serial insertion and parallel swap\n";
 }
 }

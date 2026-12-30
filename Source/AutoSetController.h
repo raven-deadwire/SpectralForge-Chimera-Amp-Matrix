@@ -1,6 +1,7 @@
 #pragma once
 #include "AutoSetStrength.h"
 #include "PluginProcessor.h"
+#include "PedalFootprint.h"
 #include "AutoSet.h"
 #include "AutoSetInstrument.h"
 #include "AutoSetAmp.h"
@@ -1256,7 +1257,7 @@ private:
         // The target is a visible position. Its owner may have moved.
         t.position=(expanded?pedalBoardCapacity:releasedPedalBoardCapacity)-1;
         const int owner=t.order[size_t(t.position)];
-        if(t.models[size_t(owner)]==0)t.owner=owner;
+        if(!t.models[size_t(owner)] && !pedalStudio::covered(board,t.position))t.owner=owner;
         return t;
     }
     // Phase 32: what a Dual Blend's boost is judged on besides rig 1's amp.

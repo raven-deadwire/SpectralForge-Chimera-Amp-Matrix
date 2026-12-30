@@ -138,14 +138,15 @@ inline void detailing(Graphics& g,int model,const Layout& l,Rect r) {
     } else if(l.shape==Shape::treadle) {
         const auto tread=l.controls[0].area.toFloat();
         const float mid=tread.getY()+.56f*tread.getHeight();
-        const float inboard=model==51?tread.getX()-6.f:x+6.f;
-        if(model==51) {
-            // The compact pitch controls live beside the moving treadle.
+        const bool sideControls=tread.getX()-x>30.f;
+        const float inboard=sideControls?tread.getX()-5.f:x+6.f;
+        if(sideControls) {
+            // The controls sit to the left of the moving treadle.
             g.setColour(Colour(0x66150c09));
             g.fillRoundedRectangle(inboard-1,tread.getY()-5,tread.getWidth()+12,tread.getHeight()+10,6);
         }
         for(float side:{inboard,right-6.f}) {
-            const float rail=model==51?3.f:5.f;
+            const float rail=sideControls?3.f:5.f;
             g.setGradientFill({Colour(0x9dfce7ca),side-rail*.5f,y,Colour(0xe3090704),side+rail*.5f,y,false});
             g.fillRoundedRectangle(side-rail*.5f,tread.getY()-5,rail,tread.getHeight()+10,1.5f);
             g.setColour(Colour(0xff161414));g.fillRoundedRectangle(side-6.f,mid-12.f,12.f,24.f,4.f);
@@ -226,6 +227,14 @@ inline void paintCasting(juce::Graphics& g,int model,const Layout& l,const juce:
         Gradient light(Colour(0x2cfff2d6),x,y,Colour(0x40100702),right,bottom,false);
         light.addColour(.42,Colour(0x00fff5e0));light.addColour(.73,Colour(0x0e2c1709));
         g.setGradientFill(light);g.fillRect(top);
+    }
+    if(model==43) {
+        const Graphics::ScopedSaveState polished(g);
+        g.reduceClipRegion(inset);
+        Gradient chrome(Colour(0x88474543),x,y,Colour(0x9039332c),right,bottom,false);
+        chrome.addColour(.22,Colour(0x85cdc6b5));chrome.addColour(.42,Colour(0x94251f1b));
+        chrome.addColour(.65,Colour(0x857a7268));chrome.addColour(.82,Colour(0xb923201f));
+        g.setGradientFill(chrome);g.fillPath(inset);
     }
     patina(g,inset,model);
     g.reduceClipRegion(outer);

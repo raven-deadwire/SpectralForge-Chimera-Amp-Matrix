@@ -137,21 +137,24 @@ inline void treadle(juce::Graphics& g,juce::Rectangle<float> bounds,float value,
         g.reduceClipRegion(outline(4.f));
         const float inset=4.f+.5f*w-juce::jmax(toe,heel);
         const auto mat=Rect(bounds.getX()+inset,top+5,w-2*inset,bottom-top-10);
-        grip(g,mat,model==51?6.f:model==43?9.f:7.f,model==43);
+        // A low-profile centre rib divides the rubber dies. The position
+        // indicator lives on the edge, clear of the tread under the foot.
+        if(model==43) {
+            grip(g,mat,5.2f,true);
+        } else {
+            const float gap=model==51?3.f:1.7f;
+            const float pivot=mat.getY()+mat.getHeight()*(model==51?.55f:.48f);
+            grip(g,mat.withBottom(pivot-gap),model==51?4.f:5.f,false);
+            grip(g,mat.withTop(pivot+gap),model==51?4.f:5.f,false);
+        }
         const Colour light(0x3953473c),shade(0x99010000);
         g.setGradientFill({light.interpolatedWith(shade,t),x,top,shade.interpolatedWith(light,t),x,bottom,false});
         g.fillPath(plate);
     }
-    const float from=top+20,to=bottom-20,indicator=to-t*(to-from);
-    g.setColour(Colour(0xff0b0a09));g.fillRoundedRectangle(x-7,from-8,14,to-from+16,6);
-    g.setColour(Colour(0xff605851));
-    for(int i=0;i<=20;++i) {
-        const float y=from+(to-from)*float(i)/20;
-        const float half=i%5==0?5.f:2.f;
-        g.drawLine(x-half,y,x+half,y,1.4f);
-    }
-    g.setColour(Colour(0xffb36123));g.fillRoundedRectangle(x-1,indicator,2,to-indicator,1);
+    const float from=top+12.f,to=bottom-12.f,indicator=to-t*(to-from);
+    const float edge=x+(toe+(heel-toe)*(indicator-top)/(bottom-top))-4.f;
+    g.setColour(Colour(0xd912100d));g.fillRoundedRectangle(edge-11,indicator-4,14,8,2);
     g.setColour(Colour(hover?0xffffefc2:0xffffb553));
-    g.fillRoundedRectangle(x-9,indicator-2,18,4,1.5f);
+    g.fillRoundedRectangle(edge-9,indicator-1.5f,11,3,1.2f);
 }
 } // namespace spectralforge::pedalStudio

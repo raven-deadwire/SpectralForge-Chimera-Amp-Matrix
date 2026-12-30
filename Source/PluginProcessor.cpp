@@ -1,6 +1,7 @@
 #include "GuitarSignaturePresets.h"
 #include "FactoryNativeVoicing.h"
 #include "PluginProcessor.h"
+#include "PedalFootprint.h"
 #include "CabIRFile.h"
 #include "IRStateAssets.h"
 #include "SynthSampleIO.h"
@@ -1641,18 +1642,11 @@ void ChimeraProcessor::movePedal(int owner,int direction) {
 // Insert within one chain. A transfer between parallel branches only swaps
 // the two endpoints, keeping every other pedal in its branch. Both operations
 // are one undo step and retain each owner's parameter banks and MIDI bindings.
-void ChimeraProcessor::movePedalTo(int owner,int destination) {
-    const auto board=boardParameters.read();int position=-1;
+bool ChimeraProcessor::movePedalTo(int owner,int destination,bool physical) {
+    auto board=boardParameters.read();int position=-1;
     for(int i=0;i<spectralforge::pedalBoardCapacity;++i)if(board.order[(size_t)i]==owner)position=i;
-    if(position<0 || destination<0 || destination>=spectralforge::pedalBoardCapacity || destination==position)return;
-    auto order=board.order;
-    if(board.parallel && (position<spectralforge::pedalParallelSplit)!=(destination<spectralforge::pedalParallelSplit)) {
-        std::swap(order[size_t(position)],order[size_t(destination)]);
-    } else {
-        const int step=destination>position?1:-1;
-        for(int i=position;i!=destination;i+=step)order[size_t(i)]=order[size_t(i+step)];
-        order[size_t(destination)]=owner;
-    }
+    if(!spectralforge::pedalStudio::moveOrder(board,position,destination,physical))return false;
+    const auto& order=board.order;
     rememberPedalEdit();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
     const auto stored=spectralforge::encodePedalOrder(order);
     for(int i=0;i<spectralforge::pedalBoardCapacity;++i) {
@@ -1661,11 +1655,12 @@ void ChimeraProcessor::movePedalTo(int owner,int destination) {
     }
     setRawParameter("boardEnabled",1);
     boardEditSequence.fetch_add(1,std::memory_order_release);
+    return true;
 }
 bool ChimeraProcessor::duplicatePedal(int owner) {
     if(owner<0 || owner>=spectralforge::pedalBoardCapacity)return false;
     const auto board=boardParameters.read();const auto source=board.instances[(size_t)owner];if(!source.model)return false;
-    int target=-1;for(int i:board.order)if(!board.instances[(size_t)i].model) {target=i;break;}
+    const int target=spectralforge::pedalStudio::copyTarget(board,source.model);
     if(target<0)return false;
     rememberPedalEdit();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
     midiLearn.store(-1);

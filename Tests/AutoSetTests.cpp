@@ -1386,6 +1386,9 @@ void controllerBoost() {
     check(stepOf(drive.status,P::boost)->result.contains("already on the board") && drive.values==drive.before,"A boost was added next to a drive");
     const auto chorus=runBoost(boostOnly,setter(spectralforge::pedalModelID(4),32)); // Azure Chorus
     check(stepOf(chorus.status,P::boost)->result.contains("no free board slot") && chorus.values==chorus.before,"A boost went before a later pedal");
+    const auto rocker=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalModel(4,30);p.setPedalModel(5,32);});
+    check(stepOf(rocker.status,P::boost) && stepOf(rocker.status,P::boost)->result.contains("no free board slot")
+          && rocker.values==rocker.before,"A boost occupied the second cell of the manual wah");
     const auto extended=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalModel(9,32);p.movePedalTo(6,9);});
     const auto* extendedStep=stepOf(extended.status,P::boost);
     check(extendedStep && extendedStep->changed && extendedStep->result.contains("Green Howl in slot 10")
@@ -1883,6 +1886,7 @@ int main(int argc, char** argv) {
         if(argc==2 && std::string(argv[1])=="--lane-ir"){laneIRRules();controllerLaneIR();return 0;}
         if(argc==2 && std::string(argv[1])=="--lane-mic"){laneMicRules();controllerLaneMic();return 0;}
         if(argc==2 && std::string(argv[1])=="--lane-mics"){laneMicsRules();laneMicsCapture();controllerLaneMics();return 0;}
+        if(argc==2 && std::string(argv[1])=="--pre-boost"){controllerBoost();return 0;}
         if(argc==2 && std::string(argv[1])=="--dual-boost"){dualBoostRules();controllerDualBoost();return 0;}
         if(argc==2 && std::string(argv[1])=="--dual-amp"){dualAmpCapture();controllerDualAmp();return 0;}
         if(argc==2 && std::string(argv[1])=="--dual-power"){controllerDualPower();return 0;}

@@ -16,6 +16,7 @@ struct Artwork {
     Image a,b,c;
     struct Face {Image plate,stamp,mixerFinish;};
     std::array<Face,pedalModelCount> cache;
+    std::array<Face,pedalModelCount> compactCache;
     static Image& load(Image& target,const char* data,int bytes) {
         if(target.isNull())target=juce::ImageFileFormat::loadFrom(data,size_t(bytes));
         return target;
@@ -80,18 +81,51 @@ struct Artwork {
         }
         return out;
     }
-    Face& face(int model) {
-        auto& item=cache[size_t(model)];
+    // Register the existing serpent engraving to the round casing. Keep its
+    // angular detail, but place the broad knotwork outside the controls. The
+    // source centre and radius are relative to the trimmed 307 x 306 plate.
+    static void printOuroboros(Image& surface,const Image& stamp,const Layout& spec) {
+        if(stamp.isNull())return;
+        const Pixels src(stamp,Pixels::readOnly);
+        Pixels dest(surface,Pixels::readWrite);
+        const float scale=float(surface.getWidth())/200.f;
+        const auto centre=spec.body.toFloat().withTrimmedBottom(4.f).getCentre();
+        const float rim=spec.body.getWidth()*.5f-9.f;
+        for(int y=0;y<dest.height;++y)for(int x=0;x<dest.width;++x) {
+            const float dx=(float(x)+.5f)/scale-centre.x,dy=(float(y)+.5f)/scale-centre.y;
+            const float r=std::sqrt(dx*dx+dy*dy);
+            if(r>rim+1.f || r<rim-34.f)continue;
+            // The lower knot extends to radius 75 on the source plate.
+            // Fit it inside the rim with clearance around the plunger.
+            const float compression=2.2f+.62f*juce::jmax(0.f,dy/r);
+            const float factor=(150.f+(r-rim)*compression)/r;
+            const float u=154.f+dx*factor,v=155.f+dy*factor;
+            const int i=int(u),j=int(v);
+            if(i<0 || j<0 || i+1>=src.width || j+1>=src.height)continue;
+            const auto lerp=[&](int row) {
+                return src.getPixelColour(i,row).interpolatedWith(src.getPixelColour(i+1,row),u-float(i));
+            };
+            const auto ink=lerp(j).interpolatedWith(lerp(j+1),v-float(j));
+            if(!ink.isTransparent())dest.setPixelColour(x,y,dest.getPixelColour(x,y).overlaidWith(ink));
+        }
+    }
+    Face& face(int model,bool compact=false) {
+        auto& item=(compact?compactCache:cache)[size_t(model)];
         if(item.plate.isNull()) {
-            const auto spec=layout(model);
-            item.plate=Image(Image::ARGB,400,fullHeight(model)?1060:484,true,juce::SoftwareImageType{});
+            const auto spec=layout(model,compact);
+            const int resolution=model==17?3:2;
+            const int height=fullHeight(model) && !compact?530:242;
+            item.plate=Image(Image::ARGB,200*resolution,height*resolution,true,juce::SoftwareImageType{});
             const auto stamp=engraving(model);
-            juce::Graphics layer(item.plate);
-            layer.addTransform(juce::AffineTransform::scale(2.f));
-            paintCasting(layer,model,spec,casting(model));
-            layer.setOpacity(1.f);
-            layer.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-            layer.drawImage(stamp,spec.art.toFloat(),juce::RectanglePlacement::centred);
+            {
+                juce::Graphics layer(item.plate);
+                layer.addTransform(juce::AffineTransform::scale(float(resolution)));
+                paintCasting(layer,model,spec,casting(model));
+                layer.setOpacity(1.f);
+                layer.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+                if(model!=17)layer.drawImage(stamp,spec.art.toFloat(),juce::RectanglePlacement::centred);
+            }
+            if(model==17)printOuroboros(item.plate,stamp,spec);
             item.stamp=Image(Image::ARGB,108,80,true,juce::SoftwareImageType{});
             juce::Graphics thumb(item.stamp);
             thumb.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
@@ -110,8 +144,8 @@ struct Artwork {
         g.reduceClipRegion(slot);
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.setOpacity(1.f);
-        const auto canvas=project(slot,{0,0,200,fullHeight(model)?530:242},model);
-        g.drawImage(face(model).plate,canvas.toFloat(),juce::RectanglePlacement::stretchToFit);
+        const bool compact=compactRocker(slot,model);
+        g.drawImage(face(model,compact).plate,slot.toFloat(),juce::RectanglePlacement::stretchToFit);
     }
     void drawMixer(juce::Graphics& g,int x,int model) {
         auto& item=face(model);

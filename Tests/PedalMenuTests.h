@@ -3,6 +3,7 @@
 #include "PublicNameTests.h"
 #include <array>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <vector>
@@ -70,10 +71,11 @@ inline std::array<juce::Slider*,5> checkFiveKnobLayout(juce::Component& board,in
     check(knobs[3]->getX()==knobs[0]->getX() && knobs[4]->getX()==knobs[2]->getX(),"Five-knob pedal bottom knobs must align left and right with the centre empty");
     return knobs;
 }
-inline int dragPedal(PedalBoardPanel& dragBoard,int from,juce::Point<int> to,bool* snapped=nullptr) {
+inline int dragPedal(PedalBoardPanel& dragBoard,int from,juce::Point<int> to,bool* snapped=nullptr,
+                     std::optional<juce::Point<int>> grip=std::nullopt) {
     const auto check=[](bool value,const char* reason){if(!value)throw std::runtime_error(reason);};
     const auto source=juce::Desktop::getInstance().getMainMouseSource();const auto start=juce::Time::getCurrentTime();
-    const auto grab=dragBoard.dragHandleBounds(from).getCentre();
+    const auto grab=grip.value_or(dragBoard.dragHandleBounds(from).getCentre());
     check(dragBoard.getComponentAt(grab)==&dragBoard,"A child covers the pedal drag handle");
     const auto event=[&](juce::Point<int> point,bool dragged){return juce::MouseEvent(source,point.toFloat(),juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
         1.f,0.f,0.f,0.f,0.f,&dragBoard,&dragBoard,juce::Time::getCurrentTime(),grab.toFloat(),start,1,dragged);};

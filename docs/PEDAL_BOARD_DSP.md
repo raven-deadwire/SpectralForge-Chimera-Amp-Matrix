@@ -1,7 +1,7 @@
 # Ten-slot PRE board
 
 The PRE board offers 51 models with individual cases and controls plus Empty. Studio
-shows all ten slots in two rows of five. Both rows are editable without
+has a fixed grid of five columns and two rows. Both rows are editable without
 switching pages. Moving a pedal preserves its control bank, automation and
 MIDI assignments.
 
@@ -16,20 +16,26 @@ MIDI assignments.
   second switch, its label identifies the independent boost, gate or octave.
 - Drag the sliders on Graphic EQ or Seven EQ vertically. Click a mini toggle
   to cycle its settings.
-- Drag the illustration to a slot in either row to move the pedal.
+- Drag the illustration to move the pedal. On Full Circle, drag the serpent around the rim.
 - Open the detail view for all controls and per-control MIDI Learn. On narrow
   panels **EDIT** opens this view and **+** copies the pedal.
 
 ### Pedals that span both rows
 
-Manual Wah, Power Wah, Q 535 and the Red Arc pitch pedal each occupy one
-signal slot. Drag the rubber rocker up towards the toe or down towards the
-heel. To move the pedal instead, drag its printed illustration. The paired
-jacks and the slot number below the pedal show which row carries its signal.
-In parallel, A is gold and B is blue. The other row continues behind the pedal.
-The board adjusts spacing automatically, so a pedal in the opposite row keeps
-its settings and remains editable. Dynamic Wah responds to the input envelope
-and retains its compact case.
+Manual Wah, Power Wah, Q 535 and Red Arc each take a full column. The ten
+physical cells fit one treadle and eight ordinary pedals, or two treadles and
+six ordinary pedals. Dynamic Wah responds to the input and fits a single cell.
+
+Choose a cell with a free space directly across from it. That space stays
+reserved until the treadle is removed or moved. The opposite signal path
+passes through unchanged. The badge and jacks identify the connected slot.
+In parallel, A is gold and B is blue. Drag the rubber rocker vertically to
+change its value or drag the printed artwork to move the pedal.
+
+A move or copy cannot take a reserved cell. If an older session already
+contains another pedal opposite the treadle, the editor shows a compact
+rocker and keeps both pedals active according to their saved settings.
+Freeing the opposite cell restores the full-size rocker automatically.
 
 **MIXER** shows five compact cards at a time. Select **1–5** or **6–10**
 in SERIAL and **A** or **B** in PARALLEL. Drag the title strip to move a pedal.
@@ -50,7 +56,7 @@ Choose **STUDIO** to return. Switching views keeps the current sound and order.
 - **Auto Set** skips automatic boost placement in parallel mode because there
   is no shared pedal slot after the merge. Choose a path manually. In serial
   mode the boost step checks position 5 if the extension is untouched and
-  position 10 otherwise. It requires an empty target and the usual boost checks.
+  position 10 otherwise. It requires an empty, unreserved target and the usual boost checks.
 
 Stop playback before changing models, order, routing or the LOW tap when possible.
 Smoothing continuous controls and bypass does not guarantee click-free structural

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_graphics/juce_graphics.h>
 #include "PedalDesigns.h"
+#include "PedalFootprint.h"
 
 namespace spectralforge::pedalStudio {
 using Bounds=juce::Rectangle<int>;
@@ -18,10 +19,6 @@ struct Layout {
     Bounds body,foot,led,art,name;
     std::array<Placement,pedalMaxControls> controls{};
 };
-inline bool fullHeight(int model) noexcept {
-    // The envelope-driven Dynamic Wah uses a compact stomp enclosure.
-    return model==30 || model==43 || model==47 || model==51;
-}
 inline int frontControls(int model) {
     if(model==31 || model==40 || model==46)return pedalModel(model).controlCount;
     if(model==45 || model==48)return 7;
@@ -31,11 +28,11 @@ inline int frontControls(int model) {
 // Panel drawings in design units. The same rectangles drive hit testing,
 // the cached plate, accessible controls and illuminated power indicators.
 // The drawing origin is the top left of the 200 x 242 (or 530) bay.
-inline Layout layout(int model) {
+inline Layout layout(int model,bool compact=false) {
     using S=Shape;using A=Actuator;using T=ControlType;
     Layout l;
     const auto body=[&](S shape,int w,int h) {
-        l.shape=shape;l.body={(200-w)/2,((fullHeight(model)?530:242)-h)/2,w,h};
+        l.shape=shape;l.body={(200-w)/2,((fullHeight(model) && !compact?530:242)-h)/2,w,h};
     };
     const auto title=[&](int y,int w,int x=100,int h=22){l.name={x-w/2,y,w,h};};
     const auto light=[&](int x,int y,int d=13){l.led={x-d/2,y-d/2,d,d};};
@@ -124,9 +121,11 @@ inline Layout layout(int model) {
             body(S::wedge,182,238);row(0,3,100,14,54,58);
             title(74,145);l.art={42,96,116,82};light(54,201,15);foot(100,179,47,48,A::plunger);break;
         case 17:
-            body(S::round,198,198);row(0,2,100,48,59,48);
-            l.art={46,97,73,61};title(158,114,100,18);light(39,130,12);
-            foot(148,105,43,46,A::plunger);break;
+            // The decorated rim is also a grip. Keep the controls and type
+            // within the open centre, with the head unobstructed at the top.
+            body(S::round,198,198);row(0,2,100,71,52,46);
+            l.art={56,33,88,36};title(117,116,100,21);light(61,151,12);
+            foot(100,139,42,41,A::plunger);break;
         case 18:
             body(S::wedge,140,236);row(0,2,100,26,54,60);title(91,112);
             l.art={51,114,98,58};foot(100,179,40,44,A::plunger);light(141,191,12);break;
@@ -171,9 +170,15 @@ inline Layout layout(int model) {
             control(5,135,61,54,40,T::lever,"SWITCH");light(100,73,10);
             l.art={56,102,88,44};title(146,139,100,20);foot(100,167,130,60,A::pad);break;
         case 30:
-            body(S::treadle,142,514);row(1,2,100,24,58,57);
-            control(0,100,90,116,295,T::tread);l.art={49,390,102,63};title(453,117,100,20);
-            light(58,489,13);foot(111,477,76,32,A::toe);break;
+            if(compact) {
+                body(S::treadle,164,232);control(0,132,18,78,177,T::tread);
+                control(1,55,18,56,44);control(2,55,63,54,41);
+                l.art={28,105,53,44};foot(55,159,54,33,A::toe);light(55,154,9);
+                title(198,144);break;
+            }
+            body(S::treadle,180,446);row(1,2,100,64,72,55);
+            control(0,100,123,152,265,T::tread);l.art={28,397,78,54};
+            title(454,152,100,20);light(145,405,12);foot(145,416,66,33,A::toe);break;
         case 31:
             body(S::wide,200,159);sliderBank(12,182,52,68);title(125,106,69,21);
             l.art={43,147,83,42};light(160,132,12);foot(160,144,46,45);break;
@@ -226,10 +231,21 @@ inline Layout layout(int model) {
             body(S::square,138,214);control(0,100,28,80,73);
             title(102,112,100,21);l.art={53,123,94,48};foot(100,171,42,44,A::plunger);light(137,189,12);break;
         case 43:
-            body(S::treadle,174,504);control(1,66,31,59,57);control(2,132,37,50,46,T::lever);
-            control(0,100,103,144,270,T::tread);title(376,140);
-            l.art={64,401,72,47};foot(47,451,43,46,A::plunger);light(45,424,12);
-            control(3,151,450,51,52,T::stomp,"BOOST");break;
+            if(compact) {
+                body(S::treadle,192,236);control(0,135,17,101,149,T::tread);
+                control(1,45,15,51,43);control(2,45,59,48,35,T::lever);
+                l.art={18,96,58,51};title(169,99,122,18);
+                foot(42,168,47,46,A::plunger);light(42,158,11);
+                control(3,121,188,59,40,T::stomp,"BOOST");break;
+            }
+            // Wide chrome base. Switches flank the heel, with a short
+            // control shelf above it and a long rubber contact area.
+            body(S::treadle,200,322);
+            control(0,135,127,106,216,T::tread);
+            control(1,42,131,54,55);control(2,42,194,48,43,T::lever);
+            l.art={11,254,59,61};title(344,112,100,20);
+            foot(40,365,46,47,A::plunger);light(30,342,12);
+            control(3,159,365,54,52,T::stomp,"BOOST");break;
         case 44:
             body(S::bevel,161,227);row(0,3,100,21,46,48);row(3,3,100,71,46,48);
             l.controls[3].caption="RES";l.controls[4].caption="ENV";
@@ -242,10 +258,18 @@ inline Layout layout(int model) {
             body(S::compact,156,237);sliderBank(8,136,14,78);
             light(100,101,11);l.art={50,109,100,38};title(147,130,100,20);foot(100,167,126,61,A::pad);break;
         case 47:
-            body(S::treadle,150,520);row(1,3,100,23,42,47);
-            control(0,100,80,122,287,T::tread);
-            title(371,126);l.art={45,397,110,49};foot(68,463,44,46,A::toe);light(67,454,11);
-            control(4,132,454,50,56,T::stomp,"BOOST");break;
+            if(compact) {
+                body(S::treadle,184,234);control(0,131,19,87,151,T::tread);
+                row(1,2,48,16,33,41);control(3,49,59,49,40);
+                l.art={19,101,59,46};title(172,86,126,18);
+                foot(49,163,48,44,A::toe);light(49,155,10);
+                control(4,125,191,52,36,T::stomp,"BOOST");break;
+            }
+            body(S::treadle,188,470);row(1,3,100,53,52,51);
+            control(0,100,107,156,295,T::tread);
+            title(406,100,100,22);l.art={64,431,72,53};
+            foot(36,437,42,44,A::toe);light(36,420,12);
+            control(4,164,430,44,55,T::stomp,"BOOST");break;
         case 48:
             body(S::wide,195,172);row(0,3,100,46,55,42);row(3,3,100,89,55,39);
             l.controls[3].caption="SUB";l.controls[4].caption="OCT UP";
@@ -262,11 +286,17 @@ inline Layout layout(int model) {
             body(S::bevel,163,223);row(0,2,100,21,67,53);row(2,3,100,75,48,42);
             control(5,51,123,43,39,T::lever);l.art={76,118,89,61};title(180,94,123,20);
             foot(52,166,40,46,A::soft);light(148,211,11);break;
-        case 51: // The pitch treadle has a separate selector panel on its left.
-            body(S::treadle,196,462);
-            control(1,43,65,62,73);control(2,43,145,58,55,T::lever);
-            control(0,132,63,105,388,T::tread);l.art={13,219,62,93};
-            light(45,350,15);foot(44,375,55,58,A::plunger);title(453,153,100,25);break;
+        case 51:
+            if(compact) {
+                body(S::treadle,196,224);control(0,137,27,95,163,T::tread);
+                control(1,46,21,60,48);control(2,46,71,49,37,T::lever);
+                l.art={16,109,61,42};light(22,166,10);
+                foot(53,152,44,43,A::plunger);title(195,128,100,20);break;
+            }
+            body(S::treadle,198,312);control(1,47,135,66,68);
+            control(2,47,205,52,46,T::lever);
+            control(0,139,141,99,234,T::tread);l.art={13,258,66,59};
+            light(20,341,12);foot(55,332,50,50,A::plunger);title(383,153,100,24);break;
         default: l.body={0,0,200,242};l.name={10,87,180,65};break;
     }
     return l;
@@ -276,79 +306,25 @@ inline Bounds shell(int position) noexcept {
     return {60+215*(position%5),64+288*(position/5),200,242};
 }
 
-// Split the physical board into runs of ordinary pedals separated by rockers.
-// Each run shares its width between the two lanes, regardless of how many
-// pedals are in either lane. A rocker occupies both rows but has ONE owner.
+// Never create a sixth column. A free cell on the opposite rail is
+// reserved by the rocker. Dense states from earlier builds keep all of
+// their controls in the original cells until the opposite cell is freed.
 using Bays=std::array<Bounds,pedalBoardCapacity>;
 inline Bays arrange(const std::array<int,pedalBoardCapacity>& models) {
-    Bays result;
-    if(std::none_of(models.begin(),models.end(),fullHeight)) {
-        for(int i=0;i<pedalBoardCapacity;++i)result[size_t(i)]=shell(i);
-        return result;
-    }
-    std::array<int,pedalBoardCapacity> widths{};
-    for(size_t i=0;i<models.size();++i)
-        widths[i]=models[i]>0?juce::jmax(150,layout(models[i]).body.getWidth()+14):130;
-    struct Run {
-        int rocker=-1;
-        std::array<int,2> first{},end{},width{};
-        int span() const {return juce::jmax(width[0],width[1]);}
-    };
-    std::array<Run,pedalBoardCapacity+1> runs{};
-    size_t last=0;
-    const auto append=[&](int i){
-        auto& run=runs[last];
-        const size_t row=size_t(i/pedalParallelSplit);
-        if(!run.width[row])run.first[row]=i;
-        run.end[row]=i+1;
-        run.width[row]+=widths[size_t(i)];
-    };
-    for(int col=0;col<pedalParallelSplit;++col) {
-        const int pair[]{col,col+pedalParallelSplit};
-        // Put the unmatched short pedal towards the middle of the board.
-        const bool before=col>=pedalParallelSplit/2;
-        if(before)for(int i:pair)if(!fullHeight(models[size_t(i)]))append(i);
-        for(int i:pair)if(fullHeight(models[size_t(i)]))runs[last++].rocker=i;
-        if(!before)for(int i:pair)if(!fullHeight(models[size_t(i)]))append(i);
-    }
-    int total=0;
-    for(const auto& run:runs)total+=run.span()+(run.rocker<0?0:widths[size_t(run.rocker)]);
-    const auto edge=[total](double units){return 53+juce::roundToInt(units*1074.0/total);};
-    int start=0;
-    for(size_t j=0;j<=last;++j) {
-        const auto& run=runs[j];
-        for(size_t row=0;row<2;++row) {
-            int cursor=0;
-            for(int i=run.first[row];i<run.end[row];++i) {
-                const auto x=[&]{return edge(start+double(run.span())*cursor/run.width[row]);};
-                const int left=x()+4;
-                cursor+=widths[size_t(i)];
-                result[size_t(i)]={left,shell(i).getY(),x()-4-left,242};
-            }
-        }
-        start+=run.span();
-        if(run.rocker>=0) {
-            const int left=edge(start)+4;
-            start+=widths[size_t(run.rocker)];
-            result[size_t(run.rocker)]={left,64,edge(start)-4-left,530};
-        }
+    Bays result{};
+    for(int i=0;i<pedalBoardCapacity;++i) {
+        const int here=models[size_t(i)],other=models[size_t(across(i))];
+        if(!here && fullHeight(other))continue;
+        result[size_t(i)]=fullHeight(here) && !other
+            ?shell(i%pedalParallelSplit).withHeight(530):shell(i);
     }
     return result;
 }
-
-// Project shared edges, not independent sizes. Adjacent faders stay disjoint
-// even at the narrowest width. A treadle always reaches the second rail.
-inline Bounds project(Bounds slot,Bounds local,int model) {
+inline bool compactRocker(Bounds slot,int model) noexcept {
+    return fullHeight(model) && slot.getHeight()==242;
+}
+inline Bounds project(Bounds slot,Bounds local,int) {
     if(slot.isEmpty() || local.isEmpty())return {};
-    const auto body=layout(model).body;
-    const float sx=juce::jmin(1.f,float(slot.getWidth())/float(body.getWidth()));
-    const float sy=fullHeight(model)?1.f:sx;
-    const auto x=[&](int v){
-        if(slot.getWidth()>body.getWidth())return slot.getCentreX()+v-100;
-        return slot.getX()+juce::roundToInt(float(v-body.getX())*sx);
-    };
-    const int cy=fullHeight(model)?265:121;
-    const auto y=[&](int v){return slot.getCentreY()+juce::roundToInt((v-cy)*sy);};
-    return Bounds::leftTopRightBottom(x(local.getX()),y(local.getY()),x(local.getRight()),y(local.getBottom()));
+    return local.translated(slot.getX(),slot.getY());
 }
 } // namespace spectralforge::pedalStudio

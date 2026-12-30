@@ -199,10 +199,21 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     void followOwner(int owner,const spectralforge::PedalBoardState& state) {
         for(int i=0;i<capacity;++i)if(state.order[size_t(i)]==owner){pageStart=(i/pageSize)*pageSize;return;}
     }
+    bool transfer(int owner,int dest) {
+        const bool ok=processor.movePedalTo(owner,dest,true);
+        if(ok)pageStart=(dest/pageSize)*pageSize;
+        notice.setText(ok?"Order changed. Moving across the LOW TAP changes the LOW input.":
+            "Treadles use both cells in a column. Move or remove the opposite pedal first.",juce::dontSendNotification);
+        return ok;
+    }
     void move(int owner,int direction) {
-        processor.movePedal(owner,direction);
-        followOwner(owner,processor.pedalBoardState());
-        notice.setText("Order changed. Moving across the LOW TAP changes the LOW input.",juce::dontSendNotification);
+        const auto state=processor.pedalBoardState();
+        for(int i=0;i<capacity;++i)if(state.order[size_t(i)]==owner) {
+            int dest=i+direction;
+            while(juce::isPositiveAndBelow(dest,capacity) && spectralforge::pedalStudio::covered(state,dest))dest+=direction;
+            if(juce::isPositiveAndBelow(dest,capacity))transfer(owner,dest);
+            break;
+        }
         refresh();
     }
     std::array<Control,spectralforge::pedalMaxControls> details;
@@ -215,13 +226,21 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     juce::Viewport detailViewport;
     std::unique_ptr<spectralforge::DynamicsSpectrumPanel> compressorSpectrum;
     int detailedOwner{-1},detailedModel{-1};
-    bool syncing{},dragging{};
+    bool syncing{},dragging{},compactPairs{};
     int dragSource{-1},dragOwner{-1},dropPosition{-1};
     juce::Point<int> dragPoint;
     int handleAt(juce::Point<int> point) const {
         if(detailedOwner>=0)return -1;
-        for(int position=0;position<capacity;++position)
-            if(displayed(position) && dragHandleBounds(position).contains(point) && cards[(size_t)position].owner>=0 && cards[(size_t)position].modelId>0)return position;
+        for(int position=0;position<capacity;++position) {
+            const auto& card=cards[size_t(position)];
+            if(!displayed(position) || card.owner<0 || card.modelId<=0)continue;
+            if(dragHandleBounds(position).contains(point))return position;
+            if(studio && card.modelId==17) {
+                const auto centre=studioFaceBounds(position).getCentre().translated(0,-2);
+                const auto distance=centre.getDistanceFrom(point);
+                if(distance>=62 && distance<=92)return position;
+            }
+        }
         return -1;
     }
     using BoardKey=std::array<int,6+capacity*3>;
@@ -265,13 +284,21 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         if(model==29) {constexpr int map[]{0,2,3,5,6,7};return map[index];}
         return index;
     }
-    void replaceModel(int owner,int model) {
-        processor.setPedalModel(owner,model);refresh();
+    void replaceModel(int position,int model) {
+        using namespace spectralforge::pedalStudio;
+        const auto state=processor.pedalBoardState();
+        auto& card=cards[size_t(position)];
+        if(card.owner!=state.order[size_t(position)] || !canReplace(state,position,model)) {
+            card.model.resetSyncExplicit(atPosition(state,position)+1);
+            notice.setText("Treadles use two cells. Free slot "+juce::String(across(position)+1)+" or choose an open column.",
+                           juce::dontSendNotification);
+        } else processor.setPedalModel(card.owner,model);
+        refresh();
     }
     void duplicate(int owner) {
-        const auto state=processor.pedalBoardState();int target=-1;
-        for(int i:state.order)if(!state.instances[(size_t)i].model){target=i;break;}
-        if(target<0) {notice.setText("All ten slots are occupied. Delete a pedal or explicitly replace a slot.",juce::dontSendNotification);return;}
+        const auto state=processor.pedalBoardState();
+        const int target=spectralforge::pedalStudio::copyTarget(state,state.instances[size_t(owner)].model);
+        if(target<0) {notice.setText("No room for this pedal. Treadles need an empty column.",juce::dontSendNotification);return;}
         if(processor.duplicatePedal(owner))followOwner(target,state);
         refresh();
     }
@@ -397,7 +424,8 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         if(!refreshKey.update(key) && !force)return;
         syncing=true;
         if(detailedOwner>=0 && state.instances[(size_t)detailedOwner].model!=detailedModel) {syncing=false;showDetails(-1);return;}
-        bool layoutChanged=studio;int count=0;for(const auto& e:state.instances)if(e.model)++count;
+        bool layoutChanged=studio;
+        const bool legacyPair=spectralforge::pedalStudio::conflicts(state)>0;
         if(!tap.isMouseButtonDown())tap.setValue(state.lowTap,juce::dontSendNotification);
         const bool overview=detailedOwner<0;
         if(parallelMode!=state.parallel) {
@@ -436,8 +464,10 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
                 card.model.setTooltip(model==39?"Spectral octaver: about 43-46 ms processing delay. Dense low chords can lose fundamentals.":model==38?"Monophonic octave divider. Use single notes; chord tracking is not supported.":model==51?"Treadle pitch shifter. The shifted signal lags by up to one window: 25-50 ms (Classic) or 60-85 ms (Chords), longer on low notes.":"Choose a pedal by type. Each slot keeps its own settings.");
             }
             card.title.setText(juce::String(state.parallel?(position<pageSize?"PATH A  /  ":"PATH B  /  "):"SLOT ")+juce::String(position+1)+"  /  "+(model?juce::String(spectralforge::pedalModel(model).controlCount)+" CONTROLS":"ADD A PEDAL"),juce::dontSendNotification);
+            const bool reserved=spectralforge::pedalStudio::covered(state,position);
             auto& jump=jumps[size_t(position)];
             jump.setVisible(overview && !studio);
+            jump.setEnabled(!reserved);
             jump.setToggleState(displayed(position),juce::dontSendNotification);
             const auto description="Slot "+juce::String(position+1)+" / "+(model?spectralforge::pedalMenuName(model):juce::String("Empty"));
             jump.setName(description);jump.setTooltip(description+" - click to reveal or drop a pedal here.");
@@ -445,15 +475,22 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             jump.pathB=state.parallel && position>=pageSize;
             const auto name=model?juce::String::fromUTF8(spectralforge::pedalModel(model).name):juce::String("+");
             jump.setButtonText(juce::String(position+1)+"  "+(name.length()>13?name.substring(0,12)+juce::String::fromUTF8("…"):name));
+            if(reserved) {
+                jump.setButtonText(juce::String(position+1)+"   LINK");
+                jump.setTooltip("Space used by the treadle in slot "+juce::String(spectralforge::pedalStudio::across(position)+1));
+                jump.setName(jump.getTooltip());
+            }
             jump.repaint();
-            const bool visible=detailedOwner<0 && displayed(position);
+            const bool visible=overview && displayed(position) && !reserved;
             for(juce::Component* c:std::initializer_list<juce::Component*>{&card.title,&card.model,&card.bypass,&card.left,&card.right,&card.copy,&card.remove,&card.detail})c->setVisible(visible);
             card.title.setVisible(visible && !studio);
             card.reference.setVisible(visible && model!=0);
             if(studio)card.bypass.setVisible(visible && model!=0);
             if(studio && !model)for(auto* button:{&card.left,&card.right,&card.copy,&card.detail,&card.remove})button->setVisible(false);
-            card.model.setEnabled(true);
-            card.left.setEnabled(position>0);card.right.setEnabled(position+1<capacity);card.copy.setEnabled(count<capacity&&model!=0);card.detail.setEnabled(model!=0);
+            card.model.setEnabled(!reserved);
+            card.left.setEnabled(position>0);card.right.setEnabled(position+1<capacity);
+            card.copy.setEnabled(spectralforge::pedalStudio::copyTarget(state,model)>=0);
+            card.detail.setEnabled(model!=0);
             // Compressor pedals keep their knobs on the card; DETAIL adds the spectrum.
             card.detail.setButtonText(spectralforge::pedalModel(model).controlCount>6?"ALL CONTROLS":"DETAIL / MIDI");
             card.spectrumEdit.setVisible(false);
@@ -481,6 +518,11 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             if(show) {const bool enabled=spectralforge::pedalModel(detailedModel).controls[(size_t)c].connected;details[(size_t)c].slider.setEnabled(enabled);details[(size_t)c].midi.setEnabled(enabled);}
         }
         tap.setEnabled(matrix);undo.setEnabled(true);redo.setEnabled(true);
+        if(legacyPair!=compactPairs) {
+            compactPairs=legacyPair;
+            notice.setText(legacyPair?"Compact treadle view. Free the opposite slot to expand the rocker.":
+                "Treadles use two cells in one column. Drag the artwork to move a pedal.",juce::dontSendNotification);
+        }
         syncing=false;if(layoutChanged)resized();repaint();
     }
 public:
@@ -578,7 +620,7 @@ public:
             card.bypass.setComponentID("boardBypassAt"+juce::String(position));
             card.left.setComponentID("boardLeftAt"+juce::String(position));
             card.right.setComponentID("boardRightAt"+juce::String(position));
-            card.model.onChange=[this,position]{auto& c=cards[(size_t)position];c.model.acceptSelection();if(!syncing&&c.owner>=0)replaceModel(c.owner,c.model.getSelectedId()-1);};
+            card.model.onChange=[this,position]{auto& c=cards[(size_t)position];c.model.acceptSelection();if(!syncing&&c.owner>=0)replaceModel(position,c.model.getSelectedId()-1);};
             card.left.onClick=[this,position]{move(cards[size_t(position)].owner,-1);};
             card.right.onClick=[this,position]{move(cards[size_t(position)].owner,1);};
             card.copy.onClick=[this,position]{duplicate(cards[(size_t)position].owner);};
@@ -625,7 +667,7 @@ public:
         if(!juce::isPositiveAndBelow(position,capacity))return {};
         const int model=cards[size_t(position)].modelId;
         const auto slot=studioSlotBounds(position);
-        return model>0?project(slot,layout(model).body,model):slot;
+        return model>0?project(slot,layout(model,compactRocker(slot,model)).body,model):slot;
     }
     // The Studio print and the Mixer title are grips. A parallel cross-row
     // gesture swaps just the endpoints. All other moves use insertion.
@@ -634,7 +676,8 @@ public:
         if(studio) {
             using namespace spectralforge::pedalStudio;
             const int model=cards[size_t(position)].modelId;
-            return project(studioSlotBounds(position),layout(model).art,model);
+            const auto slot=studioSlotBounds(position);
+            return project(slot,layout(model,compactRocker(slot,model)).art,model);
         }
         return {(position-pageStart)*230,46,220,22};
     }
@@ -653,7 +696,7 @@ public:
         dropPosition=dragSource;
         if(studio) {
             for(int i=0;i<capacity;++i)
-                if(studioSlotBounds(i).expanded(4,3).contains(dragPoint))dropPosition=i;
+                if(!studioSlotBounds(i).isEmpty() && studioSlotBounds(i).expanded(4,3).contains(dragPoint))dropPosition=i;
         } else {
             if(e.y>=46)dropPosition=pageStart+juce::jlimit(0,pageSize-1,e.x/230);
             for(int i=0;i<capacity;++i)if(jumps[size_t(i)].getBounds().expanded(1).contains(dragPoint))dropPosition=i;
@@ -666,9 +709,7 @@ public:
         const bool drop=dragging && getLocalBounds().contains(e.getPosition()) && dropPosition!=dragSource && dragOwner>=0;
         if(dragging && !drop)notice.setText("Move cancelled.",juce::dontSendNotification);
         if(drop) {
-            processor.movePedalTo(dragOwner,dropPosition);
-            pageStart=(dropPosition/pageSize)*pageSize;
-            notice.setText("Order changed. Moving across the LOW TAP changes the LOW input.",juce::dontSendNotification);
+            transfer(dragOwner,dropPosition);
         }
         dragging=false;dragSource=dragOwner=-1;refresh();repaint();
     }
@@ -690,7 +731,13 @@ public:
                 g.setColour(juce::Colour(0xff252a27));g.fillRoundedRectangle(float(x),46,220,352,9);
                 g.setColour(juce::Colour(0xf4111214));g.fillRoundedRectangle(float(x+6),50,208,67,5);
             }
-            if(card.modelId==0) {g.setColour(juce::Colour(0xff8ea38f));g.setFont(juce::FontOptions(36.f));g.drawText("+",x+30,143,160,62,juce::Justification::centred);g.setFont(juce::FontOptions(12.f));g.drawText("Choose any pedal above",x+12,211,196,22,juce::Justification::centred);}
+            if(!card.model.isEnabled()) {
+                const int slot=spectralforge::pedalStudio::across(i);
+                g.setColour(juce::Colour(0xffe6bb7b));g.setFont(juce::FontOptions(16.f,juce::Font::bold));
+                g.drawText(spectralforge::pedalMenuName(cards[size_t(slot)].modelId),x+8,175,204,30,juce::Justification::centred);
+                g.setFont(juce::FontOptions(12.f));g.setColour(juce::Colour(0xffc6d7bc));
+                g.drawText("Treadle in slot "+juce::String(slot+1),x+8,205,204,24,juce::Justification::centred);
+            } else if(card.modelId==0) {g.setColour(juce::Colour(0xff8ea38f));g.setFont(juce::FontOptions(36.f));g.drawText("+",x+30,143,160,62,juce::Justification::centred);g.setFont(juce::FontOptions(12.f));g.drawText("Choose any pedal above",x+12,211,196,22,juce::Justification::centred);}
         }
         if(detailedOwner<0)for(int i=pageStart;i<pageStart+pageSize;++i)if(cards[(size_t)i].modelId>0) {
             // Grip dots at the right of the title strip mark the drag handle.
@@ -814,7 +861,8 @@ private:
         using namespace spectralforge::pedalStudio;
         const int model=juce::jmax(0,card.modelId);
         const auto slot=studioSlotBounds(position);
-        const auto drawing=layout(model);
+        const auto drawing=layout(model,compactRocker(slot,model));
+        if(slot.isEmpty()){card.model.setBounds({});return;}
         const auto map=[&](Bounds local){return project(slot,local,model);};
         card.model.setBounds(model?map(drawing.name):slot.withSizeKeepingCentre(juce::jmin(180,slot.getWidth()),65));
         card.bypass.setBounds(map(drawing.foot));
@@ -908,7 +956,10 @@ private:
             const int y=shell(row*pageSize).getCentreY();
             juce::Path rail;rail.startNewSubPath(30,float(y));rail.lineTo(1150,float(y));
             line(rail,ink);
-            for(int col=0;col<pageSize;++col)arrow(studioFaceBounds(row*pageSize+col).getX()-6,y,1,ink);
+            for(int col=0;col<pageSize;++col) {
+                const auto face=studioFaceBounds(row*pageSize+col);
+                if(!face.isEmpty())arrow(face.getX()-6,y,1,ink);
+            }
             arrow(1129,y,1,ink);
             for(int x:{29,1150}) {
                 g.setColour(juce::Colour(0xff151311));g.fillEllipse(float(x-14),float(y-14),28,28);
@@ -951,7 +1002,7 @@ private:
         routes(g);
         for(int i=0;i<capacity;++i) {
             const auto r=studioSlotBounds(i);
-            if(!g.clipRegionIntersects(r.withHeight(r.getHeight()+38).expanded(8)))continue;
+            if(r.isEmpty() || !g.clipRegionIntersects(r.withHeight(r.getHeight()+38).expanded(8)))continue;
             const int model=cards[size_t(i)].modelId;
             if(model>0) {
                 g.setColour(juce::Colour(0xdd0d0e10));
@@ -965,8 +1016,9 @@ private:
                 g.drawText("SLOT  "+juce::String(i+1),r.withTrimmedTop(25).withHeight(24),juce::Justification::centred);
             } else {
                 const auto face=studioFaceBounds(i);
-                pilot(g,project(r,layout(model).led,model).toFloat(),!cards[size_t(i)].bypass.getToggleState());
-                if(fullHeight(model)) {
+                const bool compact=compactRocker(r,model);
+                pilot(g,project(r,layout(model,compact).led,model).toFloat(),!cards[size_t(i)].bypass.getToggleState());
+                if(fullHeight(model) && !compact) {
                     // Only the owning rail has a plug. The other passes behind the treadle.
                     const int y=shell(i).getCentreY();
                     const auto ink=juce::Colour(parallelMode && i>=pageSize?0xff81d4f0:0xffe8bd76);
