@@ -112,11 +112,12 @@ struct Artwork {
     }
     // The rubber surface moves independently of the chassis. Cache its ink
     // at print resolution once, shared by the full and compact controls.
-    Image powerInk,manualInk,multiInk;
+    Image powerInk,manualInk,multiInk,arcInk;
     Image rockerPrint(int model) {
-        auto& ink=model==30?manualInk:model==47?multiInk:powerInk;
+        auto& ink=model==30?manualInk:model==47?multiInk:model==51?arcInk:powerInk;
         if(ink.isNull()) {
             ink=engraving(model);
+            if(model==51)ink=redArc::rubberPrint(ink);
             if(model==43) {
                 ink=ink.rescaled(458,916,juce::Graphics::highResamplingQuality);
                 cthulhu=Image{};
@@ -131,7 +132,7 @@ struct Artwork {
             const int resolution=model==17?3:2;
             const auto size=canvas(model,compact);
             item.plate=Image(Image::ARGB,size.getWidth()*resolution,size.getHeight()*resolution,true,juce::SoftwareImageType{});
-            const auto stamp=printedTread(model)?rockerPrint(model):engraving(model);
+            const auto stamp=printedTread(model) && model!=51?rockerPrint(model):engraving(model);
             {
                 juce::Graphics layer(item.plate);
                 layer.addTransform(juce::AffineTransform::scale(float(resolution)));
@@ -205,6 +206,10 @@ struct FaceLook final : juce::LookAndFeel_V4 {
         }
         g.setColour(print(model));
         const auto name=box.getText().toUpperCase();
+        if(model==51) {
+            redArc::title(g,area.toFloat(),name);
+            return;
+        }
         if(sideWah(model)) {
             auto lettering=juce::Font(juce::FontOptions(float(height)*(model==30?.91f:1.06f),juce::Font::bold));
             lettering.setExtraKerningFactor(model==30?.075f:.12f);

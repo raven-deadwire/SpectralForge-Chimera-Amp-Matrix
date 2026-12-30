@@ -44,7 +44,21 @@ Power Wah uses a wider column. Drag the chrome chassis or the upper maker
 plate to move it. Drag the Cthulhu treadle to sweep it. The left heel switch
 toggles BOOST, the right toggles WAH, and the small top toggle bypasses the
 entire pedal. LEVEL adjusts the boost. The five columns share the available
-width, so adding a second Power Wah scales both decks to fit.
+width, so adding a second Power Wah or Red Arc scales both decks to fit.
+
+Red Arc follows a 165 by 197 mm enclosure. Sweep the left rocker and move
+the pedal by dragging the red metal below its name. Select an interval with
+the rotary control or click its name or light. The upper toggle switches
+CLASSIC and CHORDS. The lower right footswitch bypasses the pedal. The
+nine harmony settings appear in reverse host order to match the printed
+bank. Their parameter values and session order are unchanged.
+
+Other enclosures are fitted to their cells. Physical proportions, control
+grouping and switching surfaces follow the reference where possible.
+A shared real-world scale is impractical for rack units, mini effects and
+stompboxes on the same five-column board. NoAmp DI exposes seven pots
+and two shift switches in Studio. MIXER retains its six front controls.
+Extra controls and MIDI mapping remain available in the detail view.
 
 A move or copy cannot take a reserved cell. If an older session already
 contains another pedal opposite the treadle, the editor shows a compact
@@ -149,7 +163,7 @@ control names do not establish sound equivalence.
 | Octave Fuzz (1.5 PRE Expansion B) | Flip-flop sub octave low-passed at 149 Hz, full-wave octave up with 20 dB GAIN and TONE trims, asymmetric soft-clip fuzz over a 40 dB range with TONE, SUB INTO FUZZ, all at 4x | Published SF01 controls, routing and ranges; divider, clipping, rectifier and tone curves are Chimera's; not a measured hardware model |
 | Violet Rage (1.5 PRE Expansion B) | 90 Hz tight high-pass, two soft-clip stages at 4x (6–40 dB GAIN), BASS/MIDDLE/TREBLE ±12 dB, AGGRESSION off/red/blue adding gain and volume | Published G3 controls; amounts, clipping and filter shapes are Chimera's; not a measured hardware model |
 | Fire Drake (1.5 PRE Expansion B) | Active BASS/MIDS/TREBLE ±12 dB before two soft-clip stages at 4x (12–48 dB GAIN); OPEN/TIGHT changes the pre-cut and second-stage compression | Published Dracarys controls and mode description; ranges, clipping and shapes are Chimera's; not a measured hardware model |
-| Red Arc (1.5 PRE Expansion B) | Treadle pitch shifter: 10 Whammy, 9 Harmony, 2 Detune settings, CLASSIC/CHORDS windows (25/60 ms); two crossfaded taps, phase-locked to the tracked period on single notes | Published layout and controls; interval list unverified against the manual; algorithm and amounts are Chimera's; shifted signal lags up to one window (not reported) |
+| Red Arc (1.5 PRE Expansion B) | Treadle pitch shifter: 10 Whammy, 9 Harmony, 2 Detune settings, CLASSIC/CHORDS windows (25/60 ms); two crossfaded taps, phase-locked to the tracked period on single notes | Published layout and controls; interval labels checked against the fifth-generation owner’s manual; algorithm and amounts are Chimera's; shifted signal lags up to one window (not reported) |
 
 Default normalized positions are UI seeds, not hardware factory settings. The new
 board does not convert or overwrite the previous raw PRE bank. Controls known to

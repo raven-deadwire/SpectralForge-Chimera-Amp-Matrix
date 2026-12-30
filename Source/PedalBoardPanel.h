@@ -53,7 +53,12 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             const auto r=getLocalBounds().withTrimmedBottom(legendHeight).toFloat();
             const auto value=float(valueToProportionOfLength(getValue()));
             const bool active=isMouseOverOrDragging(true)||hasKeyboardFocus(true);
-            if(modelId==15) {
+            if(modelId==51 && kind!=Kind::tread) {
+                if(kind==Kind::lever)redArc::mode(g,r,value>.5f,active);
+                else redArc::encoder(g,r,value,active);
+                return;
+            }
+            if(topLegend(modelId) && kind==Kind::dial) {
                 dynamicWah::knob(g,getLocalBounds().withTrimmedTop(legendHeight).toFloat(),value,active,isEnabled());
                 return;
             }
@@ -62,10 +67,17 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
                 return;
             }
             switch(kind) {
-                case Kind::slide:fader(g,r.reduced(0,2),value,active);break;
+                case Kind::slide:
+                    modPanels::slider(g,topLegend(modelId)?getLocalBounds().withTrimmedTop(legendHeight).toFloat():r,
+                                      value,active,modelId);
+                    break;
                 case Kind::tread:treadle(g,r,value,active,modelId,treadPrint);break;
                 case Kind::stomp:foot(g,r,value>.5f,isMouseButtonDown(),active,modelId,true);break;
                 case Kind::lever: {
+                    if((modelId==4 && frontIndex>=7) || ((modelId==12 || modelId==13) && frontIndex>=3)) {
+                        drivePanels::slider(g,r,modelId,frontIndex,value>.5f,active);
+                        break;
+                    }
                     const float x=r.getCentreX(),y=r.getCentreY(),radius=juce::jmin(r.getWidth(),r.getHeight())*.31f;
                     const float tip=y+radius*(1.f-2.f*value);
                     g.setColour(juce::Colour(0x9a080505));g.fillEllipse(hardware::disc(x,y+1,radius+1));
@@ -290,8 +302,8 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         attachment->sendInitialUpdate();return attachment;
     }
     static int cardControl(int model,int index) {
+        if(model==4 && index<7) {constexpr int map[]{6,0,1,2,3,4,5};return map[index];}
         if(index>=6)return model==45 && index==6?9:index;
-        if(model==4) {constexpr int map[]{6,0,1,2,3,4};return map[index];}
         if(model==10) {constexpr int map[]{0,2,3,4,5,6};return map[index];}
         if(model==29) {constexpr int map[]{0,2,3,5,6,7};return map[index];}
         return index;
@@ -533,7 +545,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         if(legacyPair!=compactPairs) {
             compactPairs=legacyPair;
             notice.setText(legacyPair?"Compact treadle view. Free the opposite slot to expand the rocker.":
-                "Drag the wah chassis to move it, or sweep the treadle vertically.",juce::dontSendNotification);
+                "Drag the chassis to move it, or sweep the treadle vertically.",juce::dontSendNotification);
         }
         syncing=false;if(layoutChanged)resized();repaint();
     }
@@ -646,6 +658,10 @@ public:
                 processor.setPedalBoardEnabled(true);refresh();
             };
             for(auto& c:card.controls)addControl(c);
+            // The LEDs belong to the fixed plate, outside the selector knob.
+            card.controls[1].slider.onValueChange=[this,position]{
+                if(studio && cards[size_t(position)].modelId==51)repaint(studioFaceBounds(position));
+            };
         }
         detailViewport.setComponentID("boardDetailViewport");detailContent.setComponentID("boardDetailControls");
         addChildComponent(detailViewport);detailViewport.setViewedComponent(&detailContent,false);
@@ -695,10 +711,28 @@ public:
     }
     bool isDraggingPedal() const noexcept {return dragging;}
     int pedalDropPosition() const noexcept {return dragging?dropPosition:-1;}
-    void mouseMove(const juce::MouseEvent& e) override {setMouseCursor(handleAt(e.getPosition())>=0?juce::MouseCursor::DraggingHandCursor:juce::MouseCursor::NormalCursor);}
+    int pitchChoice(int position,juce::Point<int> p) const {
+        if(position<0 || !studio || cards[size_t(position)].modelId!=51)return -1;
+        return spectralforge::pedalStudio::redArc::settingAt(studioFaceBounds(position),p);
+    }
+    void mouseMove(const juce::MouseEvent& e) override {
+        const int position=handleAt(e.getPosition());
+        setMouseCursor(pitchChoice(position,e.getPosition())>=0?juce::MouseCursor::PointingHandCursor:
+                       position>=0?juce::MouseCursor::DraggingHandCursor:juce::MouseCursor::NormalCursor);
+    }
     void mouseExit(const juce::MouseEvent&) override {if(!dragging)setMouseCursor(juce::MouseCursor::NormalCursor);}
     void mouseDown(const juce::MouseEvent& e) override {
         dragging=false;dragSource=handleAt(e.getPosition());
+        if(const int choice=pitchChoice(dragSource,e.getPosition());choice>=0) {
+            auto& selector=cards[size_t(dragSource)].controls[1].slider;
+            dragSource=dragOwner=dropPosition=-1;
+            if(e.mods.isLeftButtonDown() && selector.isEnabled()) {
+                processor.setPedalBoardEnabled(true);
+                juce::Slider::ScopedDragNotification gesture(selector);
+                selector.setValue(choice,juce::sendNotificationSync);
+            }
+            return;
+        }
         dragOwner=dragSource>=0?cards[(size_t)dragSource].owner:-1;dropPosition=dragSource;
     }
     void mouseDrag(const juce::MouseEvent& e) override {
@@ -887,24 +921,25 @@ private:
             const auto r=map(part.area);
             const bool strip=part.kind==ControlType::slide;
             const bool printed=printedTread(model) && part.kind==ControlType::tread;
+            const bool custom=printed || model==51;
             slider.treadPrint=printed?(**studioArt).rockerPrint(model):juce::Image{};
             const bool linear=strip || part.kind==ControlType::tread;
             const int labelHeight=juce::jlimit(9,14,r.getHeight()/3);
             const auto caption=part.caption?juce::String(part.caption):slider.getName();
-            const float size=strip?9.f:(sideWah(model)||model==15)?9.8f:juce::jmin(11.7f,float(labelHeight));
+            const float size=strip?9.f:(sideWah(model)||topLegend(model))?9.8f:juce::jmin(11.7f,float(labelHeight));
             const auto font=juce::Font(juce::FontOptions(size,juce::Font::bold));
             const float pixels=juce::jmax(1.f,juce::GlyphArrangement::getStringWidth(font,caption));
             const float padding=strip?2.f:4.f;
-            c.label.setText(printed?juce::String{}:caption,juce::dontSendNotification);
+            c.label.setText(custom?juce::String{}:caption,juce::dontSendNotification);
             c.label.setBorderSize(juce::BorderSize<int>(0));
             c.label.setFont(font.withHorizontalScale(juce::jmin(1.f,(float(r.getWidth())-padding)/pixels)));
             c.label.setMinimumHorizontalScale(.85f);
             c.label.setColour(juce::Label::backgroundColourId,sideWah(model) && !printed
                               ?juce::Colour(0xff101113):juce::Colours::transparentBlack);
-            c.label.setColour(juce::Label::textColourId,model==15?juce::Colour(0xfff9f5ed):print(model));
-            c.label.setBounds(model==15?r.withHeight(labelHeight):r.withTop(r.getBottom()-labelHeight));
-            slider.modelId=model;slider.frontIndex=k;slider.kind=part.kind;slider.legendHeight=printed?0:labelHeight;
-            slider.darkFace=dark(model);slider.finish=design(model).knob;
+            c.label.setColour(juce::Label::textColourId,topLegend(model)?juce::Colour(0xfff9f5ed):print(model));
+            c.label.setBounds(topLegend(model)?r.withHeight(labelHeight):r.withTop(r.getBottom()-labelHeight));
+            slider.modelId=model;slider.frontIndex=k;slider.kind=part.kind;slider.legendHeight=custom?0:labelHeight;
+            slider.darkFace=dark(model);slider.finish=model==44 && k<=1?Knob::amber:design(model).knob;
             if(linear) {
                 slider.setSliderStyle(juce::Slider::LinearVertical);
                 slider.setSliderSnapsToMousePosition(true);
@@ -1035,20 +1070,29 @@ private:
             } else {
                 const auto face=studioFaceBounds(i);
                 const bool compact=compactRocker(r,model);
+                if(model==51)redArc::selected(g,face,juce::roundToInt(cards[size_t(i)].controls[1].slider.getValue()));
                 pilot(g,project(r,layout(model,compact).led,model).toFloat(),!cards[size_t(i)].bypass.getToggleState());
                 if(fullHeight(model) && !compact) {
                     // Only the owning rail has a plug. The other passes behind the treadle.
-                    const int y=shell(i).getCentreY();
+                    const int rail=shell(i).getCentreY();
+                    const int y=juce::jlimit(face.getY()+12,face.getBottom()-12,rail);
                     const auto ink=juce::Colour(parallelMode && i>=pageSize?0xff81d4f0:0xffe8bd76);
                     const auto tag=juce::String(parallelMode?(i<pageSize?"A ":"B "):"")+juce::String(i+1).paddedLeft('0',2);
                     const Bounds badge=sideWah(model)?Bounds(face.getX()+face.getWidth()/8,face.getY()+9,36,14)
                                                :model==43?Bounds(face.getX()+12,face.getY()+11,36,14)
-                                               :Bounds(face.getCentreX()-18,face.getY()+2,36,14);
+                                               :Bounds(face.getCentreX()-18,face.getY()-19,36,14);
                     g.setColour(juce::Colour(0xff151514));g.fillRoundedRectangle(badge.toFloat(),3);
                     g.setColour(ink);g.drawRoundedRectangle(badge.toFloat(),3,.8f);
                     g.setFont(juce::FontOptions(12.f,juce::Font::bold));
                     g.drawText(tag,badge,juce::Justification::centred);
                     for(int x:{face.getX(),face.getRight()}) {
+                        // Route the last few pixels to the jack on a densely
+                        // populated rail instead of elongating a short deck.
+                        if(rail!=y) {
+                            const float edge=float(x)+(x==face.getX()?-3.f:3.f);
+                            g.setColour(juce::Colour(0xff111114));g.drawLine(edge,float(rail),edge,float(y),6.f);
+                            g.setColour(ink);g.drawLine(edge,float(rail),edge,float(y),2.f);
+                        }
                         g.setColour(juce::Colour(0xff111114));g.fillRoundedRectangle(float(x-4),float(y-10),8,20,2);
                         g.setGradientFill(hardware::nickel(float(x-4),float(x+4)));
                         g.fillRoundedRectangle(float(x-4),float(y-8),8,16,2);

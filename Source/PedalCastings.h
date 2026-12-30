@@ -3,6 +3,10 @@
 #include "PedalGeometry.h"
 #include "PedalClassicWah.h"
 #include "PedalDynamicWah.h"
+#include "PedalRedArc.h"
+#include "PedalDrivePanels.h"
+#include "PedalFuzzPanels.h"
+#include "PedalModPanels.h"
 #include <cmath>
 
 namespace spectralforge::pedalStudio {
@@ -32,7 +36,7 @@ inline Path contour(Rect r,Shape shape,int model) {
         case Shape::wedge:
         case Shape::slope: {
             const float toe=shape==Shape::slope?0.f:model==2?4.f:2.f;
-            const float heel=shape==Shape::slope?4.f:0.f;
+            const float heel=model==18?14.f:shape==Shape::slope?4.f:0.f;
             p.addQuadrilateral(x+toe,y,right-toe,y,right-heel,bottom,x+heel,bottom);
             return p.createPathWithRoundedCorners(model==2?10.f:5.f);
         }
@@ -46,19 +50,8 @@ inline Path contour(Rect r,Shape shape,int model) {
         }
         case Shape::treadle: {
             if(sideWah(model))return classicWah::outline(r,model);
-            if(model==43){p.addRoundedRectangle(r,2.8f);break;}
-            const float dy=r.getHeight();
-            const float lip=model==51?2.f:6.f;
-            const float waist=model==51?0.f:5.f;
-            p.startNewSubPath(x+lip,y);p.lineTo(right-lip,y);
-            p.lineTo(right,y+16);p.lineTo(right-waist,y+.4f*dy);
-            p.lineTo(right,y+.48f*dy);p.lineTo(right,y+.56f*dy);
-            p.lineTo(right-waist,y+.62f*dy);p.lineTo(right,bottom-14);
-            p.lineTo(right-lip,bottom);p.lineTo(x+lip,bottom);
-            p.lineTo(x,bottom-14);p.lineTo(x+waist,y+.62f*dy);
-            p.lineTo(x,y+.56f*dy);p.lineTo(x,y+.48f*dy);
-            p.lineTo(x+waist,y+.4f*dy);p.lineTo(x,y+16);p.closeSubPath();
-            return p.createPathWithRoundedCorners(model==51?3.f:8.f);
+            p.addRoundedRectangle(r,model==43?2.8f:3.5f);
+            break;
         }
     }
     return p;
@@ -186,69 +179,17 @@ inline void powerDeck(Graphics& g,const Layout& l,Rect top) {
 }
 
 inline void detailing(Graphics& g,int model,const Layout& l,Rect r) {
+    if(model>=1 && model<=14){drivePanels::paint(g,model,l,r);return;}
     if(model==15){dynamicWah::panel(g,l,r);return;}
-    if(sideWah(model)){classicWah::deck(g,l,model);return;}
-    const float x=r.getX(),y=r.getY(),right=r.getRight(),bottom=r.getBottom();
-    const auto ink=print(model);
-    if(l.shape==Shape::compact) {
-        // Keep the printing area clear between the recessed control well
-        // and the two hinge pins. Pale legends can sit on a darker tray.
-        const auto tray=Rect(x+4.f,y+4.f,r.getWidth()-8.f,float(l.art.getY())-y-5.f);
-        g.setColour(Colour(0x8affebc7));g.drawRoundedRectangle(tray.translated(0,1),3.f,1.f);
-        g.setColour(Colour(0xbb110f0c));g.drawRoundedRectangle(tray,3.f,1.3f);
-        g.setGradientFill({Colour(dark(model)?0xab111113:0x3022110f),x,y,
-                           Colour(dark(model)?0x63111213:0x0514100b),x,tray.getBottom(),false});
-        g.fillRoundedRectangle(tray,3.f);
-        const auto sill=float(l.foot.getY());
-        for(float side:{float(l.foot.getX())-3.f,float(l.foot.getRight())+3.f}) {
-            g.setColour(Colour(0x85080604));g.fillRoundedRectangle(side-2.6f,sill-4,5.2f,12,2.f);
-            g.setGradientFill({Colour(0xffdfd0b9),side-2.f,sill,Colour(0xff443329),side+2.f,sill,false});
-            g.fillRoundedRectangle(side-2.f,sill-3,4,9,1.f);
-        }
-    } else if(l.shape==Shape::rack) {
-        for(float side:{x+5.f,right-5.f}){
-            g.setGradientFill({Colour(0x80f8ecd7),side-3.f,y,Colour(0x960a0808),side+3.f,y,false});
-            g.fillRect(side-3.f,y,6.f,r.getHeight());
-            for(float centre:{y+10.f,bottom-10.f})fastener(g,side,centre,2.5f);
-        }
-    } else if(l.shape==Shape::treadle) {
-        const auto tread=l.controls[0].area.toFloat();
-        const float mid=tread.getY()+.56f*tread.getHeight();
-        const bool sideControls=tread.getX()-x>30.f;
-        const float inboard=sideControls?tread.getX()-5.f:x+6.f;
-        if(sideControls) {
-            // The controls sit to the left of the moving treadle.
-            g.setColour(Colour(0x66150c09));
-            g.fillRoundedRectangle(inboard-1,tread.getY()-5,tread.getWidth()+12,tread.getHeight()+10,6);
-        }
-        for(float side:{inboard,right-6.f}) {
-            const float rail=sideControls?3.f:5.f;
-            g.setGradientFill({Colour(0x9dfce7ca),side-rail*.5f,y,Colour(0xe3090704),side+rail*.5f,y,false});
-            g.fillRoundedRectangle(side-rail*.5f,tread.getY()-5,rail,tread.getHeight()+10,1.5f);
-            g.setColour(Colour(0xff161414));g.fillRoundedRectangle(side-6.f,mid-12.f,12.f,24.f,4.f);
-            fastener(g,side,mid,4.6f);
-            for(float centre:{tread.getY()+4.f,tread.getBottom()-4.f})fastener(g,side,centre,2.4f);
-        }
-    } else if(l.shape==Shape::round) {
+    if(model==16 || (model>=18 && model<=29) || model==42){fuzzPanels::paint(g,model,l,r);return;}
+    if(model==17) {
         g.setColour(Colour(0x8b300900));g.drawEllipse(r.reduced(6.f),1.6f);
         g.setColour(Colour(0x64ffe8cf));g.drawEllipse(r.reduced(7.f),.9f);
-    } else if(model==3) {
-        g.setColour(ink.withAlpha(.94f));g.drawRoundedRectangle(r.reduced(6.f),3.f,1.65f);
-    } else if(l.shape==Shape::split) {
-        g.setColour(enamel(design(model).accent).withAlpha(.13f));
-        g.fillRect(r.withLeft(r.getCentreX()));
-        g.setColour(Colour(0x650e0a08));g.drawLine(r.getCentreX(),y,r.getCentreX(),bottom,1.f);
-    } else if(l.shape==Shape::wide || l.shape==Shape::bevel || model==2) {
-        for(float side:{x+6.f,right-6.f})
-            for(float centre:{y+7.f,bottom-7.f})fastener(g,side,centre,1.85f);
+        return;
     }
-    if(model==12 || model==13) {
-        for(int i=0;i<3;++i) {
-            g.setColour(Colour(i==0?0xff8e2917:i==1?0xffda6814:0xfff5ba42));
-            for(float side:{x+4.f,right-8.f})
-                g.fillRect(side,r.getCentreY()+float((model==12?i:2-i)-1)*13.f,4.f,13.f);
-        }
-    }
+    if(sideWah(model)){classicWah::deck(g,l,model);return;}
+    if(model==51){redArc::deck(g,l);return;}
+    modPanels::paint(g,model,l,r);
 }
 } // namespace casting
 

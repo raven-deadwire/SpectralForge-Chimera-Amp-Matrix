@@ -284,35 +284,6 @@ inline void dial(juce::Graphics& g,juce::Rectangle<float> bounds,float normalize
     if(highlight)g.drawEllipse(hardware::disc(32,28.5f,21.6f),.85f);
 }
 
-inline void fader(juce::Graphics& g,juce::Rectangle<float> r,float value,bool hover) {
-    using namespace hardware;
-    if(r.getWidth()<4 || r.getHeight()<10)return;
-    // Size the black cap from its own bay. The ten-band rack can have a
-    // fractional pitch, so adjacent controls can differ by one pixel.
-    const float width=juce::jmin(13.f,r.getWidth()-2.5f);
-    const float height=juce::jmin(9.f,5.f+width*.31f);
-    const float x=r.getCentreX(),travel=juce::jmax(0.f,r.getHeight()-height-3.f);
-    const float y=r.getCentreY()+(.5f-juce::jlimit(0.f,1.f,value))*travel;
-    for(int step=-4;step<=4;++step) {
-        const float tickY=r.getCentreY()+float(step)*travel/8.f;
-        const float half=r.getWidth()*(step==0?.49f:step%2==0?.39f:.31f);
-        const auto tick=juce::Line<float>(x-half,tickY,x+half,tickY);
-        g.setColour(Colour(0xbffce6ba));g.drawLine(tick,step==0?3.f:1.8f);
-        g.setColour(Colour(0xff251912));g.drawLine(tick,step==0?1.5f:.8f);
-    }
-    const auto track=r.withSizeKeepingCentre(juce::jmin(4.f,width*.4f),travel+4);
-    g.setColour(Colour(0xb6fff4de));g.fillRoundedRectangle(track.expanded(.7f),2);
-    g.setColour(Colour(0xff0f0e0f));g.fillRoundedRectangle(track,1.5f);
-    const Rect capFace(x-width*.5f,y-height*.5f,width,height);
-    g.setColour(Colour(0xa4090503));g.fillRoundedRectangle(capFace.translated(0,1.2f),1.4f);
-    g.setGradientFill({Colour(0xff5d5853),x,capFace.getY(),Colour(0xff100d0c),x,capFace.getBottom(),false});
-    g.fillRoundedRectangle(capFace,1.3f);
-    g.setColour(Colour(0xff16120f));g.drawRoundedRectangle(capFace,1.3f,.9f);
-    g.setColour(Colour(0xcff5dbc1));g.drawLine(capFace.getX()+1,capFace.getY()+1,capFace.getRight()-1,capFace.getY()+1,.7f);
-    g.setColour(Colour(hover?0xffffab3c:0xffffedc4));
-    g.fillRoundedRectangle(capFace.withSizeKeepingCentre(width-1.3f,1.9f),.6f);
-}
-
 } // namespace spectralforge::pedalStudio
 
 #include "PedalActuators.h"

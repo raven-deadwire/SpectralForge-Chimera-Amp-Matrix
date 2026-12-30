@@ -19,14 +19,14 @@ inline bool treadle(int model) {
 
 inline int frontCount(int model) {
     const int count=spectralforge::pedalModel(model).controlCount;
-    if(model==31 || model==40 || model==46)return count;
+    if(model==4 || model==31 || model==40 || model==46)return count;
     if(model==45 || model==48)return 7;
     return std::min(6,count);
 }
 inline std::vector<int> frontParameters(int model) {
     // Front-panel order differs from the stable host parameter order on
     // these models. Other parameters remain available in Detail.
-    if(model==4)return {6,0,1,2,3,4};
+    if(model==4)return {6,0,1,2,3,4,5,7,8};
     if(model==10)return {0,2,3,4,5,6};
     if(model==29)return {0,2,3,5,6,7};
     if(model==45)return {0,1,2,3,4,5,9};
@@ -59,7 +59,7 @@ inline bool naturalAspect(int model,juce::Rectangle<int> body) {
     if(body.isEmpty())return false;
     const auto ratio=double(body.getHeight())/body.getWidth();
     if(model==43)return ratio>=1.50 && ratio<=1.70;
-    if(model==51)return ratio>=1.40 && ratio<=1.85;
+    if(model==51)return std::abs(ratio-197./165.)<.015;
     // The two slim wah castings are about 2.5 times as long as wide.
     return ratio>=2.35 && ratio<=2.65;
 }
@@ -68,7 +68,7 @@ inline bool naturalAspect(int model,juce::Rectangle<int> body) {
 inline void checkGrid(const Models& models,const spectralforge::pedalStudio::Bays& slots,int mask) {
     using namespace spectralforge;
     using namespace spectralforge::pedalStudio;
-    const auto wide=[&](int i){return models[size_t(i)]==43 && models[size_t(opposite(i))]==0;};
+    const auto wide=[&](int i){return (models[size_t(i)]==43 || models[size_t(i)]==51) && models[size_t(opposite(i))]==0;};
     int powers=0;
     for(int i=0;i<pedalBoardCapacity;++i)if(wide(i))++powers;
     int used=0,right=50;
@@ -88,11 +88,12 @@ inline void checkGrid(const Models& models,const spectralforge::pedalStudio::Bay
         if(!slot.isEmpty() && !lower.isEmpty())require(slot.getX()==lower.getX() && slot.getWidth()==lower.getWidth(),
                 "PRE rows do not share a column");
         if(wide(i) || wide(opposite(i))) {
-            const auto body=project(col,layout(43).body,43);
-            require(col.contains(body) && naturalAspect(43,body),"Power Wah stretched or overran its bay");
-            if(powers==1)require(body.getWidth()>=290 && body.getHeight()>=460,
-                                 "Power Wah lost its large two-row chassis");
-            if(powers==2)require(body.getWidth()>200,"Power Wah pair no longer has wider columns");
+            const auto id=models[size_t(wide(i)?i:opposite(i))];
+            const auto body=project(col,layout(id).body,id);
+            require(col.contains(body) && naturalAspect(id,body),"Wide rocker stretched or overran its bay");
+            if(powers==1)require(body.getWidth()>=290 && body.getHeight()>=(id==43?460:360),
+                                 "Wide rocker lost its large two-row chassis");
+            if(powers==2)require(body.getWidth()>200,"Wide pedal pair no longer has wider columns");
         }
     }
     require(used==pedalBoardCapacity,"A rocker created or removed a physical cell");
@@ -122,8 +123,8 @@ inline void checkArrangements() {
         checkGrid(models,arrange(models),mask);
     }
     Models copies{};
-    for(int i:{0,9,2,6,8}) {
-        copies[size_t(i)]=43;
+    for(int id:{43,51})for(int i:{0,9,2,6,8}) {
+        copies[size_t(i)]=id;
         checkGrid(copies,arrange(copies),patterns+i);
     }
     // Check the neighbouring controls under compression as well as at their
@@ -141,7 +142,12 @@ inline void checkArrangements() {
         for(int row=0;row<2;++row) {
             const int y=shell(row*pedalParallelSplit).getCentreY();
             const bool onRow=row==i/pedalParallelSplit || (treadle(model) && !across);
-            require(body.contains(body.getCentreX(),y)==onRow,"Wrong number of occupied PRE rows");
+            if(model==51 && !across) {
+                // Three or more wide decks can put a rail just beyond
+                // the enclosure. Both rows remain reserved for one owner.
+                require(slot.contains(slot.getCentreX(),y) && naturalAspect(model,body)
+                        && body.intersects(slot.withY(y-121).withHeight(242)),"Pitch body lost a row or its aspect");
+            } else require(body.contains(body.getCentreX(),y)==onRow,"Wrong number of occupied PRE rows");
         }
         std::vector<Bounds> occupied;
         const auto place=[&](Bounds part) {
@@ -179,7 +185,7 @@ inline void checkMotifs() {
         if(model==42)require(std::string(d.motif)=="tiger","XXXIII lost the tiger print");
         if(model==43)require(std::string(d.motif)=="cthulhu","Power Wah lost its Cthulhu print");
         const auto physical=layout(model);
-        const juce::Rectangle<int> cell(0,0,model==43?310:200,treadle(model)?530:242);
+        const juce::Rectangle<int> cell(0,0,(model==43 || model==51)?310:200,treadle(model)?530:242);
         require(cell.contains(physical.body),"PRE casting has the wrong footprint");
         if(treadle(model))require(naturalAspect(model,physical.body),"Unnatural treadle proportions");
         std::vector<Bounds> parts;
@@ -191,6 +197,23 @@ inline void checkMotifs() {
             parts.push_back(r);
         };
         for(const auto part:{physical.art,physical.name,physical.foot,physical.led})place(part);
+        if(model==51)for(bool compact:{false,true}) {
+            const auto plate=layout(51,compact);
+            const auto shoe=plate.controls[0].area,encoder=plate.controls[1].area,mode=plate.controls[2].area;
+            require(naturalAspect(51,plate.body) && shoe.getHeight()*10>plate.body.getHeight()*9
+                    && shoe.getWidth()*2>=plate.body.getWidth() && shoe.getRight()<encoder.getX(),
+                    "Red Arc must have a full-length left treadle");
+            require(mode.getBottom()<=encoder.getY() && mode.getCentreX()==encoder.getCentreX()
+                    && plate.foot.getCentreX()>encoder.getCentreX() && plate.led.getBottom()<=plate.foot.getY(),
+                    "Red Arc selector, toggle or footswitch misplaced");
+            for(int i=0;i<21;++i) {
+                const auto c=redArc::lens(i).getCentre();
+                const auto point=plate.body.getPosition()+juce::Point<int>(
+                    juce::roundToInt(c.x*plate.body.getWidth()/310.f),juce::roundToInt(c.y*plate.body.getHeight()/370.f));
+                require(redArc::settingAt(plate.body,point)==i && !encoder.contains(point) && !mode.contains(point),
+                        "Red Arc light has no selectable setting");
+            }
+        }
         if(model==15) {
             // The envelope model has a compact 73 by 129 mm case. Its
             // hinged pad toggles bypass rather than sweeping a filter.
@@ -487,7 +510,11 @@ inline void checkAllFaces(ChimeraProcessor& p,PedalBoardPanel& board) {
             if(model==15)require(controls.size()==4 && !controls[3]->isEnabled(),"Dynamic Wah MODE changed");
             if(treadle(model))exerciseHardware(p,board,owner,model,0);
             if(model==43)exerciseHardware(p,board,owner,model,2);
-            if(model==30 || model==43 || model==47) {
+            if(model==51) {
+                exerciseHardware(p,board,owner,model,1,true);
+                exerciseHardware(p,board,owner,model,2);
+            }
+            if(treadle(model)) {
                 // The print is on the moving rubber, not the metal drag tab.
                 // Sample the centre to exclude chrome edges and the readout.
                 const auto pad=controls[0]->getLocalBounds();

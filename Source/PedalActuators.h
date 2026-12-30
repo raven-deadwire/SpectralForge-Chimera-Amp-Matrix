@@ -3,6 +3,8 @@
 #include "PedalClassicWah.h"
 #include "PedalDynamicWah.h"
 #include "PedalStudioHardware.h"
+#include "PedalDrivePanels.h"
+#include "PedalRedArc.h"
 
 namespace spectralforge::pedalStudio {
 inline void pilot(juce::Graphics& g,juce::Rectangle<float> bounds,bool enabled) {
@@ -171,7 +173,8 @@ inline void foot(juce::Graphics& g,juce::Rectangle<float> bounds,bool enabled,bo
     const float size=juce::jmin(bounds.getWidth(),bounds.getHeight());
     if(size<=0)return;
     const Graphics::ScopedSaveState saved(g);
-    if(model==15){dynamicWah::pad(g,bounds,pressed,highlight);return;}
+    if(model==1){drivePanels::squarePad(g,bounds,pressed,highlight);return;}
+    if(topLegend(model) || model==26 || model==29){dynamicWah::pad(g,bounds,pressed,highlight);return;}
     if(sideWah(model)){classicWah::switchCap(g,bounds,enabled,pressed,highlight,auxiliary);return;}
     if(model==43) {
         powerSwitch(g,bounds,enabled,pressed,highlight,auxiliary);
@@ -215,42 +218,6 @@ inline void treadle(juce::Graphics& g,juce::Rectangle<float> bounds,float value,
     const float t=juce::jlimit(0.f,1.f,value);
     if(sideWah(model)){classicWah::rocker(g,bounds,t,hover,model,ink);return;}
     if(model==43){powerRocker(g,bounds,t,hover,ink);return;}
-    const float x=bounds.getCentreX(),w=bounds.getWidth();
-    const float top=bounds.getY()+4.f+12.f*(1.f-t),bottom=bounds.getBottom()-4.f-12.f*t;
-    const float toe=w*(.47f-.049f*t),heel=w*(.416f+.05f*t);
-    const auto outline=[&](float inset) {
-        juce::Path shape;
-        shape.addQuadrilateral(x-toe+inset,top+inset,x+toe-inset,top+inset,
-                               x+heel-inset,bottom-inset,x-heel+inset,bottom-inset);
-        return shape.createPathWithRoundedCorners(8.f-inset);
-    };
-    const auto plate=outline(0.f);
-    const float lift=3.f+10.f*t;
-    g.setColour(Colour(0xcc050303));g.fillPath(plate,juce::AffineTransform::translation(2,lift+2));
-    g.setGradientFill(nickel(x-w*.5f,x+w*.5f));
-    g.fillPath(plate,juce::AffineTransform::translation(0,lift));
-    g.setGradientFill({Colour(0xffb3a38e),bounds.getX(),top,Colour(0xff24201e),bounds.getRight(),bottom,false});
-    g.fillPath(plate);
-    g.setColour(Colour(hover?0xffffcb79:0xffe7d1ac));g.strokePath(plate,juce::PathStrokeType(1.4f));
-    {
-        const Graphics::ScopedSaveState clipped(g);
-        g.reduceClipRegion(outline(4.f));
-        const float inset=4.f+.5f*w-juce::jmax(toe,heel);
-        const auto mat=Rect(bounds.getX()+inset,top+5,w-2*inset,bottom-top-10);
-        // A low-profile centre rib divides the rubber dies. The position
-        // indicator lives on the edge, clear of the tread under the foot.
-        const float gap=model==51?3.f:1.7f;
-        const float pivot=mat.getY()+mat.getHeight()*(model==51?.55f:.48f);
-        grip(g,mat.withBottom(pivot-gap),model==51?4.f:5.f,false);
-        grip(g,mat.withTop(pivot+gap),model==51?4.f:5.f,false);
-        const Colour light(0x3953473c),shade(0x99010000);
-        g.setGradientFill({light.interpolatedWith(shade,t),x,top,shade.interpolatedWith(light,t),x,bottom,false});
-        g.fillPath(plate);
-    }
-    const float from=top+12.f,to=bottom-12.f,indicator=to-t*(to-from);
-    const float edge=x+(toe+(heel-toe)*(indicator-top)/(bottom-top))-4.f;
-    g.setColour(Colour(0xd912100d));g.fillRoundedRectangle(edge-11,indicator-4,14,8,2);
-    g.setColour(Colour(hover?0xffffefc2:0xffffb553));
-    g.fillRoundedRectangle(edge-9,indicator-1.5f,11,3,1.2f);
+    if(model==51)redArc::rocker(g,bounds,t,hover,ink);
 }
 } // namespace spectralforge::pedalStudio

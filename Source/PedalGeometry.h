@@ -20,9 +20,11 @@ struct Layout {
     std::array<Placement,pedalMaxControls> controls{};
 };
 inline bool sideWah(int model) noexcept {return model==30 || model==47;}
-inline bool printedTread(int model) noexcept {return sideWah(model) || model==43;}
+inline bool wideDeck(int model) noexcept {return model==43 || model==51;}
+inline bool printedTread(int model) noexcept {return sideWah(model) || wideDeck(model);}
+inline bool topLegend(int model) noexcept {return model==15 || model==32 || model==33 || model==38 || model==46;}
 inline int frontControls(int model) {
-    if(model==31 || model==40 || model==46)return pedalModel(model).controlCount;
+    if(model==4 || model==31 || model==40 || model==46)return pedalModel(model).controlCount;
     if(model==45 || model==48)return 7;
     return juce::jmin(6,pedalModel(juce::jmax(0,model)).controlCount);
 }
@@ -32,7 +34,7 @@ inline int frontControls(int model) {
 // The drawing origin is the top left of the unscaled design canvas.
 inline Bounds canvas(int model,bool compact=false) {
     if(compact || !fullHeight(model))return {0,0,200,242};
-    return {0,0,model==43?310:200,530};
+    return {0,0,wideDeck(model)?310:200,530};
 }
 inline Layout layout(int model,bool compact=false) {
     using S=Shape;using A=Actuator;using T=ControlType;
@@ -62,121 +64,152 @@ inline Layout layout(int model,bool compact=false) {
         }
     };
     switch(model) {
-        case 1: // Overdrive: two large caps flank the inset tone pot.
-            body(S::compact,142,234);
-            control(0,56,16,46,56,T::dial,"DRIVE");control(1,100,44,40,43);
-            control(2,144,16,46,56);light(100,25);
-            l.art={55,89,90,56};title(145,118);foot(100,170,104,53,A::bar);break;
-        case 2:
-            body(S::wedge,194,194);row(0,3,100,34,55,56);
-            l.art={23,94,103,84};title(178,106,78);light(157,118,15);
-            foot(157,146,49,52,A::plunger);break;
-        case 3:
-            body(S::square,188,180);row(0,3,100,42,54,52);title(97,155);
-            l.art={21,121,104,75};light(154,134,11);foot(154,148,45,45);break;
-        case 4: // Six front controls; the full DI bank remains in Details.
-            body(S::wide,198,154);row(0,6,100,55,30,43);
-            l.controls[0].caption="DRV";l.controls[1].caption="LVL";l.controls[2].caption="MIX";
-            l.controls[3].caption="HI";l.controls[5].caption="LO";
-            l.art={14,104,99,70};title(176,107,76,18);light(151,114);
-            foot(151,128,48,48,A::plunger);break;
-        case 5:
-            body(S::split,156,220);row(0,2,100,20,64,54);row(2,2,100,76,64,44);
-            control(4,49,125,40,38,T::lever,"GRUNT");control(5,151,125,40,38,T::lever,"MID");
-            l.art={71,122,58,46};title(169,125,100,18);foot(100,188,35,35,A::soft);light(140,205,12);break;
-        case 6:
-            body(S::box,140,228);row(0,3,100,19,42,47);row(3,2,100,69,54,45);
-            l.controls[0].caption="REL";l.controls[1].caption="ATK";
-            title(115,126);l.art={42,139,74,70};foot(140,169,39,42);light(140,151,12);break;
+        case 1: // Raised pot shelf above a square, metal momentary switch.
+            body(S::compact,130,238);
+            control(0,64,14,46,54,T::dial,"DRIVE");control(1,100,54,26,36);
+            control(2,136,14,46,54);light(100,19,12);
+            title(110,91,100,19);l.art={64,130,72,48};foot(100,179,56,41,A::bar);break;
+        case 2: // Die-cast gold housing, offset plunger and pilot.
+            body(S::wedge,198,156);row(0,3,100,57,54,50);
+            l.art={15,110,83,66};title(114,82,139,22);light(13,99,11);
+            foot(130,138,39,40,A::plunger);break;
+        case 3: // Folded black steel shell.
+            body(S::square,184,222);row(0,3,100,36,52,58);
+            l.controls[0].caption="DIST";
+            title(98,115,100,25);l.art={61,126,78,48};light(148,152,11);
+            foot(100,175,43,43);break;
+        case 4: // Five along the rail, mid and bass underneath it.
+            body(S::wide,198,156);
+            control(1,28,51,34,42,T::dial,"LVL");control(2,64,51,34,42);
+            control(3,100,51,34,42,T::dial,"TREB");control(0,172,51,34,42,T::dial,"DRV");
+            control(4,82,94,34,38);control(5,118,94,34,38);
+            control(6,136,51,34,42,T::dial,"PRES");
+            control(7,29,100,28,34,T::lever,"MID");control(8,54,100,22,34,T::lever,"LO");
+            l.art={13,136,49,44};title(145,78,103,23);light(151,123,12);
+            foot(171,146,38,38,A::plunger);break;
+        case 5: // Micro bass overdrive, four large discs and two mini toggles.
+            body(S::box,132,234);row(0,2,100,14,60,46);row(2,2,100,61,60,47);
+            control(4,63,108,44,36,T::lever,"GRUNT");control(5,137,108,44,36,T::lever,"MID");
+            light(100,122,10);title(146,106,100,18);
+            l.art={75,165,50,31};foot(100,196,32,32,A::plunger);break;
+        case 6: // Five pots in a quincunx, with gain-reduction strip at the top.
+            body(S::box,124,228);
+            control(0,62,24,38,43,T::dial,"REL");control(1,138,24,38,43,T::dial,"ATK");
+            control(2,62,69,38,42);control(3,100,54,38,43);control(4,138,69,38,42);
+            l.art={72,112,56,34};light(100,152,11);foot(100,159,40,42);
+            title(202,110,100,20);break;
         case 7:
-            body(S::box,128,208);row(0,2,100,32,56,62);l.controls[1].caption="SENS";
-            title(95,115);l.art={59,117,82,51};light(137,190,12);foot(100,170,45,45);break;
-        case 8:
-            body(S::bevel,158,218);row(0,3,100,27,46,54);
-            control(3,53,85,44,41,T::lever);control(4,147,85,44,41,T::lever,"HI CUT");
-            light(100,96,15);title(128,136);l.art={32,152,80,57};foot(138,157,42,48,A::soft);break;
-        case 9:
-            body(S::bevel,154,232);row(0,3,100,16,44,50);row(3,3,100,69,44,48);
-            l.controls[4].caption="ATK";l.controls[5].caption="REL";
-            title(120,127);l.art={34,147,82,64};light(141,151,17);foot(141,166,42,46,A::soft);break;
-        case 10: // Rack panel: stepped controls and a rectangular power key.
-            body(S::rack,200,126);row(0,6,100,70,28,41);
-            l.controls[0].caption="IN";l.controls[1].caption="THR";l.controls[2].caption="ATK";
-            l.controls[3].caption="REC";l.controls[4].caption="OUT";
-            l.art={17,114,62,55};title(114,99,131,21);light(101,152,12);
-            foot(149,139,60,30,A::rocker);break;
-        case 11:
-            body(S::bevel,184,228);row(0,3,100,21,52,48);row(3,3,100,69,52,50);
-            title(120,148);l.art={25,143,101,78};light(154,153);foot(154,168,48,48);break;
+            body(S::box,120,220);row(0,2,100,24,54,66);l.controls[1].caption="SENS";
+            l.art={68,95,64,44};light(100,148,14);foot(100,156,44,44);
+            title(201,105,100,17);break;
+        case 8: // Internal EQ and high-cut are available through two service switches.
+            body(S::box,166,210);row(0,3,100,30,47,57);
+            control(3,47,108,40,37,T::lever);control(4,153,108,40,37,T::lever,"HI CUT");
+            l.art={68,92,64,52};title(146,140,100,18);light(100,171,12);
+            foot(100,178,40,39,A::plunger);break;
+        case 9: // Dry, output, input, then ratio, attack and release.
+            body(S::square,130,236);
+            control(2,62,21,38,46);control(1,100,21,38,46);control(0,138,21,38,46);
+            row(3,3,100,70,38,43);l.controls[4].caption="ATK";l.controls[5].caption="REL";
+            title(114,106,100,19);light(100,158,14);l.art={68,166,64,29};
+            foot(100,195,35,35,A::plunger);break;
+        case 10: // One linked rack channel at board scale. Keep both VU windows.
+            body(S::rack,200,118);title(68,100,100,17);
+            control(0,100,85,34,46,T::dial,"IN");
+            control(1,30,131,32,37,T::dial,"THR");control(2,62,131,32,37,T::dial,"ATK");
+            control(3,138,131,32,37,T::dial,"REC");control(4,170,131,32,37,T::dial,"OUT");
+            control(5,67,88,30,39,T::lever);l.art={117,88,31,39};light(100,137,10);
+            foot(100,145,37,23,A::rocker);break;
+        case 11: // Six-rotary reissue. The two-state knobs remain rotary.
+            body(S::wide,198,170);row(0,6,100,54,30,40);
+            l.controls[1].caption="SWP";l.controls[2].caption="RNG";
+            title(100,102,134,24);l.art={13,108,63,67};light(100,143,11);
+            foot(100,150,42,41,A::plunger);break;
         case 12:case 13: {
+            // Shared vintage circuit. Three stacked pots and two horizontal
+            // rocker switches on the raised deck, with a bare aluminium toe.
             const bool reverse=model==13;
-            body(S::wedge,reverse?164:170,reverse?224:230);
-            row(0,2,100,19,68,54);control(2,100,78,52,48);
-            control(3,51,82,43,42,T::lever);control(4,149,82,43,42,T::lever);
-            title(128,133);l.art={reverse?78:30,151,92,65};
-            const int switchX=reverse?52:148;light(switchX,158,11);foot(switchX,172,39,42,A::plunger);break;
+            body(S::wedge,reverse?146:144,reverse?234:238);
+            const int cx=reverse?69:68;
+            control(2,cx,16,48,46);control(1,cx,63,48,46);control(0,cx,110,48,46);
+            control(3,131,62,50,39,T::lever);control(4,131,103,50,38,T::lever);
+            title(159,119,100,19);l.art={101,15,57,42};light(131,149,11);
+            foot(100,181,reverse?40:38,39,A::plunger);break;
         }
         case 14:
-            body(S::box,144,220);row(0,2,100,21,62,52);row(2,3,100,74,43,45);
-            title(120,125);l.art={41,145,76,66};light(141,152,12);foot(141,167,39,44);break;
+            body(S::box,122,226);row(0,2,100,16,44,45);row(2,3,100,62,36,44);
+            l.art={70,107,60,35};light(100,148,11);foot(100,155,39,42);
+            title(199,109,100,21);break;
         case 15:
             // 73 x 129 mm envelope wah. The raised mode selector clears the
             // printing on the right of the recessed black control panel.
             body(S::compact,134,236);row(0,4,100,24,30,40);
             l.controls[1].caption="MAN";l.controls[3].area.translate(0,-6);light(100,18,10);
             l.art={74,84,52,39};title(124,121,100,20);foot(100,147,120,76,A::pad);break;
-        case 16:
-            body(S::wedge,182,238);row(0,3,100,14,54,58);
-            title(74,145);l.art={42,96,116,82};light(54,201,15);foot(100,179,47,48,A::plunger);break;
+        case 16: // Folded sheet, long control strip, lamp tucked between VOL and TONE.
+            body(S::square,190,240);control(0,44,16,42,54);control(1,100,16,42,54);
+            control(2,156,16,45,54);
+            title(73,156,100,24);l.art={61,99,78,78};light(73,41,11);
+            foot(100,179,45,45,A::plunger);break;
         case 17:
             // The decorated rim is also a grip. Keep the controls and type
             // within the open centre, with the head unobstructed at the top.
             body(S::round,198,198);row(0,2,100,71,52,46);
             l.art={56,33,88,36};title(117,116,100,21);light(61,151,12);
             foot(100,139,42,41,A::plunger);break;
-        case 18:
-            body(S::wedge,140,236);row(0,2,100,26,54,60);title(91,112);
-            l.art={51,114,98,58};foot(100,179,40,44,A::plunger);light(141,191,12);break;
-        case 19:
-            body(S::wide,199,122);row(0,4,100,69,43,44);
-            l.art={9,115,59,52};title(121,90,113,20);light(110,155,10);foot(175,123,32,37,A::soft);break;
+        case 18: // Hammered, tapering two-piece casting.
+            body(S::slope,130,238);title(18,105,100,25);row(0,2,100,48,53,57);
+            l.art={59,121,82,52};foot(100,175,40,43,A::plunger);light(135,189,11);break;
+        case 19: // Both landscape pedals have a centre switch between the two prints.
+            body(S::wide,199,114);row(0,4,100,72,45,46);
+            l.art={11,119,63,47};title(119,77,153,18);light(140,153,10);
+            foot(95,123,38,41,A::soft);break;
         case 20:
-            body(S::wide,200,114);row(0,5,100,74,36,43);
+            body(S::wide,200,112);row(0,5,100,75,36,43);
             l.controls[0].caption="VOL";l.controls[3].caption="DRV";
-            l.art={12,119,63,47};title(122,76,113,21);light(132,155,11);foot(173,122,37,40);break;
+            l.art={11,118,63,47};title(126,77,153,18);light(148,155,10);
+            foot(95,124,38,41,A::stud);break;
         case 21:
-            body(S::bevel,136,216);row(0,2,100,25,56,50);row(2,2,100,76,56,47);
-            l.art={46,124,108,41};title(165,117,100,18);light(59,201,10);foot(100,184,37,37,A::soft);break;
-        case 22:
-            body(S::rack,186,112);control(0,52,80,54,55);
-            l.art={82,81,58,52};title(137,112,87,20);foot(159,109,30,41,A::rocker);light(159,92,11);break;
+            body(S::box,120,224);row(0,2,100,22,48,48);row(2,2,100,71,48,46);
+            light(100,18,8);title(119,88,100,19);foot(100,164,39,41,A::soft);
+            l.art={71,138,58,26};break;
+        case 22: // Amp-top unit: on/off slider at left, SET in the centre and input on the right.
+            body(S::rack,196,133);title(71,107,70,21);
+            foot(39,111,29,45,A::rocker);light(39,102,10);control(0,94,104,54,60);
+            l.art={128,69,52,37};break;
         case 23:
-            body(S::mini,112,192);control(0,100,37,68,67);
-            l.art={64,104,72,50};title(154,98,100,19);foot(100,175,35,35);light(134,188,10);break;
-        case 24:
-            body(S::mini,96,180);control(0,100,40,58,55);
-            control(1,76,97,38,33,T::lever,"+3 dB");control(2,124,97,38,33,T::lever,"EQ");
-            l.art={62,132,76,32};title(164,78,100,16);foot(100,181,25,24,A::soft);light(126,192,9);break;
+            body(S::box,115,211);control(0,100,31,78,66);
+            l.art={65,98,70,35};light(100,143,14);foot(100,152,37,37);
+            title(192,94,100,18);break;
+        case 24: // Bring the two internal DIP switches out to the heel.
+            body(S::mini,94,195);control(0,100,36,68,55);light(100,98,11);
+            title(105,80,100,18);l.art={73,123,54,25};foot(100,149,31,30,A::soft);
+            control(1,82,180,36,28,T::lever,"+3 dB");control(2,118,180,36,28,T::lever,"EQ");break;
         case 25:
-            body(S::mini,121,204);control(0,100,30,74,65);
-            title(97,111,100,19);l.art={55,116,90,54};light(66,189,12);foot(100,171,44,44,A::plunger);break;
+            body(S::bevel,120,220);control(0,100,36,65,58);
+            light(100,103,13);title(115,88,100,23);foot(100,140,36,36,A::plunger);
+            l.art={67,180,66,34};break;
         case 26:
-            body(S::compact,130,236);
-            control(2,61,23,43,55);control(1,100,48,34,40);control(0,139,23,43,55);
-            light(100,26,12);l.art={54,91,92,49};title(140,114);foot(100,163,107,65,A::pad);break;
-        case 27:
-            body(S::square,147,215);row(0,2,100,25,62,56);
-            control(2,100,83,55,46);control(3,52,86,38,40,T::lever,"HP/LP");
-            l.art={40,131,87,70};title(201,124,100,17);light(148,128);foot(148,150,38,49,A::stud);break;
+            body(S::compact,134,236);
+            control(2,66,15,43,53);control(1,100,41,25,39);control(0,134,15,43,53);
+            light(100,22,11);l.art={63,91,74,40};title(131,114,100,19);
+            foot(100,153,118,75,A::pad);break;
+        case 27: // V2 peak switch above pilot and central tone control.
+            body(S::square,120,218);control(0,66,23,41,53);control(1,134,23,41,53);
+            control(2,100,76,55,47);control(3,100,21,27,35,T::lever,"HP/LP");
+            light(100,65,12);title(123,102,100,22);
+            foot(100,146,38,38,A::stud);l.art={67,185,66,31};break;
         case 28:
-            body(S::box,125,203);control(1,73,33,55,60);control(0,127,33,53,60,T::dial,"DIST");
-            l.art={56,94,88,61};title(155,105,100,20);light(137,187);foot(100,175,37,39,A::stud);break;
-        case 29:
-            body(S::compact,158,234);row(0,4,100,15,36,42);control(4,66,61,54,40);
-            l.controls[0].caption="A DRV";l.controls[1].caption="A LVL";
-            l.controls[2].caption="B DRV";l.controls[3].caption="B LVL";
-            control(5,135,61,54,40,T::lever,"SWITCH");light(100,73,10);
-            l.art={56,102,88,44};title(146,139,100,20);foot(100,167,130,60,A::pad);break;
+            body(S::box,115,211);control(1,75,32,50,57);control(0,125,32,50,57,T::dial,"DIST");
+            l.art={66,96,68,37};light(100,143,14);foot(100,152,37,37);
+            title(192,99,100,18);break;
+        case 29: // Two rows separate the A/B pots. Mode and A/B toggle stay at the right.
+            body(S::compact,134,236);
+            control(1,61,15,38,41,T::dial,"A LVL");control(0,100,15,38,41,T::dial,"A DRV");
+            control(3,61,56,38,41,T::dial,"B LVL");control(2,100,56,38,41,T::dial,"B DRV");
+            control(4,139,15,38,41);control(5,139,57,38,39,T::lever,"A / B");
+            light(100,105,10);l.art={59,110,82,29};title(139,115,100,18);
+            foot(100,159,118,69,A::pad);break;
         case 30:
             // Chrome shoe, toe plunger and two discreet side trims. Retain
             // the original Manual Wah RANGE and Q IDs in both footprints.
@@ -190,57 +223,69 @@ inline Layout layout(int model,bool compact=false) {
             l.art={139,26,39,16};control(0,100,49,148,428,T::tread);
             control(1,187,86,26,50);control(2,13,86,26,50);
             title(482,128,100,22);break;
-        case 31:
-            body(S::wide,200,159);sliderBank(12,182,52,68);title(125,106,69,21);
-            l.art={43,147,83,42};light(160,132,12);foot(160,144,46,45);break;
-        case 32:
-            body(S::compact,134,230);row(0,2,100,19,56,53);
-            control(2,100,75,50,37);light(61,94,11);
-            l.art={53,113,94,36};title(149,114,100,18);foot(100,168,109,56,A::pad);break;
-        case 33:
-            body(S::rack,198,132);row(0,3,74,69,37,49);
-            l.art={132,75,50,50};title(129,118,69,22);
-            light(46,161,11);foot(154,133,50,36,A::rocker);break;
-        case 34:
-            body(S::slope,146,195);control(0,100,34,60,63);
-            control(1,52,41,36,47);control(2,148,41,36,47);
-            l.art={45,98,110,48};title(147,125,100,20);light(60,184,12);foot(100,167,38,40);break;
+        case 31: {
+            // The left trim is volume and the right trim is input gain.
+            // Move their rectangles only. Host order stays bands, input, output.
+            body(S::wide,200,152);sliderBank(12,178,60,65);
+            const auto sliders=l.controls;
+            for(int i=0;i<10;++i)l.controls[size_t(i)].area=sliders[size_t(i+1)].area;
+            l.controls[11].area=sliders[0].area;l.controls[10].area=sliders[11].area;
+            l.controls[11].caption="VOL";l.controls[10].caption="IN";
+            title(141,72,47,21);l.art={127,136,60,46};light(100,134,10);foot(100,143,34,41);break;
+        }
+        case 32: // The additional wet trim tucks under the CHECK lamp.
+            body(S::compact,132,234);control(0,61,16,44,59);control(1,139,16,44,59);
+            control(2,100,37,32,39);light(100,26,10);
+            l.art={72,88,56,36};title(125,113,100,20);foot(100,149,114,72,A::pad);break;
+        case 33: // Preserve the three continuous controls in the selector recess.
+            body(S::compact,132,234);row(0,3,100,32,38,44);light(100,23,10);
+            l.art={73,89,54,34};title(124,111,100,21);foot(100,146,114,75,A::pad);break;
+        case 34: // Black inset, orange heel and the large rate pot on the right.
+            body(S::box,120,220);control(0,124,33,48,59);
+            control(1,116,93,39,40);control(2,76,93,39,40);
+            light(72,60,12);title(136,94,100,19);l.art={75,155,50,26};
+            foot(100,182,35,34);break;
         case 35:
-            body(S::wedge,190,172);row(0,3,100,48,55,55);title(106,153,100,20);
-            l.art={23,127,103,64};foot(154,146,45,44,A::plunger);light(155,133,11);break;
+            body(S::wide,172,218);row(0,3,100,35,46,55);
+            title(106,139,100,24);l.art={55,130,90,40};
+            foot(100,172,41,38,A::plunger);light(100,98,10);break;
         case 36:
-            body(S::bevel,132,210);row(0,2,100,29,56,51);control(2,100,82,52,43);
-            title(126,112,100,21);l.art={41,151,73,56};light(139,157,13);
-            foot(139,168,36,40,A::soft);break;
+            body(S::bevel,118,216);control(0,131,25,42,51);
+            control(1,131,77,42,49);control(2,71,25,42,51);
+            light(71,91,12);title(127,102,100,19);l.art={58,146,84,35};
+            foot(100,182,33,33);break;
         case 37:
-            body(S::slope,162,205);row(0,3,100,33,46,52);
-            l.art={41,87,118,66};title(154,141,100,20);foot(100,174,40,40,A::stud);light(151,193,13);break;
+            body(S::box,122,214);control(0,128,74,44,47);control(1,128,24,44,49);
+            control(2,72,24,44,49);light(100,84,10);l.art={48,88,44,33};
+            title(122,106,100,24);foot(100,155,42,42,A::stud);break;
         case 38:
-            body(S::compact,132,233);control(0,100,18,40,51,T::dial,"DRY");
-            control(1,141,18,40,51,T::dial,"-1");control(2,59,18,40,51,T::dial,"-2");
-            light(100,79,13);l.art={58,87,84,53};title(140,118,100,22);foot(100,162,106,64,A::pad);break;
+            body(S::compact,132,234);control(0,100,36,34,40,T::dial,"DRY");
+            control(1,138,17,39,54,T::dial,"OCT 1");control(2,62,17,39,54,T::dial,"OCT 2");
+            light(100,25,10);l.art={73,89,54,35};title(124,111,100,21);foot(100,147,114,74,A::pad);break;
         case 39:
-            body(S::split,149,196);row(0,3,100,37,43,48);title(92,130);
-            l.art={48,116,104,53};foot(100,171,39,40,A::soft);light(143,188,13);break;
+            body(S::bevel,120,218);control(1,70,24,44,50,T::dial,"SUB");
+            control(2,130,24,44,50);control(0,100,75,45,41);light(100,124,11);
+            title(130,99,100,22);foot(100,153,37,36);l.art={71,189,58,27};break;
         case 40: {
-            body(S::wide,198,221);
-            constexpr const char* legends[]{"LO Hz","LO GAIN","LO Q","MID Hz","MID GAIN","MID Q","HI Hz","HI GAIN","HI Q"};
+            body(S::box,132,236);
             for(int band=0;band<3;++band) {
-                const int x=48+band*56,i=band*3;
-                control(i,x,19,56,38,T::dial,legends[i]);
-                control(i+1,x,58,56,38,T::dial,legends[i+1]);
-                control(i+2,x,96,56,38,T::lever,legends[i+2]);
+                const int x=60+band*40,i=band*3;
+                control(i+2,x,14,40,32,T::lever,"Q");
+                control(i,x,47,40,40,T::dial,"Hz");
+                control(i+1,x,88,40,40,T::dial,band==0?"LOW":band==1?"MID":"HIGH");
             }
-            title(134,127,77,19);control(9,163,136,44,38);control(10,161,174,47,45,T::stomp,"BOOST");
-            foot(40,171,43,46,A::soft);light(40,160,11);l.art={65,154,70,61};break;
+            title(129,115,100,18);control(9,100,149,40,37,T::dial,"BOOST");
+            control(10,61,181,37,44,T::stomp,"BOOST");
+            foot(139,182,35,34,A::soft);light(139,168,10);l.art={80,189,40,31};break;
         }
         case 41:
-            body(S::box,151,212);row(0,2,100,25,66,59);
-            row(2,3,100,87,45,44);l.controls[3].kind=T::lever;
-            title(131,117,100,19);l.art={39,153,77,59};foot(141,166,41,47);light(141,156,11);break;
+            body(S::bevel,124,216);control(2,100,22,39,43);control(0,63,65,39,46);
+            control(1,137,65,39,46);control(3,100,67,32,41,T::lever);
+            control(4,134,112,35,36,T::dial,"BAL");light(136,42,11);
+            title(116,66,79,20);l.art={51,139,64,30};foot(100,170,39,40);break;
         case 42:
-            body(S::square,138,214);control(0,100,20,80,65);
-            title(85,112,100,20);l.art={48,106,104,65};foot(100,172,42,44,A::plunger);light(137,189,12);break;
+            body(S::box,124,234);control(0,100,24,73,65);light(100,100,13);
+            l.art={53,108,94,54};foot(100,163,40,41,A::plunger);title(205,95,100,17);break;
         case 43:
             // Tel-Ray style. The centre rocker carries the engraving.
             // The nameplate above it is the unobstructed drag handle.
@@ -258,17 +303,18 @@ inline Layout layout(int model,bool compact=false) {
             control(2,288,413,40,54,T::stomp,"WAH");
             control(3,22,413,40,54,T::stomp,"BOOST");
             title(477,156,155,25);break;
-        case 44:
-            body(S::bevel,161,227);row(0,3,100,21,46,48);row(3,3,100,71,46,48);
-            l.controls[3].caption="RES";l.controls[4].caption="ENV";
-            title(119,134);l.art={42,142,116,43};light(145,199,13);foot(100,186,37,39,A::soft);break;
+        case 44: // Signal-source levels in column one, filter and motion to the right.
+            body(S::box,130,232);
+            control(0,60,26,39,46);control(2,100,26,39,46);control(4,140,26,39,46,T::dial,"ENV");
+            control(1,60,73,39,46,T::dial,"SUB");control(3,100,73,39,46,T::dial,"RES");control(5,140,73,39,46);
+            l.art={62,121,76,30};light(100,158,11);foot(100,166,36,36);title(203,111,100,20);break;
         case 45:
-            body(S::wide,199,198);row(0,3,100,32,55,43);row(3,3,100,77,55,41);
-            title(119,162,100,21);foot(38,159,43,45,A::soft);light(38,148,11);
-            l.art={62,141,76,63};control(6,162,148,44,59,T::stomp,"GATE");break;
+            body(S::box,132,236);row(0,3,100,15,40,45);row(3,3,100,61,40,45);
+            title(153,115,100,17);foot(138,182,36,36,A::soft);light(138,176,10);
+            l.art={53,107,94,45};control(6,62,182,36,47,T::stomp,"GATE");break;
         case 46:
-            body(S::compact,156,237);sliderBank(8,136,14,78);
-            light(100,101,11);l.art={50,109,100,38};title(147,130,100,20);foot(100,167,126,61,A::pad);break;
+            body(S::compact,132,234);sliderBank(8,112,14,69);
+            light(147,94,10);l.art={72,94,56,33};title(128,112,100,20);foot(100,151,114,70,A::pad);break;
         case 47:
             // The 535 side controls follow the physical unit viewed toe up.
             // VOL is the gain of BOOST, which retains its own on/off switch.
@@ -286,33 +332,37 @@ inline Layout layout(int model,bool compact=false) {
             control(3,15,83,30,47,T::dial,"VOL");
             control(4,185,399,30,50,T::stomp,"BOOST");
             title(480,106,100,25);break;
-        case 48:
-            body(S::wide,195,172);row(0,3,100,46,55,42);row(3,3,100,89,55,39);
-            l.controls[3].caption="SUB";l.controls[4].caption="OCT UP";
-            l.controls[5].kind=T::lever;l.controls[5].caption="SUB IN";
-            title(128,150,100,19);l.art={62,147,74,47};
-            foot(37,157,38,37);light(37,151,8);control(6,161,147,42,47,T::stomp,"UP");break;
+        case 48: // Five pots in a single line. The octave-up switch is on the right.
+            body(S::wide,198,150);control(0,30,56,35,40,T::dial,"VOL");
+            control(2,65,56,35,40);control(1,100,56,35,40);
+            control(3,135,56,35,40,T::dial,"SUB");control(4,170,56,35,40,T::dial,"UP");
+            control(5,136,97,38,33,T::lever,"SUB IN");title(110,98,64,20);l.art={65,132,70,53};
+            foot(36,146,36,34);light(36,139,10);control(6,164,146,36,45,T::stomp,"UP");break;
         case 49:
-            body(S::split,154,234);row(0,2,100,23,66,52);row(2,3,100,77,44,43);
-            control(5,139,123,51,42,T::lever,"AGGR");
+            body(S::box,132,228);row(2,3,100,23,38,44);
+            control(0,62,71,38,44,T::dial,"VOL");control(1,138,71,38,44);
+            control(5,100,73,34,41,T::lever,"AGGR");
             l.controls[3].caption="MID";l.controls[4].caption="TREB";
-            l.art={36,122,76,61};title(185,86,74,20);
-            foot(141,180,38,41,A::soft);light(141,172,10);break;
+            title(125,98,100,19);light(100,157,11);l.art={70,164,60,26};
+            foot(100,191,31,31,A::soft);break;
         case 50:
-            body(S::bevel,163,223);row(0,2,100,21,67,53);row(2,3,100,75,48,42);
-            control(5,51,123,43,39,T::lever);l.art={76,118,89,61};title(180,94,123,20);
-            foot(52,166,40,46,A::soft);light(148,211,11);break;
+            body(S::bevel,124,226);row(2,3,100,17,37,48);
+            control(0,63,69,37,47,T::dial,"VOL");control(1,137,69,37,47);
+            control(5,100,72,34,42,T::lever);l.art={60,117,80,34};title(151,109,100,22);
+            foot(100,175,40,39);light(138,193,12);break;
         case 51:
+            // 165 x 197 mm pitch deck. Keep the axis of the encoder directly
+            // below the toggle. The grip is the folded step below the title.
             if(compact) {
-                body(S::treadle,196,224);control(0,137,27,95,163,T::tread);
-                control(1,46,21,60,48);control(2,46,71,49,37,T::lever);
-                l.art={16,109,61,42};light(22,166,10);
-                foot(53,152,44,43,A::plunger);title(195,128,100,20);break;
+                body(S::treadle,196,234);control(0,62,5,101,228,T::tread);
+                control(1,153,52,21,29);control(2,153,22,21,28,T::lever);
+                title(116,76,153,18);l.art={115,139,75,20};
+                light(170,190,10);foot(170,196,31,32,A::plunger);break;
             }
-            body(S::treadle,198,312);control(1,47,135,66,68);
-            control(2,47,205,52,46,T::lever);
-            control(0,139,141,99,234,T::tread);l.art={13,258,66,59};
-            light(20,341,12);foot(55,332,50,50,A::plunger);title(383,153,100,24);break;
+            body(S::treadle,310,370);control(0,94,81,160,366,T::tread);
+            control(1,239,148,32,45);control(2,239,107,32,40,T::lever);
+            title(254,119,239,31);l.art={179,296,120,35};
+            light(267,379,13);foot(267,388,49,48,A::plunger);break;
         default: l.body={0,0,200,242};l.name={10,87,180,65};break;
     }
     return l;
@@ -329,12 +379,12 @@ using Bays=std::array<Bounds,pedalBoardCapacity>;
 inline Bays arrange(const std::array<int,pedalBoardCapacity>& models) {
     Bays result{};
     // Share the same column boundaries across both paths. A full-size
-    // chrome deck borrows width, never a sixth column or a signal owner.
+    // rocker borrows width, never a sixth column or a signal owner.
     std::array<bool,pedalParallelSplit> wide{};
     int count=0;
     for(int col=0;col<pedalParallelSplit;++col) {
         const int a=models[size_t(col)],b=models[size_t(across(col))];
-        wide[size_t(col)]=(a==43 && !b) || (b==43 && !a);
+        wide[size_t(col)]=(wideDeck(a) && !b) || (wideDeck(b) && !a);
         if(wide[size_t(col)])++count;
     }
     const int gap=count?12:15;
@@ -371,13 +421,10 @@ inline Bounds project(Bounds slot,Bounds local,int model) {
     if(source.getWidth()==slot.getWidth())return local.translated(slot.getX(),slot.getY());
     const auto body=layout(model,compact).body;
     const float scale=juce::jmin(1.f,float(slot.getWidth())/float(body.getWidth()));
-    // A short pitch pedal still has to meet both fixed jack heights.
-    const float vertical=fullHeight(model) && !compact
-        ?juce::jmax(scale,302.f/float(body.getHeight())):scale;
     const auto centre=slot.toFloat().getCentre();
     const auto origin=source.toFloat().getCentre();
     const auto x=[&](int u){return juce::roundToInt(centre.x+scale*(float(u)-origin.x));};
-    const auto y=[&](int v){return juce::roundToInt(centre.y+vertical*(float(v)-origin.y));};
+    const auto y=[&](int v){return juce::roundToInt(centre.y+scale*(float(v)-origin.y));};
     return Bounds::leftTopRightBottom(x(local.getX()),y(local.getY()),x(local.getRight()),y(local.getBottom()));
 }
 } // namespace spectralforge::pedalStudio
