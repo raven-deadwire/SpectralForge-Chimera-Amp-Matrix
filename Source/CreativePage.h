@@ -395,7 +395,7 @@ public:
         laserMode.setVisible(zap);laser.setVisible(zap);diagram.setModel(m);diagram.setVisible(!slicer&&!zap);
         shownCustom=grid.custom();length.setEnabled(shownCustom);length.setAlpha(shownCustom?1.f:.45f);
         const int place=juce::jlimit(0,int(creativeInsertCount)-1,juce::roundToInt(state.getRawParameterValue(id("creativeInsert"))->load()));shownPlace=place;
-        static const std::array<const char*,creativeInsertCount> notes{"Before the amps, like a pedal: the amp distorts the effect.","After the amps and cabinets, before TONE EQ and dynamics.","In the POST rack, at the CREATIVE block's position (drag it on the POST page).","After the whole POST rack."};
+        static const std::array<const char*,creativeInsertCount> notes{"Before the amps, like a pedal: the amp distorts the effect.","After the amps and cabinets, before TONE EQ and dynamics.","In the POST rack, at the CREATIVE block's position (move it in ROUTING).","After the whole POST rack."};
         placementNote.setText(notes[size_t(place)],juce::dontSendNotification);
         resized();repaint();
         if(changed && appearanceChanged)appearanceChanged();

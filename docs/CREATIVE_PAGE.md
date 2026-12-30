@@ -22,8 +22,8 @@ every saved project working.
 CREATIVE is a stage next to SYNTH in the stage strip. The strip shows the
 models that are on, or BYPASSED.
 
-- SLOT 1 / SLOT 2 choose which slot's controls are on screen. This is display
-  only: it changes no parameter.
+- SLOT 1 through SLOT 4 choose which slot's controls are on screen. Changing
+  tabs leaves the saved settings and audio untouched.
 - Nine model tiles on the left select the model.
 - The centre shows the model: the step grid for the slicer, the sweep graph
   for the Laser, and parameter-driven setting diagrams for the seven other
@@ -35,19 +35,20 @@ models that are on, or BYPASSED.
   DEPTH, DUTY and so on), SYNC, MIX, OUTPUT and ON.
 - PLACEMENT at the bottom chooses where the slot runs.
 
-The CREATIVE rows on the POST page stay: they are the handle that sets the
-slot's position inside the POST rack. ALL on a row opens the CREATIVE page on
-that slot.
+Open CREATIVE directly or click a CREATIVE block in ROUTING to edit that
+slot. Drag the block in ROUTING to change its saved POST position. All four
+slots stay off the POST page, including when their placement is POST rack.
 
 ## Placement
 
-`creativeInsert` (and `slot2_creativeInsert`):
+Each slot has its own `creativeInsert` parameter. Slots 2–4 use the
+`slot2_`, `slot3_` and `slot4_` prefixes.
 
 | Choice | Where the slot runs |
 |---|---|
 | Amp input | Before the amps, after PRE, like a pedal. The amp distorts the effect. |
 | Before tone / dynamics | After the amps and cabinets are merged, before TONE EQ and the dynamics block. |
-| POST rack (default) | At the CREATIVE block's position in the POST rack. This is the released behaviour. |
+| POST rack (default) | At the saved position in ROUTING, initially between DELAY and REVERB. In parallel mode the saved position determines chain A or B. |
 | After POST | After the whole POST rack. |
 
 A slot runs at one point only. Changing the placement fades the effect out
@@ -102,8 +103,11 @@ ratio; it is audible as a soft attack at large ranges.
 
 ## Compatibility
 
-- All new parameters are appended at version hint 36 (22 per slot, 44 total).
+- The original two slots gained 44 page parameters at version hint 36 (22 each).
   No released parameter changed its ID, range, default or choice list.
+- Version hint 37 added slots 3 and 4. The [POST routing controls](POST_FOUR_SLOTS.md#post-routing)
+  at hint 56 preserve all four placement choices and the saved block order.
+  Older projects open in SERIAL.
 - A project saved before this change restores POST rack placement, the
   Straight pattern and the Laser's Filter sweep in both slots, so it sounds
   the same. Only a new instance starts with the Laser on Pitch dive.

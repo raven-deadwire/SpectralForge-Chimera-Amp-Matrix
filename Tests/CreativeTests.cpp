@@ -230,16 +230,16 @@ void processorAndEditor() {
     require(diff>1e-3,"The CREATIVE slot is not in the processor's signal chain");
     auto p=std::make_unique<ChimeraProcessor>();
     const auto raw=[&](const char* id){return p->parameters().getRawParameterValue(id)->load();};
-    spectralforge::creativeUI::CreativeStrip strip(*p);strip.setSize(850,24);
     spectralforge::creativeUI::CreativePanel panel(*p);
-    juce::Button* on=nullptr;for(auto* c:strip.getChildren())if(c->getComponentID()=="creativeStrip.on")on=dynamic_cast<juce::Button*>(c);
-    require(on!=nullptr,"CREATIVE strip switch missing");
-    on->setToggleState(true,juce::sendNotificationSync);strip.modelBox().setSelectedId(5,juce::sendNotificationSync);
-    require(raw("creativeOn")>.5f && juce::roundToInt(raw("creativeModel"))==4,"CREATIVE strip is not attached");
+    auto* on=dynamic_cast<juce::Button*>(panel.findChildWithID("creativeOn"));
+    auto* model=dynamic_cast<juce::ComboBox*>(panel.findChildWithID("creativeModel"));
+    require(on && model,"CREATIVE panel controls missing");
+    on->setToggleState(true,juce::sendNotificationSync);model->setSelectedId(5,juce::sendNotificationSync);
+    require(raw("creativeOn")>.5f && juce::roundToInt(raw("creativeModel"))==4,"CREATIVE panel is not attached");
     panel.refreshModel();require(panel.controlLabel(0)=="SHIFT" && panel.controlLabel(1)=="FEEDBACK" && panel.controlLabel(2)=="SPREAD","Panel labels do not follow the model");
     const auto path=spectralforge::signalPath::read(*p);const auto* node=path.find("post.creative");
     require(node!=nullptr && node->label=="Freq Shift" && node->active,"Signal path lacks the CREATIVE node");
-    std::cout<<"PASS processor chain, strip and panel attached, labels per model, signal-path node\n";
+    std::cout<<"PASS processor chain and panel attached, labels per model, signal-path node\n";
 }
 
 // ---- CREATIVE page (docs/CREATIVE_PAGE.md): patterns, Laser pitch modes, placement ----
@@ -436,7 +436,7 @@ void pageInProcessor() {
     std::cout<<"PASS processor: four placements heard, off exact, "<<count<<" page parameters at hint 36, older projects keep the filter sweep, save / reopen, page tiles, names and step grid\n";
 }
 
-// The real editor: the stage strip's CREATIVE button and a POST strip's ALL open the page.
+// The real editor: CREATIVE is edited on its own page, independently of POST.
 // CHIMERA_CREATIVE_SNAPSHOTS=<dir> also writes the page as PNG files (2x).
 void pageInEditor() {
     auto p=std::make_unique<ChimeraProcessor>();p->setRateAndBufferSizeDetails(rate,block);p->prepareToPlay(rate,block);
@@ -453,13 +453,14 @@ void pageInEditor() {
     stage->onClick();pump();p->getStateInformation(after);
     require(page->isShowing() && before==after,"The CREATIVE stage button does not open the page, or opening it changed the sound");
     require(find(*editor,"synthPage")!=nullptr && !find(*editor,"synthPage")->isVisible(),"SYNTH page shows together with CREATIVE");
-    // Back to POST, then ALL on the second slot's strip: the page opens on slot 2.
-    auto* post=dynamic_cast<juce::Button*>(find(*editor,"path.post"));require(post!=nullptr,"POST stage button missing");post->onClick();pump();
+    auto* post=dynamic_cast<juce::Button*>(find(*editor,"path.post"));require(post,"POST stage button missing");post->onClick();pump();
     require(!page->isVisible(),"CREATIVE page stays over the POST page");
-    auto* all=dynamic_cast<juce::Button*>(find(*editor,"creativeStrip.all"));require(all!=nullptr && all->isShowing(),"POST strip ALL missing");
-    all->onClick();pump();
+    for(int slot=0;slot<postSlotCount;++slot)
+        require(!find(*editor,"creativeStrip"+postSlotSuffix(slot)),"CREATIVE still appears in POST");
+    stage->onClick();pump();
     auto* creative=dynamic_cast<spectralforge::creativeUI::CreativePage*>(page);
-    require(page->isShowing() && creative!=nullptr && creative->shownSlot()==0 && stage->getToggleState(),"ALL does not open the CREATIVE page on its slot");
+    require(page->isShowing() && creative && creative->shownSlot()==0 && stage->getToggleState(),"CREATIVE tab did not reopen the page");
+    p->getStateInformation(after);require(before==after,"Switching between CREATIVE and POST changed the project");
     // The seven new visual windows must occupy the display, not obscure controls,
     // respond to the real parameters, and never write anything to the project.
     for(int m=0;m<creativeModelCount;++m){
@@ -511,8 +512,18 @@ void pageInEditor() {
             creative->view(0).refresh();save(filenames[m]);
         }
     }
+    for(int slot=0;slot<postSlotCount;++slot){
+        auto* tab=dynamic_cast<juce::Button*>(find(*page,"creativePage.slot"+juce::String(slot+1)));
+        require(tab && tab->isShowing(),"CREATIVE page slot tab missing");
+        p->getStateInformation(before);tab->onClick();pump();p->getStateInformation(after);
+        require(creative->shownSlot()==slot && before==after,"Switching CREATIVE slots changed the project");
+        auto* tile=dynamic_cast<juce::Button*>(find(*page,postSlotID(slot,"creativeTile")+juce::String(slot+1)));
+        require(tile && tile->isShowing(),"CREATIVE model tile missing");
+        tile->onClick();pump();
+        for(int i=0;i<=slot;++i)require(creative->view(i).model()==i+1,"A CREATIVE edit changed another slot");
+    }
     editor->removeFromDesktop();editor.reset();
-    std::cout<<"PASS editor: CREATIVE stage button and POST strip ALL open the page; opening changes no parameter\n";
+    std::cout<<"PASS editor: dedicated CREATIVE page, four independent slot tabs and model edits\n";
 }
 }
 

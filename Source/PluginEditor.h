@@ -20,6 +20,7 @@
 #include "CreativePanel.h"
 #include "CreativePage.h"
 #include "PostRackDrag.h"
+#include "PostRackRoute.h"
 #include "PostSlotRow.h"
 #include "SynthPage.h"
 
@@ -222,40 +223,34 @@ private:
         std::unique_ptr<BA> button;
     };
     std::array<std::unique_ptr<PostNativePanel>,3> postPanels;
-    std::unique_ptr<spectralforge::creativeUI::CreativeStrip> creativeStrip;
     std::unique_ptr<spectralforge::synthUI::SynthPage> synthPage;   // page 4
     std::unique_ptr<spectralforge::creativeUI::CreativePage> creativePage;   // page 5
     std::array<FXUI,11> effects; // drive, delay, reverb, comp, filter, fuzz, boost, bus, preamp, EQ, chorus
     std::array<int,5> pedalOrder{4,3,5,6,0};
     bool lastEnvelopeFirst{true},lastBoostAfterDrive{};
     static constexpr std::array<int,6> rackOrder{7,8,9,10,1,2};
-    // POST page rows follow the POST order (docs/SIGNAL_ORDER_1_4.md, "Drag on
-    // the POST page"): row r (rackOrder) sits in display slot rackSlots[r].
-    std::array<int,6> rackSlots{0,1,2,3,4,5};
+    spectralforge::postRack::Rows rackRows;
+    std::unique_ptr<spectralforge::postRack::RouteBar> rackRoute;
     spectralforge::PostOrder shownRackOrder=spectralforge::PostOrder::initial();
     int firstRackRow{};
     float rackWheelRemainder{};
     juce::TextButton rackUp{"UP"},rackDown{"DOWN"};
     bool scrollRack(int delta);
-    bool rackVisible(int row) const noexcept {return spectralforge::postRack::inWindow(rackSlots[size_t(row)],firstRackRow);}
-    int rackRowY(int row) const noexcept {return spectralforge::postRack::rowY(rackSlots[size_t(row)],firstRackRow);}
+    int rackPosition(int row,int slot=0) const noexcept {
+        const int block=spectralforge::postBlock(spectralforge::postRack::rowModules[size_t(row)],slot);
+        return rackRows.position[size_t(block)];
+    }
+    bool rackVisible(int row,int slot=0) const noexcept {return spectralforge::postRack::inWindow(rackPosition(row,slot),firstRackRow);}
+    int rackRowY(int row,int slot=0) const noexcept {return spectralforge::postRack::rowY(rackPosition(row,slot),firstRackRow);}
     void showRackRows();
     std::unique_ptr<spectralforge::postRack::Overlay> rackDrag;
     void layoutRack();
-    // POST second slots (docs/POST_SECOND_SLOTS.md): each row and the CREATIVE
-    // strip show slot 1 or slot 2 of their section (presentation only).
-    // Slots 3 and 4 (docs/POST_FOUR_SLOTS.md) are two more sets: index 0-2 is slot 2-4.
+    // Keep the original parameter banks, one independently positioned row per instance.
     static constexpr int extraSlots=spectralforge::postSlotCount-1;
     std::array<std::array<std::unique_ptr<PostNativePanel>,3>,extraSlots> postPanelsExtra;
     std::array<std::array<std::unique_ptr<spectralforge::postSlotUI::EffectSlotRow>,3>,extraSlots> effectRowsExtra;   // rows 3-5
-    std::array<std::unique_ptr<spectralforge::creativeUI::CreativeStrip>,extraSlots> creativeStripsExtra;
     juce::TextButton postAdd{"+ ADD"};
     void showPostAddMenu();
-    std::array<std::unique_ptr<spectralforge::postSlotUI::SlotSelector>,spectralforge::postModuleCount> slotSelectors;
-    std::array<int,spectralforge::postModuleCount> shownSlot{};
-    // Rack row (0-5) to POST section, and whether a row shows its second slot.
-    static int rowSection(int row) noexcept {return spectralforge::postRack::rowModules[(size_t)juce::jlimit(0,5,row)];}
-    bool rowShowsSecond(int row) const noexcept {return shownSlot[(size_t)rowSection(row)]>0;}
     void showPostSlot(int section,int slot);
     void openRackEffect(int family,int slot);
     void openCreativePanel(int slot=0);

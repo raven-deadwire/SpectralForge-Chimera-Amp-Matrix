@@ -4,10 +4,7 @@
 #include "CreativeFX.h"
 #include "RasterArtwork.h"
 
-// 1.9 CREATIVE slot (docs/CREATIVE_1_9.md). CreativeStrip is the compact row
-// on the POST page (model, on/off, ALL); CreativePanel is the full editor it
-// opens. Every control is attached to its host parameter; opening either
-// changes nothing.
+// Original single-slot editor retained for compatibility. CREATIVE has its own page.
 namespace spectralforge::creativeUI {
 inline void styleButton(juce::TextButton& button) {
     button.setClickingTogglesState(true);
@@ -68,44 +65,4 @@ private:
     }
 };
 
-// Compact POST-page row: CREATIVE caption, model, on/off and ALL.
-class CreativeStrip final : public juce::Component,private juce::Timer {
-public:
-    // `slotIndex` 1: the second CREATIVE slot's strip (docs/POST_SECOND_SLOTS.md).
-    explicit CreativeStrip(ChimeraProcessor& owner,int slotIndex=0):processor(owner),slot(slotIndex) {
-        const juce::String suffix=postSlotSuffix(slot);
-        setComponentID("creativeStrip"+suffix);
-        caption.setText("CREATIVE"+postSlotNumber(slot),juce::dontSendNotification);caption.setFont(juce::FontOptions(11.f,juce::Font::bold));
-        caption.setColour(juce::Label::textColourId,juce::Colour(0xffe1dbce));caption.setJustificationType(juce::Justification::centredRight);addAndMakeVisible(caption);
-        note.setText("AFTER DELAY / BEFORE REVERB",juce::dontSendNotification);note.setFont(juce::FontOptions(9.f));
-        note.setColour(juce::Label::textColourId,juce::Colour(0xff9b968c));addAndMakeVisible(note);
-        model.setComponentID("creativeStrip"+suffix+".model");model.addItemList(creativeModelNames(),1);model.setTooltip(slot?"CREATIVE"+postSlotNumber(slot)+" model":juce::String("CREATIVE model (after DELAY, before REVERB)"));addAndMakeVisible(model);
-        modelAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.parameters(),postSlotID(slot,"creativeModel"),model);
-        enabled.setComponentID("creativeStrip"+suffix+".on");styleButton(enabled);enabled.setTooltip(slot?"Enable or bypass CREATIVE slot "+juce::String(slot+1):juce::String("Enable or bypass the CREATIVE slot"));addAndMakeVisible(enabled);
-        enabledAttachment=std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.parameters(),postSlotID(slot,"creativeOn"),enabled);
-        all.setButtonText("ALL");all.setComponentID("creativeStrip"+suffix+".all");all.setTooltip("Open all CREATIVE controls");addAndMakeVisible(all);
-        all.onClick=[this]{if(onOpen)onOpen();};
-        timerCallback();startTimerHz(10);
-    }
-    ~CreativeStrip() override {stopTimer();}
-    std::function<void()> onOpen;
-    void resized() override {
-        auto area=getLocalBounds();
-        all.setBounds(area.removeFromRight(43));area.removeFromRight(6);
-        enabled.setBounds(area.removeFromRight(43));area.removeFromRight(8);
-        model.setBounds(area.removeFromRight(190));area.removeFromRight(8);
-        caption.setBounds(area.removeFromRight(70));area.removeFromRight(8);
-        // The left edge is the POST page's drag grip; the right end leaves room
-        // for the editor's slot 1-4 selector.
-        note.setBounds(area.withTrimmedLeft(14).withTrimmedRight(84));
-    }
-    // Names the neighbours in the current POST order.
-    void setPlacement(const juce::String& text) {if(note.getText()!=text)note.setText(text,juce::dontSendNotification);}
-    juce::ComboBox& modelBox() noexcept {return model;}
-private:
-    ChimeraProcessor& processor;int slot{};juce::Label caption,note;juce::ComboBox model;juce::TextButton enabled{"OFF"},all;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> modelAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> enabledAttachment;
-    void timerCallback() override {enabled.setButtonText(enabled.getToggleState()?"ON":"OFF");}
-};
 } // namespace spectralforge::creativeUI

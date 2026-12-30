@@ -22,10 +22,15 @@ so a rename gets a readable fallback until new lettering is supplied.
 
 ## POST rack
 
-The POST window displays four complete 1140 × 98 rows at a time. UP and
-DOWN move the window by one row through six sections. The four slot
-buttons in a section select independent effect instances. All 39 POST
-units share a horizontal chassis with four recessed fasteners per side.
+The POST window displays four complete 1140 × 98 rows at a time. Dynamics,
+preamp, EQ, modulation, delay and reverb each have a permanent first row.
+Each additional instance in use has its own row in signal order, giving
+6–24 rows without numbered slot buttons. UP and DOWN scroll by one row.
+GO TO RACK jumps to a unit. The header also controls [serial and parallel
+routing](POST_FOUR_SLOTS.md#post-routing). CREATIVE has its own page and
+remains available in ROUTING.
+
+All 39 POST units share a horizontal chassis with four recessed fasteners per side.
 Console VCA, Discrete Lift and Console Four print the former plate colour
 directly on the panel in both the main rack and ALL.
 The nameplate, control groups and live meter change position with the model.
@@ -57,7 +62,7 @@ count. Unconnected controls remain disabled.
 Drag a dial or fader to reveal the value. Double-click it or use F2 for
 numeric entry. Clicking a stepped selector opens its existing menu. Input
 trim and output level remain accessible beneath all 18 outboard panels.
-The meters use the existing signal for the selected slot. The outboard banks
+The meters use the existing signal for each row's own instance. The outboard banks
 can display gain reduction, input or output, according to the selected
 mode. Numeric captions identify the units. A needle, LED strip or pair of
 signal and peak lamps can represent that same signal. Modulation, delay

@@ -15,9 +15,11 @@ struct Node {
     int slot{};   // POST: 1-3 for a block of slot 2-4 (docs/POST_FOUR_SLOTS.md)
     bool operator==(const Node&) const = default;
 };
-struct Edge {juce::String from,to;bool tap{};bool operator==(const Edge&) const = default;};
+struct Edge {juce::String from,to;bool tap{};int branch{-1};bool operator==(const Edge&) const = default;};
 struct Snapshot {
     int mode{};bool dualCross{};std::vector<Node> nodes;std::vector<Edge> edges;
+    int postBlendIndex{-1};
+    std::array<int,2> postBranchY{};
     bool operator==(const Snapshot&) const = default;
     const Node* find(const juce::String& id) const {for(const auto& n:nodes)if(n.id==id)return &n;return nullptr;}
 };
@@ -134,12 +136,27 @@ inline Snapshot read(ChimeraProcessor& p) {
     // into the fixed utilities. Up to 27 blocks use nine 108-wide columns;
     // more blocks get narrower columns so three rows always hold them.
     const auto order=p.requestedOrder();
-    int shownPost=0;for(const int block:order.post.slots)if(p.postBlockShown(block))++shownPost;
+    const bool parallelPost=on("postParallel");
+    const float rawSplit=v("postSplit");
+    const int split=parallelPost?(std::isfinite(rawSplit)?juce::roundToInt(juce::jlimit(1.f,float(postBlockCount-1),rawSplit)):postSplitDefault):postBlockCount;
+    // The split uses raw order positions, even when an unused slot is hidden.
+    std::array<bool,postBlockCount> shown{};
+    std::array<int,2> counts{};
+    juce::String postFirst;
+    for(int slot=0;slot<postBlockCount;++slot){
+        const int block=order.post.slots[size_t(slot)];
+        shown[size_t(slot)]=p.postBlockShown(block);
+        if(!shown[size_t(slot)])continue;
+        ++counts[slot<split?0:1];
+        if(postFirst.isEmpty())postFirst=moduleNodeID(OrderRegion::post,block);
+    }
+    const int shownPost=counts[0]+counts[1];
     const int pathTotal=toneModuleCount+shownPost+4;
-    const int pathRow=juce::jmax(9,(pathTotal+2)/3),pathPitch=(1108+14)/pathRow,pathWidth=juce::jmin(108,pathPitch-8);
-    const auto place=[pathRow,pathPitch](int index){const int row=index/pathRow,column=index%pathRow;return std::pair<int,int>{16+pathPitch*(row%2==1?pathRow-1-column:column),510+70*row};};
+    const int pathRow=parallelPost?toneModuleCount+4:juce::jmax(9,(pathTotal+2)/3),pathPitch=(1108+14)/pathRow,pathWidth=juce::jmin(108,pathPitch-8);
+    const auto place=[=](int index){const int row=index/pathRow,column=index%pathRow;return std::pair<int,int>{16+pathPitch*(row%2==1?pathRow-1-column:column),(parallelPost?501:510)+70*row};};
     const auto narrow=[&]{s.nodes.back().bounds.setWidth(pathWidth);};
-    const juce::String toneFirst=moduleNodeID(OrderRegion::tone,order.tone.slots[0]),postFirst=moduleNodeID(OrderRegion::post,order.post.slots[0]);
+    const juce::String toneFirst=moduleNodeID(OrderRegion::tone,order.tone.slots[0]);
+    if(parallelPost)postFirst="post.split";
     // SYNTH (docs/SYNTH_PAGE.md): tracks the clean input and joins the rig at
     // its insert point: into the amps, at the start of the tone / dynamics
     // block, before or after POST.
@@ -162,14 +179,35 @@ inline Snapshot read(ChimeraProcessor& p) {
         }
         narrow();const auto id=moduleNodeID(OrderRegion::tone,module);edge(previous,id);previous=id;
     }
+    // Parallel POST reserves the first row for tone and utilities. Each
+    // branch has its own lane, wrapping independently at ten blocks per row.
+    const auto rows=[](int blocks){return juce::jmax(1,(blocks+9)/10);};
+    const int lanePitch=142/(rows(counts[0])+rows(counts[1])),height=juce::jmin(46,lanePitch-8);
+    const int forkY=556+lanePitch*rows(counts[0])-23;
+    std::array<juce::String,2> tails{"post.split","post.split"};
+    std::array<int,2> inLane{};
+    if(parallelPost){
+        add(postFirst,"POST SPLIT",Target::post,16,forkY,true,"AFTER "+juce::String(split),-1,-1,
+            "A and B share the same input. The split counts rack positions, including unused slots.");
+        edge(previous,postFirst);
+        s.postBranchY={556+lanePitch/2,556+lanePitch*rows(counts[0])+lanePitch/2};
+    }
     int drawn=0;
     for(int slot=0;slot<postBlockCount;++slot){
         const int block=order.post.slots[size_t(slot)];
-        if(!p.postBlockShown(block))continue;   // an unused slot 2-4
-        const auto [x,y]=place(toneModuleCount+drawn);++drawn;
+        if(!shown[size_t(slot)])continue;
+        const size_t lane=slot<split?0:1;
+        const int index=inLane[lane]++;
+        const int columns=juce::jmin(10,counts[lane]),pitch=juce::jmin(120,820/columns);
+        const int width=juce::jmin(108,pitch-10);
+        const auto [x,y]=parallelPost?std::pair<int,int>{580-pitch*columns/2+pitch*(index%columns)+5,
+            s.postBranchY[lane]+(index/columns)*lanePitch-height/2}:place(toneModuleCount+drawn);
+        ++drawn;
         const int module=postBlockSection(block),rack=postBlockSlot(block);
         const auto pid=[rack](const juce::String& id){return postSlotID(rack,id);};
-        const juce::String where=" Position "+juce::String(drawn)+" of "+juce::String(shownPost)+" in the POST rack."+movable;
+        const juce::String where=parallelPost
+            ? juce::String(lane==0?" POST A, block ":" POST B, block ")+juce::String(index+1)+" of "+juce::String(counts[lane])+"."+movable
+            : " Position "+juce::String(drawn)+" of "+juce::String(shownPost)+" in the POST rack."+movable;
         // Second slots read "DELAY 2" with the model as status, so they stand apart from slot 1.
         const auto second=[&](juce::String model,bool active){return std::pair<juce::String,juce::String>{postBlockName(block).toUpperCase(),active?model:juce::String("BYPASSED")};};
         if(module==postCreativeModule){
@@ -190,9 +228,21 @@ inline Snapshot read(ChimeraProcessor& p) {
             if(rack){const auto [name,status]=second(label,active);add(moduleNodeID(OrderRegion::post,block),name,Target::post,x,y,active,status,-1,position,postModuleNames()[module]+" slot "+juce::String(rack+1)+": "+label+"."+where);s.nodes.back().slot=rack;}
             else add("post.section"+juce::String(position),label,Target::post,x,y,active,{},-1,position,juce::String(where).trimStart());
         }
-        narrow();const auto id=moduleNodeID(OrderRegion::post,block);edge(previous,id);previous=id;
+        const auto id=moduleNodeID(OrderRegion::post,block);
+        if(parallelPost){
+            s.nodes.back().bounds.setSize(width,height);
+            s.edges.push_back({tails[lane],id,false,int(lane)});tails[lane]=id;
+        }else{narrow();edge(previous,id);previous=id;}
     }
-    {const int first=toneModuleCount+shownPost;
+    if(parallelPost){
+        const float blend=v("postBlend");
+        const int b=std::isfinite(blend)?juce::roundToInt(juce::jlimit(0.f,1.f,blend)*100.f):50;
+        s.postBlendIndex=int(s.nodes.size());
+        previous=add("post.merge","POST BLEND",Target::post,1016,forkY,true,"A "+juce::String(100-b)+"% / B "+juce::String(b)+"%",-1,-1,
+                     "The two POST chains blend before the doubler and click. An empty chain passes its input dry.");
+        for(int lane=0;lane<2;++lane)s.edges.push_back({tails[size_t(lane)],previous,false,lane});
+    }
+    {const int first=toneModuleCount+(parallelPost?0:shownPost);
      const auto at=[&](int k){return place(first+k);};
     add("utilities","DOUBLER / CLICK",Target::utilities,at(0).first,at(0).second,(on("doubleron")&&p.getMainBusNumOutputChannels()==2)||on("metronome"),(on("doubleron")&&p.getMainBusNumOutputChannels()==2)?"STEREO DOUBLER":on("metronome")?"CLICK":"BYPASSED",-1,-1,"Doubler is inactive for mono processing. Metronome is added after POST.");narrow();edge(previous,"utilities");
     addEQ(1,"final.eq","FINAL EQ",Target::finalEQ,at(1).first,at(1).second,"12-band Final EQ after POST, stereo doubler and metronome, before output trim and tuner mute.");narrow();edge("utilities","final.eq");

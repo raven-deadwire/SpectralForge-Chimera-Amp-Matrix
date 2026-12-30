@@ -3,11 +3,10 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 namespace spectralforge::postHardware {
-// The selector at local x 146–212 belongs to the editor, so all slots can
-// share a single header and the same hit areas as the rack order changes.
+// Leave the end of the title line free for the read-only A/B route marker.
 inline void layoutRackHeader(juce::Label& title,juce::ComboBox& model,juce::Label& scope,
                              juce::Button& power,juce::Button& expand,int x=0,int y=0) {
-    title.setBounds(x+28,y+6,116,23);
+    title.setBounds(x+28,y+6,138,23);
     model.setBounds(x+28,y+34,182,30);
     scope.setBounds(x+28,y+67,182,22);
     power.setBounds(x+219,y+11,47,33);

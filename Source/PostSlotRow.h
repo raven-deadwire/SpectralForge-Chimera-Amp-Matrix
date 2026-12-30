@@ -9,58 +9,8 @@
 #include "PostRackHeader.h"
 #include <functional>
 
-// POST second slots on the POST page (docs/POST_SECOND_SLOTS.md).
-//  - SlotSelector: the "1 2 3 4" switch on every rack row and on the CREATIVE
-//    strip (four slots since docs/POST_FOUR_SLOTS.md). It only chooses which
-//    slot the row shows; it writes nothing. A number lights green while that
-//    slot is on, so an active slot is visible while another is shown.
-//  - EffectSlotRow: the MODULATION / DELAY / REVERB row of slot 2-4. It draws
-//    and behaves like the released row (model, ON, ALL, three knobs, meter;
-//    DELAY adds SYNC) on the slot's prefixed parameters.
 namespace spectralforge::postSlotUI {
 inline const juce::Colour ink(0xffe1dbce), muted(0xffa4a79f), line(0xff3a3a34), panel(0xff171b1b), background(0xff0d1010), lit(0xffa5c1a0);
-
-class SlotSelector final : public juce::Component {
-public:
-    SlotSelector(const juce::String& id, const juce::String& section) {
-        setComponentID(id);setTitle(section + " slot");
-        for (int i = 0; i < postSlotCount; ++i) {
-            auto& b = buttons[size_t(i)];addAndMakeVisible(b);
-            b.setButtonText(juce::String(i + 1));b.setComponentID(id + "." + juce::String(i + 1));
-            b.setClickingTogglesState(false);b.setRadioGroupId(1);
-            b.setTooltip(i == 0 ? "Show " + section + " slot 1" : "Show " + section + " slot " + juce::String(i + 1) + " (another independent " + section + "). A green light: that slot is on.");
-            b.setConnectedEdges((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < postSlotCount - 1 ? juce::Button::ConnectedOnRight : 0));
-            b.onClick = [this, i] { select(i, true); };
-        }
-        select(0, false);
-    }
-    std::function<void(int)> onChange;
-    int shown() const noexcept { return current; }
-    void select(int slot, bool notify) {
-        current = juce::jlimit(0, postSlotCount - 1, slot);
-        for (int i = 0; i < postSlotCount; ++i) buttons[size_t(i)].setToggleState(i == current, juce::dontSendNotification);
-        if (notify && onChange) onChange(current);
-    }
-    // Lights a slot's number while that slot (2-4) is switched on.
-    void setSlotActive(int slot, bool active) {
-        if (slot < 1 || slot >= postSlotCount || active == lights[size_t(slot)]) return;
-        lights[size_t(slot)] = active;repaint();
-    }
-    void setSecondActive(bool active) { setSlotActive(1, active); }
-    void paintOverChildren(juce::Graphics& g) override {
-        for (int i = 1; i < postSlotCount; ++i) if (lights[size_t(i)]) {   // a small green light in the corner of the number
-            const auto r = buttons[size_t(i)].getBounds().toFloat();
-            g.setColour(juce::Colour(0xff0d1010));g.fillEllipse(r.getRight() - 7.f, r.getY() + 1.5f, 5.5f, 5.5f);
-            g.setColour(lit);g.fillEllipse(r.getRight() - 6.f, r.getY() + 2.5f, 3.5f, 3.5f);
-        }
-    }
-    bool slotShownActive(int slot) const noexcept { return slot >= 1 && slot < postSlotCount && lights[size_t(slot)]; }
-    bool secondShownActive() const noexcept { return lights[1]; }
-    juce::TextButton& button(int i) noexcept { return buttons[size_t(i)]; }
-    void resized() override { auto r = getLocalBounds();const int w = r.getWidth() / postSlotCount;for (int i = 0; i < postSlotCount; ++i) buttons[size_t(i)].setBounds(i == postSlotCount - 1 ? r : r.removeFromLeft(w)); }
-private:
-    std::array<juce::TextButton, postSlotCount> buttons;int current{};std::array<bool, postSlotCount> lights{};
-};
 
 // The MODULATION (family 10), DELAY (1) or REVERB (2) row of slot 2, 3 or 4.
 class EffectSlotRow final : public juce::Component, private juce::Timer {

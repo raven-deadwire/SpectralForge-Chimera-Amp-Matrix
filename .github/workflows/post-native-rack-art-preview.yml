@@ -8,6 +8,8 @@ on:
       - 'Source/PluginEditor.cpp'
       - 'Source/PostNativePanel.h'
       - 'Source/PostSlotRow.h'
+      - 'Source/PostRack*.h'
+      - 'Source/PostParallel.h'
       - 'Tests/EditorSnapshotProbe.cpp'
       - '.github/workflows/post-native-rack-art-preview.yml'
   workflow_dispatch:
@@ -44,3 +46,56 @@ jobs:
           name: chimera-post-native-art-preview
           path: native-post/
           if-no-files-found: error
+
+  windows-preview:
+    # Development playtest artifacts only. The release and installer jobs are independent.
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'codex/pre-flexible-board'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare the pinned ASIO SDK
+        run: python Tools/fetch_asio_sdk.py --dest "${{ runner.temp }}/asiosdk" --github-env --require-pin
+      - name: Configure the Windows x64 preview
+        run: cmake -S . -B build -A x64 -DCHIMERA_REQUIRE_ASIO=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build both formats and the VST3 test host
+        run: cmake --build build --config Release --target ChimeraAmpMatrix_Standalone ChimeraAmpMatrix_VST3 ChimeraVST3LifecycleTests --parallel 2
+      - name: Verify the build identity and prepare separate test packages
+        shell: pwsh
+        run: |
+          $sha = git rev-parse HEAD
+          $manifest = Get-Content build/chimera-build-version.json -Raw | ConvertFrom-Json
+          if ($manifest.source_sha -ne $sha) { throw "Wrong preview revision" }
+          foreach ($format in 'Standalone','VST3') {
+            $path = "build/ChimeraAmpMatrix_artefacts/Release/$format"
+            $extension = if ($format -eq 'VST3') { '.vst3' } else { '.exe' }
+            $file = @(Get-ChildItem $path -Recurse -File | Where-Object { $_.Extension -eq $extension })
+            if ($file.Count -ne 1 -or $file[0].Length -eq 0) { throw "Missing $format binary" }
+            Copy-Item COPYRIGHT.txt,build/chimera-build-version.json,build/chimera-beta-lifecycle.json -Destination $path
+            "Unsigned Windows x64 playtest build. Back up your existing plugin and projects before testing." | Set-Content "$path/TEST-BUILD.txt"
+            $hashes = Get-ChildItem $path -File -Recurse | ForEach-Object {
+              $name = [IO.Path]::GetRelativePath((Resolve-Path $path).Path, $_.FullName)
+              (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash + '  ' + $name
+            }
+            $hashes | Set-Content "$path/SHA256SUMS.txt"
+          }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Chimera-POST-Win64-Standalone
+          path: build/ChimeraAmpMatrix_artefacts/Release/Standalone/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Load, exercise and unload the actual Windows VST3
+        run: ctest --test-dir build -C Release -R "^ChimeraVST3LifecycleTests$" --output-on-failure --no-tests=error
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Chimera-POST-Win64-VST3
+          path: build/ChimeraAmpMatrix_artefacts/Release/VST3/
+          if-no-files-found: error
+          retention-days: 7

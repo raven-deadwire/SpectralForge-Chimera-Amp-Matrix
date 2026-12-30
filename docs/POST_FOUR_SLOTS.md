@@ -13,12 +13,14 @@ of each kind" for this step.
 
 ## What it is
 
-Every POST section (POST dynamics, POST preamp, POST EQ, MODULATION, DELAY,
-CREATIVE, REVERB) now has **four slots**. Slots 3 and 4 work exactly like
-slot 2: their own model, controls, ON switch and DSP state, off by default.
+The POST page has six rack types — dynamics, preamp, EQ, modulation, delay
+and reverb. Each has **four slots**. Every slot has its own model, controls,
+ON switch and DSP state. Slots 2–4 start off.
 
-The POST rack therefore orders **28 blocks**. Block `b` is section `b % 7` in
-slot `b / 7`.
+The saved order still includes the four [CREATIVE](CREATIVE_PAGE.md) blocks
+for a total of **28 positions**. With zero-based indices, block `b` belongs
+to section `b % 7` in slot `b / 7`. ROUTING shows this order. CREATIVE
+uses its saved position only when its placement is POST rack.
 
 ## Adding an effect
 
@@ -27,8 +29,9 @@ slot `b / 7`.
   that kind and puts it at the end of the POST chain.
 - **Insert anywhere:** right-click a POST block and choose "Insert an effect
   after this block". The new block goes right after it.
-- **POST page:** `+ ADD` does the same as the graph's button and switches the
-  row to the new slot.
+- On the POST page, `+ ADD` appends a free instance of one of the six rack
+  types and brings its row into view. Add CREATIVE in ROUTING or enable a
+  slot on the dedicated CREATIVE page.
 - **Remove:** right-click a block of slot 2-4 and choose "Remove this block".
   This switches the slot off. Its settings stay, so adding it again brings
   them back.
@@ -51,11 +54,43 @@ on, so it never sounds at its old position.
 
 ## POST page
 
-- The slot switch on every row and on the CREATIVE strip has four buttons,
-  `1 2 3 4`. A green light on a number: that slot is on.
-- The switch is 66 px wide (it was 42), so row titles are 116 px wide (they
-  were 140). Long titles are drawn slightly narrower.
-- The CREATIVE page has four slot tabs.
+Each rack type keeps its first row even when bypassed. Every extra instance
+appears as a separate row while in use. For example, DELAY and DELAY 2 can
+occupy different positions and both remain editable. Bypassing DELAY 2
+hides its row and preserves its settings. There are no numbered slot
+buttons on a rack. The four CREATIVE slot tabs live on the CREATIVE page.
+
+Four full 98 px rows fit at once. Use UP, DOWN or the wheel over the
+background to scroll through 6–24 rows. GO TO RACK brings a specific row
+into view without changing the audio. Drag its left grip to reorder it.
+Hold at the top or bottom edge to reach another part of the rack.
+
+## POST routing
+
+SERIAL runs the full order in sequence. PARALLEL sends the same POST input
+to two chains. Pick the last rack of chain A in **A ENDS AT**. Chain B
+runs the rest of the order. Each chain processes its units in sequence,
+then the slider blends their outputs before Final EQ. Double-click the
+slider for an even mix.
+
+Version hint 56 appends three global parameters after the version 55 bank.
+Older projects open in SERIAL with their order and placements intact.
+
+| Parameter | Default | Automation | Meaning |
+|---|---|---|---|
+| `postParallel` | Off | No | Off runs SERIAL. On runs PARALLEL. |
+| `postSplit` | 4 | No | Number of positions assigned to A in the full saved order, from 1 to 27. |
+| `postBlend` | 0.5 | Yes | Fraction of B from 0 to 1. A contributes the remaining fraction. Changes are smoothed over 20 ms. |
+
+The menu lists racks in display order. The split counts all 28 saved
+positions, including unused slots and CREATIVE. For example, choosing DELAY
+in the default order leaves CREATIVE and REVERB in B when CREATIVE uses
+POST placement. Hiding an extra slot leaves the boundary in place. Moving
+a block across that boundary changes its chain.
+
+Mode and active split changes use the same 5 ms fade as reordering. Each
+chain receives the other chain's preamp latency as compensation before
+mixing, keeping the reported latency equal to SERIAL for the same preamps.
 
 ## Parameters and compatibility
 
@@ -65,7 +100,7 @@ on, so it never sounds at its old position.
   2. For slot 3, then slot 4: the same copy of every POST parameter as slot 2,
      with the prefix `slot3_` / `slot4_`, followed by that slot's CREATIVE
      page parameters. 284 parameters per slot.
-- The plugin now has 7150 parameters.
+- The version 37 bank brought the total to 7150 parameters at that stage.
 - No released parameter ID was renamed, renumbered or removed.
 - **One range change:** `orderPost1`-`orderPost14` (not automatable) accept a
   block number 0-27 instead of 0-13. Stored values keep their meaning. A
@@ -88,8 +123,8 @@ on, so it never sounds at its old position.
 - **Latency:** each extra preamp adds its own latency only while it runs
   (tested: 42, 48, 54, 60 samples with 0-3 extra preamps at 48 kHz). The
   change happens at the same 5 ms silent switch as an order change.
-- **Sidechain key:** a keyed POST dynamics block hears the key delayed by
-  every preamp ahead of it (0 to 4).
+- A keyed POST dynamics block hears the key delayed by each preamp ahead of
+  it in the same chain (0 to 4).
 - **CPU:** a slot that is on costs about as much as its slot 1 counterpart,
   so fourteen more blocks all on is a real load. Measured by
   `ChimeraWholeProductTests` on a shared Linux machine whose speed varies
@@ -110,16 +145,12 @@ on, so it never sounds at its old position.
 
 ## Not done
 
-- The POST page groups the six sections into fixed rows, one selected slot per
-  section. Four rows fit in the window. UP and DOWN change the visible rows.
-- The CREATIVE strip's "AFTER … / BEFORE …" note names its neighbours in the
-  full 28-block order, so it can name a slot that is off.
 - Order presets order the sections; slots 2-4 follow in the same section
   order.
 - No factory preset uses slots 3 or 4.
 - DE / KO manual text is not written.
-- Not checked in a DAW: parameter-list length (7150), automation of the new
-  parameters, latency compensation when extra preamps switch.
+- DAW checks remain open for the parameter list, automation and latency
+  compensation when extra preamps switch.
 
 ## Measurements
 

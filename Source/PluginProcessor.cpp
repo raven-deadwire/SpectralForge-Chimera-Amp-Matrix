@@ -67,6 +67,7 @@ ChimeraProcessor::ChimeraProcessor(const spectralforge::beta::Metadata& metadata
     gateAfterRig=state.getRawParameterValue("gateAfterRig");
     gateRangeDb=state.getRawParameterValue("gateRangeDb");
     gate2.bind(state);expander.bind(state);room.bind(state);signalOrder.bind(state);activeOrder=signalOrder.read({});
+    postRouting.bind(state);
     synthOutput=state.getRawParameterValue("synthOutput");keyComp=state.getRawParameterValue("scKeyComp");
     keyGates=state.getRawParameterValue("scKeyGates");keyMultiband=state.getRawParameterValue("scKeyMultiband");
     syncTransposeQuality();
@@ -204,6 +205,7 @@ void ChimeraProcessor::prepareToPlay(double sr,int block)
     postRigGate.prepare(spec,maximumGateDelay);gate2.prepare(spec,maximumGateDelay);expander.prepare(spec,maximumGateDelay);
     room.prepare(spec);
     activeOrder=signalOrder.read(activeOrder);toneSwitch.prepare(sr);postSwitch.prepare(sr);
+    postRouting.prepare(sr,maximumBlock,postFX.latency()*spectralforge::postSlotCount);
     {spectralforge::FXState slot1;slot1.tempo=tempoMeter.load();int reported=0;for(int e=0;e<postExtraSlots;++e){preampExtraActive[(size_t)e]=spectralforge::PostFXChain::engaged(readPostSlot(e+1,slot1),spectralforge::postPreampModule);if(preampExtraActive[(size_t)e])reported|=1<<e;}preampExtraReported.store(reported);}
     gate2Gain.store(1);expanderGain.store(1);
     hostBypass.prepare(postFX.latency()*spectralforge::postSlotCount+engine.latency()
@@ -417,6 +419,7 @@ void ChimeraProcessor::resetProcessingIfPending()
 }
 void ChimeraProcessor::resetProcessing(bool hostBypassToo)
 {
+    postRouting.reset();
     engine.reset();preFX.reset();pedalBoard.reset();postRigGate.reset();gate2.reset();expander.reset();postFX.reset();creative.reset();for(auto& rack:postFXExtra)rack.reset();for(auto& slot:creativeExtra)slot.reset();synth.reset();utilities.reset();
     toneEQ.reset();finalEQ.reset();dynamics.reset();multiband.reset();saturation.reset();filterModulation.reset();deesser.reset();room.reset();if(hostBypassToo)hostBypass.reset();
 }
@@ -630,7 +633,10 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
      // same silent switch as an order change (docs/POST_SECOND_SLOTS.md).
      std::array<bool,postExtraSlots> preamps{};bool preampChanged=false;
      for(int e=0;e<postExtraSlots;++e){preamps[(size_t)e]=spectralforge::PostFXChain::engaged(fxExtra[(size_t)e],spectralforge::postPreampModule);preampChanged|=preamps[(size_t)e]!=preampExtraActive[(size_t)e];}
-     if(postSwitch.begin(requested.post!=activeOrder.post || preampChanged,immediate)){activeOrder.post=requested.post;
+     const int split=postRouting.requestedSplit();
+     if(postSwitch.begin(requested.post!=activeOrder.post || preampChanged || split!=postRouting.activeSplit(),immediate)){
+         activeOrder.post=requested.post;
+         postRouting.activate(split);
          // Report the new latency in this block, where the audio switches.
          if(preampChanged){const int before=extraPreampLatency();preampExtraActive=preamps;setLatencySamples(getLatencySamples()+extraPreampLatency()-before);
              int reported=0;for(int e=0;e<postExtraSlots;++e)if(preamps[(size_t)e])reported|=1<<e;preampExtraReported.store(reported,std::memory_order_relaxed);}}}
@@ -1058,6 +1064,8 @@ spectralforge::appendPostReverbKeyAutoParameters(p);
 spectralforge::appendNewAmpNativeParameters(p,spectralforge::firstExpansionAmpModel,spectralforge::ampModelCount,spectralforge::expansionAmpParameterVersion);
 // Additional PRE owners and the LOW tap extension follow the entire v54 prefix.
 spectralforge::appendExtraPedalParameters(p);
+// The complete v55 prefix keeps its IDs, indices and defaults.
+spectralforge::appendPostParallelParameters(p);
 return p;
 }
 
@@ -1749,20 +1757,23 @@ spectralforge::FXState ChimeraProcessor::readPostSlot(int slot,const spectralfor
     fx.reverbControls=reverbControlParameters[(size_t)slot].read();
     return fx;
 }
-// Runs the 28 POST blocks in the active order: block b is section b % 7 of
-// rack b / 7. A keyed POST dynamics hears the key delayed by every preamp
-// that runs ahead of it. The second preamp is skipped unless it is active.
+// Each branch starts at the same rack input. The sidechain delay and the
+// DELAY / CREATIVE meter pairing depend only on predecessors in that branch.
 void ChimeraProcessor::processPostRack(juce::AudioBuffer<float>& buffer,const spectralforge::FXState& fx,const ExtraFX& extra)
 {
     using namespace spectralforge;
-    int preamps=0,previous=-1;
-    for(const int block:activeOrder.post.slots) {
-        const int rack=postBlockSlot(block),module=postBlockSection(block);
-        auto& chain=rack==0?postFX:postFXExtra[(size_t)(rack-1)];
-        if(rack>0 && module==postPreampModule && !preampExtraActive[(size_t)(rack-1)]){chain.sleep(module);previous=block;continue;}
-        const auto* key=preamps==0?externalKey:postKeyDelayed[(size_t)(preamps-1)];
-        chain.processModule(buffer,rack==0?fx:extra[(size_t)(rack-1)],module,key,module==postCreativeModule && previous==postBlock(postDelayModule,rack));
-        if(module==postPreampModule)++preamps;
-        previous=block;
-    }
+    postRouting.process(buffer,[&](juce::AudioBuffer<float>& branch,int first,int last){
+        int preamps=0,previous=-1;
+        for(int position=first;position<last;++position) {
+            const int block=activeOrder.post.slots[size_t(position)];
+            const int rack=postBlockSlot(block),module=postBlockSection(block);
+            auto& chain=rack==0?postFX:postFXExtra[size_t(rack-1)];
+            if(rack>0 && module==postPreampModule && !preampExtraActive[size_t(rack-1)]){chain.sleep(module);previous=block;continue;}
+            const auto* key=preamps==0?externalKey:postKeyDelayed[size_t(preamps-1)];
+            chain.processModule(branch,rack==0?fx:extra[size_t(rack-1)],module,key,module==postCreativeModule && previous==postBlock(postDelayModule,rack));
+            if(module==postPreampModule)++preamps;
+            previous=block;
+        }
+        return preamps*postFX.latency();
+    });
 }

@@ -958,9 +958,10 @@ int main(int argc, char** argv)
                             button.triggerClick();
                             juce::MessageManager::getInstance()->runDispatchLoopUntil(80);
                         };
-                        for(int i=0;i<2 && up->isEnabled();++i)step(*up);
-                        for(int section=0;section<6;++section) {
-                            if(section>=4)step(*down);
+                        for(int i=0;i<spectralforge::postRack::lastFirst && up->isEnabled();++i)step(*up);
+                        require(spectralforge::postRack::rowCount==6 && !canvas->findChildWithID("creativeStrip"),"Unexpected CREATIVE controls in POST");
+                        for(int section=0;section<spectralforge::postRack::rowCount;++section) {
+                            if(section>=spectralforge::postRack::visibleRows)step(*down);
                             auto* button=dynamic_cast<juce::Button*>(correctionUITests::find(*canvas,"postExpand"+juce::String(section)));
                             require(button && button->isVisible(),"POST rack row has no accessible ALL button");
                             if(section<3) {
@@ -976,7 +977,7 @@ int main(int argc, char** argv)
                             }
                         }
                         require(!down->isEnabled(),"POST should stop at rows 3-6");
-                        step(*up);step(*up);
+                        for(int i=0;i<spectralforge::postRack::lastFirst;++i)step(*up);
                     }
                 }
                 nativeUITests::find<juce::TextButton>(editor,"path.cab")->triggerClick();

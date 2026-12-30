@@ -327,9 +327,40 @@ inline void stepPostRack(juce::Component& canvas,int delta) {
     require(button && button->isVisible() && button->isEnabled(),"POST row navigation disabled");
     button->triggerClick();settle(120);
 }
+inline void checkPostRoutingControls(ChimeraProcessor& processor,juce::Component& canvas) {
+    auto* serial=find<juce::TextButton>(canvas,"postSerial");
+    auto* parallel=find<juce::TextButton>(canvas,"postParallel");
+    auto* split=find<juce::ComboBox>(canvas,"postSplit");
+    auto* blend=find<juce::Slider>(canvas,"postBlend");
+    auto* jump=find<juce::ComboBox>(canvas,"postJump");
+    require(serial && parallel && split && blend && jump,"Global POST controls missing");
+    const auto value=[&](const char* id){return processor.parameters().getRawParameterValue(id)->load();};
+    const float initialBlend=value("postBlend");
+    const int initialSplit=juce::roundToInt(value("postSplit"));
+    require(serial->getToggleState() && !blend->isVisible() && !split->isVisible(),"A fresh rack must be serial");
+    parallel->triggerClick();
+    waitForNativeSpectrum([&]{return parallel->getToggleState() && split->isVisible() && blend->isVisible();},
+                          "POST parallel controls did not open");
+    require(value("postParallel")==1 && split->getNumItems()==5,"Wrong POST split choices");
+    split->setSelectedId(5,juce::sendNotificationSync);
+    blend->setValue(.375,juce::sendNotificationSync);
+    require(value("postSplit")==5 && std::abs(value("postBlend")-.375f)<.001f,"POST routing controls disconnected");
+    jump->setSelectedId(spectralforge::postReverbModule+1,juce::sendNotificationSync);
+    auto* last=find(canvas,"postExpand5");
+    require(last && last->isVisible() && !find(canvas,"creativeStrip") && jump->indexOfItemId(spectralforge::postCreativeModule+1)<0
+            && value("postSplit")==5,"POST jump changed split, did not show Reverb, or exposed CREATIVE");
+    jump->setSelectedId(1,juce::sendNotificationSync);
+    split->setSelectedId(initialSplit,juce::sendNotificationSync);
+    blend->setValue(initialBlend,juce::sendNotificationSync);
+    serial->triggerClick();
+    waitForNativeSpectrum([&]{return serial->getToggleState() && !blend->isVisible() && !split->isVisible();},
+                          "POST did not return to series");
+    require(value("postParallel")==0 && value("postSplit")==initialSplit,"POST serial restore failed");
+}
 inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Component& canvas,const juce::File& directory) {
     checkPostRackGeometry();
     tab(canvas,"POST");int cases=0;
+    checkPostRoutingControls(processor,canvas);
     for(int scale=0;scale<2;++scale) {
         editor.setSize(scale?885:1180,scale?585:780);settle();
         for(int first=0;first<=spectralforge::postRack::lastFirst;++first) {

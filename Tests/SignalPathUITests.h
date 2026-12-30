@@ -23,6 +23,61 @@ struct Writes final:juce::AudioProcessorListener {
     void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*,int) override {++gestures;}
     void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*,int) override {++gestures;}
 };
+inline void parallelPostTopology(ChimeraProcessor& p) {
+    using namespace spectralforge;
+    const auto valid=[](const Snapshot& graph){
+        const juce::Rectangle<int> page(0,0,1140,700),add(800,433,150,24);
+        for(const auto& n:graph.nodes){
+            require(page.contains(n.bounds) && !n.bounds.intersects(add),"POST path covers ADD or extends past the graph");
+            for(const auto& other:graph.nodes)if(&n!=&other)
+                require(!n.bounds.intersects(other.bounds),"Parallel POST blocks overlap");
+        }
+        for(const auto& e:graph.edges)require(graph.find(e.from) && graph.find(e.to),"Routing edge points to a hidden block");
+    };
+    const auto id=[](int block){return moduleNodeID(OrderRegion::post,block);};
+    const int hidden=postBlock(postDelayModule,1);
+    set(p,"synthInsert",2);
+    require(p.placeModule(OrderRegion::post,hidden,0),"Cannot put an unused POST block first");
+    auto graph=read(p);
+    require(edge(graph,"synth",id(0)) && !graph.find("post.split"),"Serial SYNTH joins an unused slot");
+    set(p,"postParallel",1);set(p,"postSplit",1);
+    graph=read(p);valid(graph);
+    require(edge(graph,"synth","post.split") && edge(graph,"common.deesser","post.split")
+        && edge(graph,"post.split","post.merge") && edge(graph,"post.split",id(0))
+        && edge(graph,id(postReverbModule),"post.merge") && edge(graph,"post.merge","utilities"),
+        "An empty POST A must send the dry input to the blend");
+    set(p,"postSplit",4);graph=read(p);
+    require(edge(graph,id(2),"post.merge") && edge(graph,"post.split",id(3)) && !edge(graph,id(2),id(3)),
+            "POST split counted visible blocks instead of saved positions");
+    require(p.placeModule(OrderRegion::post,hidden,hidden),"Cannot restore the POST block order");
+    set(p,"postSplit",float(postBlockCount-1));graph=read(p);valid(graph);
+    require(edge(graph,"post.split","post.merge") && edge(graph,"post.split",id(0))
+        && edge(graph,id(postReverbModule),"post.merge"),"An empty POST B lost its dry path");
+    for(int block=postModuleCount;block<postBlockCount;++block)p.setPostBlockOn(block,true);
+    for(int split=1;split<postBlockCount;++split){
+        set(p,"postSplit",float(split));graph=read(p);valid(graph);
+        for(int i=0;i<postBlockCount;++i){
+            const auto before=(i==0 || i==split)?juce::String("post.split"):id(i-1);
+            require(edge(graph,before,id(i)),"Missing parallel POST edge");
+        }
+        require(edge(graph,id(split-1),"post.merge") && edge(graph,id(postBlockCount-1),"post.merge")
+                && !edge(graph,id(split-1),id(split)),"POST split feeds the next chain");
+    }
+    {
+        SignalPathView view(p,false);
+        auto* mix=view.buttonFor("post.merge");
+        require(mix && mix->getButtonText().contains("A 50% / B 50%"),"Default POST blend is not equal");
+        for(float b:{0.f,.75f,1.f}){
+            set(p,"postBlend",b);view.refresh();
+            require(view.buttonFor("post.merge")==mix && mix->getButtonText().contains("B "+juce::String(juce::roundToInt(b*100.f))+"%")
+                 && view.snapshot()==read(p),"POST blend automation is stale or rebuilt its button");
+        }
+    }
+    for(int block=postModuleCount;block<postBlockCount;++block)p.setPostBlockOn(block,false);
+    set(p,"postParallel",0);set(p,"postSplit",4);set(p,"postBlend",.5f);
+    graph=read(p);
+    require(!graph.find("post.split") && !graph.find("post.merge") && edge(graph,id(3),id(4)),"Serial POST failed to reconnect");
+}
 inline void topology(ChimeraProcessor& p) {
     for(int mode=0;mode<3;++mode)for(int dual=0;dual<2;++dual)for(int gate=0;gate<2;++gate){set(p,"mode",float(mode));set(p,"dualtype",float(dual));set(p,"gateAfterRig",float(gate));auto s=read(p);
         int amps=0,cabs=0;for(const auto& n:s.nodes){amps+=n.id.startsWith("amp.context");cabs+=n.target==Target::cab;}
@@ -70,6 +125,7 @@ inline void topology(ChimeraProcessor& p) {
     set(p,"expAfterRig",0);set(p,"expOn",0);
     set(p,"ampon1",0);set(p,"lowampmix",.83f);s=read(p);require(s.find("low.blend")->status=="100 : 0"&&s.find("amp.context3")->active,"LOW AMP switch must control blend, not bypass its internal processor");
     set(p,"solo2",1);s=read(p);require(!s.find("level.context3")->active&&s.find("level.context4")->active,"Solo audibility is stale");
+    parallelPostTopology(p);
     p.loadFactoryPreset(0);
 }
 inline void click(juce::Button& button) {
@@ -270,8 +326,8 @@ inline void compactDestination(juce::Component& editor,SignalPathView& strip,con
     }
     else if(id=="post"){
         int rows=0;
-        for(int module:spectralforge::postRack::rowModules)
-            if(auto* selector=find(editor,"postSlot"+juce::String(module));selector && selector->isShowing())++rows;
+        for(int block=0;block<spectralforge::postBlockCount;++block)
+            if(auto* grip=find(editor,"postGrip"+juce::String(block));grip && grip->isShowing())++rows;
         require(rows==4 && visible("postRackUp") && visible("postRackDown") && !visible("universalPedalBoard") && !visible("toneEQ_panel"),
                 "POST workflow action did not open the four-row rack");
     }
@@ -526,12 +582,18 @@ inline void run(const juce::File& folder) {
                 require(panel->selectedPage()==expected,"Signal path opened a different dynamics module");
             }
             if(node.target==Target::amp && node.lane>=0)require(dialog("ampNativePanel"+juce::String(node.lane+1)),"AMP click did not open the existing lane editor");
-            if(node.target==Target::post && node.section>=0 && node.section<=creativeSection) {
-                const int module=node.section==creativeSection?spectralforge::postCreativeModule:spectralforge::postRack::rowModules[size_t(node.section)];
-                auto* slot=find<juce::TextButton>(*editor,"postSlot"+juce::String(module)+"."+juce::String(node.slot+1));
-                require(slot && slot->isShowing() && slot->getToggleState(),"POST route did not reveal the target row and slot");
+            const bool isCreative=node.target==Target::post && node.section==creativeSection;
+            if(isCreative){
+                auto* page=find<spectralforge::creativeUI::CreativePage>(*editor,"creativePage");
+                require(page && page->isShowing() && page->shownSlot()==node.slot && pathButton(*strip,"creative").getToggleState(),
+                        "ROUTING did not open the selected CREATIVE instance");
             }
-            if(node.target==Target::pre || node.target==Target::post || node.target==Target::rigs || node.target==Target::amp || node.target==Target::cab || node.target==Target::low) {
+            if(node.target==Target::post && node.section>=0 && node.section<creativeSection) {
+                const int module=spectralforge::postRack::rowModules[size_t(node.section)];
+                auto* grip=find(*editor,"postGrip"+juce::String(spectralforge::postBlock(module,node.slot)));
+                require(grip && grip->isShowing(),"POST route did not reveal the selected instance");
+            }
+            if(node.target==Target::pre || (node.target==Target::post && !isCreative) || node.target==Target::rigs || node.target==Target::amp || node.target==Target::cab || node.target==Target::low) {
                 const auto stage=node.target==Target::pre?"pre":node.target==Target::post?"post":node.target==Target::cab?"cab":"head";
                 require(pathButton(*strip,stage).getToggleState(),"Detailed route selection lost its compact editing-stage highlight");
                 if(node.target==Target::amp || node.target==Target::cab || node.target==Target::low || node.target==Target::rigs)

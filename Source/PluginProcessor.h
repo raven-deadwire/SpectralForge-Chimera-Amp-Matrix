@@ -15,6 +15,7 @@
 #include "SynthCapture.h"
 #include "Sidechain.h"
 #include "SignalOrderParameters.h"
+#include "PostParallel.h"
 #include "DeEsser.h"
 #include "ChimeraDSP.h"
 #include "FXParameters.h"
@@ -413,6 +414,7 @@ private:
     spectralforge::KeyDelay toneKeyDelay;std::array<spectralforge::KeyDelay,spectralforge::postSlotCount> postKeyDelays;const juce::AudioBuffer<float>* toneKeyDelayed{};std::array<const juce::AudioBuffer<float>*,spectralforge::postSlotCount> postKeyDelayed{};float* busLeft{};float* busRight{};
     spectralforge::SignalOrderParameters signalOrder;spectralforge::SignalOrder activeOrder;   // activeOrder: audio thread
     spectralforge::OrderSwitch toneSwitch,postSwitch;
+    spectralforge::PostParallel postRouting;
     double hostPpq{std::numeric_limits<double>::quiet_NaN()},hostPpqBpm{std::numeric_limits<double>::quiet_NaN()},hostBarStart{std::numeric_limits<double>::quiet_NaN()},hostBarBeats{},chunkPpq{std::numeric_limits<double>::quiet_NaN()};
     std::vector<spectralforge::SignalOrder> orderUndo,orderRedo;
     void writeOrder(const spectralforge::SignalOrder& order);

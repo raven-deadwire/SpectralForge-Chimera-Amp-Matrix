@@ -4,17 +4,10 @@
 #include "PostStripLayout.h"
 #include <functional>
 
-// POST rack page drag-to-reorder (docs/SIGNAL_ORDER_1_4.md, "Drag on the POST
-// page"). The rack rows follow the POST order of their slot 1 blocks; CREATIVE
-// keeps its strip above the rows. Each row (and the strip) shows slot 1 or
-// slot 2 of its section (docs/POST_SECOND_SLOTS.md); dragging moves the block
-// that is shown, and dropping takes the place of the block shown there. Each row's left strip (and the CREATIVE strip's left edge) is a
-// grip. Dragging a grip more than 6 pixels highlights the block under the
-// pointer; releasing there is one placement command (the ROUTING graph's
-// command, so one undo step and the same 5 ms order crossfade). Hovering writes
-// nothing. Escape, releasing over the own block or outside every block cancels.
+// Visible instances follow the saved block order. A drag places the block
+// under one undoable routing edit; hovering and paging never change the order.
 namespace spectralforge::postRack {
-inline constexpr int rowCount = 6;
+inline constexpr int rowCount = postModuleCount - 1;
 inline constexpr int visibleRows=4, lastFirst=rowCount-visibleRows;
 inline constexpr int rackTop=330, rowHeight=postHardware::stripHeight, pitch=rowHeight+6;
 inline constexpr int rackBottom=rackTop+(visibleRows-1)*pitch+rowHeight;
@@ -25,25 +18,20 @@ inline juce::Rectangle<int> rowBounds(int slot,int first=0) noexcept {return {20
 // Rack row r shows this POST module.
 inline constexpr std::array<int, rowCount> rowModules{postDynamicsModule, postPreampModule, postEQModule, postModulationModule, postDelayModule, postReverbModule};
 inline int rowOfModule(int module) noexcept { for (int r = 0; r < rowCount; ++r) if (rowModules[size_t(r)] == module) return r; return -1; }
-// Display slot (0-5) of each row: the rows keep the POST order among themselves.
-inline std::array<int, rowCount> rowSlots(const PostOrder& order) noexcept {
-    std::array<int, rowCount> slots{};
-    for (int r = 0; r < rowCount; ++r) {
-        const int p = order.position(rowModules[size_t(r)]);int s = 0;
-        for (int k = 0; k < rowCount; ++k) if (order.position(rowModules[size_t(k)]) < p) ++s;
-        slots[size_t(r)] = s;
+// Component IDs are stable even when earlier instances are hidden.
+struct Rows {
+    std::array<int,postBlockCount> position{};
+    int count{};
+    int last() const noexcept {return juce::jmax(0,count-visibleRows);}
+    bool operator==(const Rows&) const = default;
+    static Rows read(const ChimeraProcessor& processor,const PostOrder& order) {
+        Rows result;
+        for(int block:order.slots)
+            result.position[size_t(block)]=postBlockSection(block)!=postCreativeModule && processor.postBlockShown(block)?result.count++:-1;
+        return result;
     }
-    return slots;
-}
+};
 inline juce::String blockCaption(int block) { return moduleName(OrderRegion::post, juce::jlimit(0, postBlockCount - 1, block)).toUpperCase(); }
-// "AFTER DELAY / BEFORE REVERB" for the released order (CREATIVE in `slot`).
-inline juce::String creativePlacement(const PostOrder& order, int slot = 0) {
-    const int p = order.position(postBlock(postCreativeModule, slot));
-    if (p <= 0) return "FIRST IN POST / BEFORE " + blockCaption(order.slots[1]);
-    if (p >= postBlockCount - 1) return "AFTER " + blockCaption(order.slots[size_t(p - 1)]) + " / LAST IN POST";
-    return "AFTER " + blockCaption(order.slots[size_t(p - 1)]) + " / BEFORE " + blockCaption(order.slots[size_t(p + 1)]);
-}
-
 // A row's drag handle: grip dots, hand cursor, Escape cancels.
 class Grip final : public juce::Component, public juce::SettableTooltipClient {
 public:
@@ -110,9 +98,23 @@ public:
     std::function<void()> changed;   // after a drop moved the order
     std::function<bool(int)> scroll;
 
+    void setChains(const PostOrder& order,int split) {
+        for(int i=0;i<postBlockCount;++i)chain[size_t(order.slots[size_t(i)])]=split==postBlockCount?0:(i<split?1:2);
+        repaint();
+    }
     void paint(juce::Graphics& g) override {
-        if (!dragging) return;
         const auto origin = getPosition();
+        for(int block=0;block<postBlockCount;++block) {
+            const int side=chain[size_t(block)];
+            if(!side || blocks[size_t(block)].isEmpty())continue;
+            const auto pointInRow=blocks[size_t(block)].getTopLeft()-origin;
+            const juce::Rectangle<int> tag(pointInRow.x+169,pointInRow.y+7,40,20);
+            const auto colour=juce::Colour(side==1?0xffedc184:0xff83dacf);
+            g.setColour(colour.withAlpha(.14f));g.fillRoundedRectangle(tag.toFloat(),3);
+            g.setColour(colour);g.setFont(juce::FontOptions(14.f,juce::Font::bold));
+            g.drawText(side==1?"A":"B",tag,juce::Justification::centred);
+        }
+        if (!dragging) return;
         for (int m = 0; m < postBlockCount; ++m) {
             const auto box = (blocks[size_t(m)] - origin).toFloat().reduced(1.f);
             if (box.isEmpty()) continue;
@@ -136,6 +138,7 @@ private:
     ChimeraProcessor& processor;
     std::vector<std::unique_ptr<Grip>> grips;
     std::array<juce::Rectangle<int>, postBlockCount> blocks{};
+    std::array<int,postBlockCount> chain{};
     bool pressed{}, dragging{};int source{-1}, target{-1};juce::Point<int> point;
     int edgeDirection{};
     void armScroll(int direction) {
@@ -182,19 +185,12 @@ private:
         repaint();return true;
     }
 };
-// CREATIVE stays pinned while the four-row rack window moves.
-inline const juce::Rectangle<int> creativeStripBounds{310, 302, 850, 24};
-// `shown`: the slot (0-3) each section's row or strip shows; the other
-// slot's block has no grip and takes no drop on this page.
-inline void layout(Overlay& overlay, const std::array<int, rowCount>& slots, const std::array<int, postModuleCount>& shown = {},int first=0) {
-    overlay.setBounds(20, 298, 1140, 443);
-    for (int row = 0; row < rowCount; ++row) {
-        const int section=rowModules[size_t(row)],position=slots[size_t(row)];
+inline void layout(Overlay& overlay,const Rows& rows,int first) {
+    overlay.setBounds(20,298,1140,443);
+    for(int block=0;block<postBlockCount;++block){
+        const int position=rows.position[size_t(block)];
         const auto box=rowBounds(position,first);
-        for(int slot=0;slot<postSlotCount;++slot)
-            overlay.setBlock(postBlock(section,slot),inWindow(position,first) && slot==shown[size_t(section)]?box:juce::Rectangle<int>(),box.withWidth(26),{12,68});
+        overlay.setBlock(block,inWindow(position,first)?box:juce::Rectangle<int>(),box.withWidth(26),{12,68});
     }
-    for (int slot = 0; slot < postSlotCount; ++slot)
-        overlay.setBlock(postBlock(postCreativeModule, slot), slot == shown[size_t(postCreativeModule)] ? creativeStripBounds.expanded(4, 3) : juce::Rectangle<int>(), creativeStripBounds.withWidth(14), {4, 7});
 }
 } // namespace spectralforge::postRack

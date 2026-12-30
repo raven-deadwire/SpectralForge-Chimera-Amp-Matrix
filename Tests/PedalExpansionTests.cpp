@@ -83,7 +83,7 @@ void parametersAppend() {
                 && q->convertFrom0to1(q->getDefaultValue())==initial,"PRE structural range or default changed");
     };
     structural("boardLowTap",143,1,5,2);
-    int extra=p->getParameters().size()-extraPedalParameterCount;
+    int extra=total+expansionAmpParameterCount();
     int groupA=first,groupB=first+5*(12+6+2+5+9+11);
     for(int owner=0;owner<pedalBoardCapacity;++owner) {
         const bool released=owner<releasedPedalBoardCapacity;
@@ -109,7 +109,10 @@ void parametersAppend() {
     const auto* blend=checkID("boardBlend",extra++,55,true);
     require(blend->convertFrom0to1(0.f)==0 && blend->convertFrom0to1(1.f)==1 && blend->getDefaultValue()==.5f,
             "PRE parallel mix range or default changed");
-    require(extra==p->getParameters().size(),"Extra PRE banks do not fill the appended version 55 block");
+    require(extra==parameterLayoutTests::countThroughV55(*p),"Extra PRE banks do not fill the appended version 55 block");
+    const auto* firstPost=p->parameters().getParameter("postParallel");
+    require(firstPost && firstPost->getParameterIndex()==extra && firstPost->getVersionHint()==56,
+            "POST parallel routing must follow boardBlend without shifting the PRE owners");
     std::cout<<"PASS ten PRE owners: preserved released IDs and ranges, "<<extraPedalParameterCount<<" appended parameters at version 55\n";
     std::cout<<"PASS expansion parameters: "<<pedalExpansionParameterCount<<" appended as one contiguous block after every released parameter, PRE A at version 16 then PRE B at 17\n";
 }
