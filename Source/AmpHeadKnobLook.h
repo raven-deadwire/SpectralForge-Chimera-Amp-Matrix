@@ -52,7 +52,7 @@ inline ProfileSpec profileSpec(Profile profile) noexcept {
         case Profile::blackFaceted: return {Shape::fluted,Material::bakelite,0.f,8.f,.052f,.09f,.335f,true};
         case Profile::blackScalloped: return {Shape::fluted,Material::bakelite,0.f,6.f,.075f,.24f,.35f,true};
         case Profile::chromeDisc: return {Shape::cylinder,Material::chrome,.88f,32.f,.014f,.10f,.305f,false};
-        case Profile::originalNickel: return {Shape::bell,Material::nickel,.795f,32.f,.013f,.105f,.258f,true};
+        case Profile::originalNickel: return {Shape::cylinder,Material::nickel,.86f,40.f,.012f,.130f,.341f,true};
     }
     return {Shape::cylinder,Material::bakelite,0.f,32.f,.013f,.105f,.258f,true};
 }
@@ -180,7 +180,9 @@ inline juce::Image renderBody(Profile profile,int size) {
                 const float machining=std::sin(capRadius*860.f)*.014f;
                 const float grain=std::sin(float(x)*1.71f+float(y)*.39f)*.008f;
                 float luminance=.29f+reflection*.70f+broad*.15f+machining+grain;
-                if(profile==Profile::silverDisc)luminance=.66f+reflection*.23f+broad*.10f+machining*.40f;
+                // Smoked nickel, a fixed softbox and an ivory index on both Originals.
+                if(profile==Profile::originalNickel)luminance=.115f+reflection*.26f+broad*.14f+machining+grain;
+                else if(profile==Profile::silverDisc)luminance=.66f+reflection*.23f+broad*.10f+machining*.40f;
                 else if(profile==Profile::silverBell)luminance=.43f+reflection*.48f+broad*.14f+machining;
                 luminance*=.94f+.06f*(1.f-capRadius);
                 // Cap bevel: a bright upper-left lip, shaded lower edge and
@@ -353,15 +355,17 @@ void draw(juce::Graphics& g,juce::Rectangle<float> bounds,float value,float star
     const auto size=bounds.getWidth();
     const auto c=juce::Point<float>{bounds.getCentreX(),bounds.getY()+detail::capCentreY*size};
     const bool brightFace=model==1||model==5||model==8||model==9||model==10||model==12||model==13||model==14||model==17||model==19||model==21||(model>=26&&model<=29)||model==32||model==34||model==35||model==36;
-    const auto scaleInk=juce::Colour(brightFace?0xff342f26:0xffd0c9b8).withAlpha(.68f);
+    const bool original=profile==Profile::originalNickel;
+    const auto scaleInk=original ? juce::Colour(0xffe9dfcb) : juce::Colour(brightFace?0xff342f26:0xffd0c9b8).withAlpha(.68f);
     // Sparse engraved ticks belong to the panel plane, behind the projecting
     // body. They are not a glowing circular application control.
     g.setColour(scaleInk);
-    for(int i=0;i<=10;++i) {
-        const float angle=start+float(i)*(end-start)/10.f;
-        const float inner=size*(i%5==0?.425f:.442f),outer=size*.467f;
+    const int divisions=original && size>=38.f?20:10;
+    for(int i=0;i<=divisions;++i) {
+        const float angle=start+float(i)*(end-start)/float(divisions);
+        const float inner=size*(original ? (i%2==0?.412f:.446f) : (i%5==0?.425f:.442f)),outer=size*(original?.47f:.467f);
         g.drawLine(c.x+std::sin(angle)*inner,c.y-std::cos(angle)*inner,
-            c.x+std::sin(angle)*outer,c.y-std::cos(angle)*outer,juce::jmax(.65f,size*.015f));
+            c.x+std::sin(angle)*outer,c.y-std::cos(angle)*outer,juce::jmax(original?1.f:.65f,size*.015f));
     }
     // Two-times supersampling prevents shimmer at 75% UI scale. Account for
     // retina/host scaling in the cache key; no per-value bitmap is generated.
@@ -373,7 +377,7 @@ void draw(juce::Graphics& g,juce::Rectangle<float> bounds,float value,float star
     const auto direction=juce::Point<float>(std::sin(angle),-std::cos(angle)*detail::verticalRadius/detail::outerRadius);
     const auto from=c+direction*(size*spec.markerFrom);
     const auto to=c+direction*(size*spec.markerTo);
-    const float width=juce::jmax(1.15f,size*.035f);
+    const float width=juce::jmax(1.15f,size*(original?.051f:.035f));
     const bool lightMarker=spec.lightMarker;
     // The shallow engraved channel and its inlay turn together. Its cast
     // micro-shadow uses the same fixed lower-right light direction as the body.

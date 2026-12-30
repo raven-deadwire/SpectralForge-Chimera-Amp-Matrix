@@ -777,7 +777,13 @@ void ChimeraEditor::timerCallback()
         info.setButtonText(warning ? "SETTINGS !" : "SETTINGS");info.setTooltip(processor.betaNotice());
     }
     // Detached ALL windows remain live when their owning tab is hidden.
-    for(auto& lane:lanes){lane.nativePanel->refreshIfNeeded();if(lane.head->isShowing())lane.head->refresh();}
+    for(auto& lane:lanes) {
+        lane.nativePanel->refreshIfNeeded();
+        if(!lane.head->isShowing())continue;
+        lane.head->refresh();
+        if(lastMode==0 && lane.head->getHeight()!=lane.head->classicOverviewHeight())
+            lane.head->setSize(lane.head->getWidth(),lane.head->classicOverviewHeight());
+    }
     for(auto& post:postPanels)post->refreshIfNeeded();
     for(auto& extra:postPanelsExtra)for(auto& post:extra)post->refreshIfNeeded();
     if(!spectralforge::ui::visible(*this)){stateDirty=true;return;}
@@ -1232,7 +1238,7 @@ void ChimeraEditor::layoutControls()
         lane.header.setBounds(x+12,339,width-165,22); lane.range.setBounds(x+12,362,width-24,17);
         lane.mute.setBounds(x+width-147,344,48,23); lane.solo.setBounds(x+width-95,344,44,23); lane.polarity.setBounds(x+width-47,344,35,23);
         lane.ampOn.setBounds(x+12,382,48,29);lane.amp.setBounds(x+68,382,width-80,29);lane.ampReference.setBounds(x+14,413,width-28,18);
-        lane.head->setBounds(x+12,433,lastMode==0?466:width-24,lastMode==0?198:55);
+        lane.head->setBounds(x+12,433,lastMode==0?466:width-24,lastMode==0?lane.head->classicOverviewHeight():55);
         lane.nativePanel->setBounds(lastMode==0?x+495:x+12,lastMode==0?433:490,lastMode==0?width-509:width-24,lastMode==0?300:240);
         lane.bandTone.setSliderStyle(juce::Slider::LinearHorizontal);lane.bandTone.setTextBoxStyle(juce::Slider::TextBoxRight,false,55,20);
         lane.toneLabel.setBounds(x+12,615,68,21);lane.bandTone.setBounds(x+82,615,width-94,22);lane.tonePivot.setVisible(false);

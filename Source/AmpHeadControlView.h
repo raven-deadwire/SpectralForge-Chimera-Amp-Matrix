@@ -4,6 +4,7 @@
 #include "AmpHeadOverview.h"
 #include "AmpNativePanel.h"
 #include "CabHeadView.h"
+#include "OriginalHeadStudio.h"
 
 // No parameter ownership: every face control attaches to the existing bank.
 class AmpHeadControlView final : public juce::Component {
@@ -12,6 +13,7 @@ class AmpHeadControlView final : public juce::Component {
     const bool enlarged;
     juce::SharedResourcePointer<spectralforge::cabHead::Bank> artwork;
     spectralforge::ampHeadOverview::Painter overview;
+    std::optional<juce::SharedResourcePointer<spectralforge::originalHead::Artwork>> studio;
     std::vector<std::unique_ptr<NativeControlView>> controls,optionControls;
     std::vector<spectralforge::ampHead::Knob> anchors,optionAnchors;
     class ChannelButton : public juce::TextButton {
@@ -147,11 +149,21 @@ public:
     int auxiliaryColumns() const {return juce::jmax(1,(getWidth()-24)/180);}
     int auxiliarySlots() const {return int(optionControls.size())+((input && input->isVisible()&&!routeOnFace())?1:0);}
     int auxiliaryHeight() const {return enlarged && auxiliarySlots()>0 ? ((auxiliarySlots()+auxiliaryColumns()-1)/auxiliaryColumns())*56+8 : 0;}
+    int classicOverviewHeight() const {return studio?296:198;}
+    void drawWordmark(juce::Graphics& g,juce::Rectangle<int> area) const {
+        if(studio)g.drawImage((*studio)->logo,area.toFloat(),juce::RectanglePlacement::centred);
+    }
     juce::Rectangle<float> headBounds() const {
         auto area=getLocalBounds().toFloat().reduced(enlarged?12.f:0.f);
         if(enlarged)area.removeFromBottom(float(auxiliaryHeight()));
         const auto& d=spectralforge::cabPhysical::head(juce::jmax(0,model));
         const float ratio=spectralforge::cabHead::projectedHeight(juce::jmax(0,model))/d.width;
+        if(studio) {
+            // Reserve room for the cabinet below the feet, not above the handle.
+            const auto frame=getLocalBounds().toFloat();
+            const float width=juce::jmin(frame.getWidth()*.94f,frame.getHeight()/(ratio+.052f));
+            return {(frame.getWidth()-width)*.5f,(frame.getHeight()-width*ratio)*.29f,width,width*ratio};
+        }
         const float width=juce::jmin(area.getWidth(),area.getHeight()/ratio);
         return area.withSizeKeepingCentre(width,width*ratio);
     }
@@ -162,6 +174,9 @@ public:
         const bool nextActive=lane<=nextMode;
         if(mode!=nextMode || model!=nextModel || channel!=nextChannel || revision!=nextRevision || active!=nextActive) {
             finishInteraction();controls.clear();optionControls.clear();mode=nextMode;model=nextModel;channel=nextChannel;revision=nextRevision;active=nextActive;
+            const bool staged=spectralforge::originalHead::supports(model) && active && (enlarged || mode==0);
+            if(staged && !studio)studio.emplace();
+            if(!staged)studio.reset();
             context=spectralforge::ampNativeContext(mode,lane);anchors=spectralforge::ampHead::knobs(model,channel);optionAnchors=spectralforge::ampHead::switches(model,channel);
             rebuildInput();input->clear(juce::dontSendNotification);const auto& panel=spectralforge::ampNativePanel(model);
             for(size_t i=0;i<panel.routes.size();++i)input->addItem(juce::String::fromUTF8(panel.routes[i]),int(i)+1);
@@ -279,8 +294,11 @@ public:
         }
     }
     void paint(juce::Graphics& g) override {
-        spectralforge::cabHead::paint(g,headBounds(),juce::jmax(0,model));
-        if(!enlarged)overview.paint(g,headBounds());
+        const auto bounds=headBounds();
+        if(studio)(*studio)->drawStage(g,getLocalBounds().toFloat(),bounds,model);
+        spectralforge::cabHead::paint(g,bounds,juce::jmax(0,model));
+        if(studio)spectralforge::originalHead::drawLead(g,bounds,model);
+        if(!enlarged)overview.paint(g,bounds);
     }
 };
 
@@ -290,15 +308,20 @@ class AmpHeadWorkspace final : public juce::Component, private juce::Timer {
     AmpHeadControlView head;
     AmpNativePanel details;
     juce::Label title,hint;
-    juce::TextButton back{"< BACK"},detailToggle{"DETAILS"},compareA{"A"},compareB{"B"};
-    std::array<std::unique_ptr<juce::TextButton>,5> namedChannels;
+    using StudioButton=spectralforge::originalHead::Button;
+    spectralforge::originalHead::Meter inputMeter{true},outputMeter{false};
+    static constexpr int headerHeight=54,footerHeight=52;
+    StudioButton back{"< BACK"},detailToggle{"DETAILS"},compareA{"A"},compareB{"B"};
+    std::array<std::unique_ptr<StudioButton>,5> namedChannels;
     int channelModel{-1},channelContext{-1},channelSelection{-1};
     uint64_t channelRevision{};
     bool showDetails{};
+    int studioModel{-1};
     void timerCallback() override {refresh();}
 public:
     AmpHeadWorkspace(ChimeraProcessor& p,int index):processor(p),lane(index),head(p,index,true),details(p,index,true) {
         setLookAndFeel(&look);setComponentID("ampHeadWorkspace");
+        addChildComponent(inputMeter);addChildComponent(outputMeter);
         for(auto* c:std::initializer_list<juce::Component*>{&head,&details,&title,&hint,&back,&detailToggle,&compareA,&compareB})addAndMakeVisible(*c);
 
         back.setComponentID("ampHeadBack");back.onClick=[this]{head.finishInteraction();if(auto* w=findParentComponentOfClass<juce::DialogWindow>())w->exitModalState(0);};
@@ -310,6 +333,7 @@ public:
         title.setFont(juce::FontOptions(15.f,juce::Font::bold));hint.setFont(juce::FontOptions(12.f));
         setSize(1200,650);refresh();startTimerHz(25);
     }
+    bool isStudioView() const noexcept {return studioModel>=0;}
     ~AmpHeadWorkspace() override {stopTimer();head.finishInteraction();setLookAndFeel(nullptr);}
     void refresh() {
         compareA.setToggleState(processor.comparisonSlot()==0,juce::dontSendNotification);compareB.setToggleState(processor.comparisonSlot()==1,juce::dontSendNotification);
@@ -318,18 +342,36 @@ public:
         details.setVisible(active && (showDetails||!supported));head.setVisible(active && !details.isVisible());
         detailToggle.setVisible(active && supported);detailToggle.setButtonText(showDetails?"HEAD":"DETAILS");
         if(details.isVisible())details.refreshIfNeeded();
+        const int nextStudio=head.isVisible() && spectralforge::originalHead::supports(head.displayedModel())
+            ? head.displayedModel() : -1;
+        const auto colour=nextStudio>=0?spectralforge::originalHead::accent(nextStudio):juce::Colours::transparentBlack;
+        if(nextStudio!=studioModel) {
+            studioModel=nextStudio;
+            for(auto* button:{&back,&detailToggle,&compareA,&compareB})button->setHighlight(colour);
+            title.setJustificationType(isStudioView()?juce::Justification::centred:juce::Justification::centredLeft);
+            hint.setJustificationType(isStudioView()?juce::Justification::centred:juce::Justification::centredLeft);
+            if(isStudioView())hint.setColour(juce::Label::textColourId,juce::Colour(0xffb5b6ba));
+            else hint.removeColour(juce::Label::textColourId);
+            inputMeter.setVisible(isStudioView());outputMeter.setVisible(isStudioView());
+            repaint();
+        }
+        if(isStudioView()) {
+            inputMeter.update(processor.inputMeter(),colour);
+            outputMeter.update(processor.outputMeter(),colour);
+        }
         if(channelModel!=head.displayedModel() || channelContext!=head.displayedContext()
             || channelSelection!=head.displayedChannel() || channelRevision!=head.displayedRecallRevision()) {
             channelModel=head.displayedModel();channelContext=head.displayedContext();
             channelSelection=head.displayedChannel();channelRevision=head.displayedRecallRevision();
             for(int c=0;c<5;++c) {
-                namedChannels[size_t(c)]=std::make_unique<juce::TextButton>();auto& button=*namedChannels[size_t(c)];addChildComponent(button);
+                namedChannels[size_t(c)]=std::make_unique<StudioButton>();auto& button=*namedChannels[size_t(c)];addChildComponent(button);
                 button.setComponentID("ampHeadNamedChannel"+juce::String(lane+1)+"_"+juce::String(c));
                 button.onClick=[this,c]{head.selectChannel(c);refresh();};
             }
         }
         for(int c=0;c<5;++c) {auto& button=*namedChannels[size_t(c)];
             const auto& names=spectralforge::ampNativePanel(head.displayedModel()).channels;
+            button.setHighlight(colour);
             button.setVisible(head.isVisible() && names.size()>1 && c<int(names.size()));
             if(c<int(names.size()))button.setButtonText(juce::String(c+1)+"  "+juce::String::fromUTF8(names[size_t(c)]));
             button.setToggleState(c==processor.selectedAmpChannel(lane),juce::dontSendNotification);
@@ -338,10 +380,38 @@ public:
         title.setText(active?head.caption():"This rig is inactive in the current routing mode",juce::dontSendNotification);
         hint.setText(details.isVisible()?"Full amplifier controls":supported?"Drag to adjust | Shift: fine | Double-click / Enter: type value":"",juce::dontSendNotification);
     }
-    void resized() override {back.setBounds(16,12,86,30);detailToggle.setBounds(getWidth()-112,12,96,30);compareA.setBounds(getWidth()-218,12,44,30);compareB.setBounds(getWidth()-168,12,44,30);title.setBounds(116,12,getWidth()-348,30);hint.setBounds(20,getHeight()-31,getWidth()-40,22);const bool names=namedChannels[0] && namedChannels[0]->isVisible();const int top=names?90:52;
+    void resized() override {
+        if(isStudioView()) {
+            auto scene=getLocalBounds();
+            auto bar=scene.removeFromTop(headerHeight).reduced(10,3);
+            auto footer=scene.removeFromBottom(footerHeight).reduced(18,3);
+            head.setBounds(scene);
+            bar.removeFromLeft(logoWidth()+10);
+            back.setBounds(bar.removeFromRight(76));
+            detailToggle.setBounds(bar.removeFromRight(80));
+            compareB.setBounds(bar.removeFromRight(35));
+            compareA.setBounds(bar.removeFromRight(35));
+            bar.reduce(8,0);
+            for(int i=0;i<5;++i)if(auto& channel=namedChannels[size_t(i)])
+                channel->setBounds(bar.removeFromLeft(bar.getWidth()/(5-i)));
+            const int meterWidth=juce::jmin(324,footer.getWidth()*28/100);
+            inputMeter.setBounds(footer.removeFromLeft(meterWidth));
+            outputMeter.setBounds(footer.removeFromRight(meterWidth));
+            title.setBounds(footer.removeFromTop(25));hint.setBounds(footer);
+            return;
+        }
+        back.setBounds(16,12,86,30);detailToggle.setBounds(getWidth()-112,12,96,30);compareA.setBounds(getWidth()-218,12,44,30);compareB.setBounds(getWidth()-168,12,44,30);title.setBounds(116,12,getWidth()-348,30);hint.setBounds(20,getHeight()-31,getWidth()-40,22);const bool names=namedChannels[0] && namedChannels[0]->isVisible();const int top=names?90:52;
         head.setBounds(12,top,getWidth()-24,getHeight()-top-40);
         const int count=juce::jmax(1,int(spectralforge::ampNativePanel(head.displayedModel()).channels.size()));
         const int channelWidth=juce::jmin(184,(getWidth()-48)/count);
         for(int c=0;c<5;++c)if(namedChannels[size_t(c)])namedChannels[size_t(c)]->setBounds((getWidth()-channelWidth*count)/2+c*channelWidth,52,channelWidth-6,30);details.setBounds(24,62,getWidth()-48,getHeight()-108);}
-    void paint(juce::Graphics& g) override {g.fillAll(juce::Colour(0xff111617));}
+    int logoWidth() const {return juce::jmin(184,getWidth()*16/100);}
+    void paint(juce::Graphics& g) override {
+        if(!isStudioView()){g.fillAll(juce::Colour(0xff111617));return;}
+        g.fillAll(juce::Colour(0xff0c0d0f));
+        head.drawWordmark(g,{10,4,logoWidth(),headerHeight-8});
+        g.setColour(spectralforge::originalHead::accent(studioModel).withAlpha(.53f));
+        g.drawHorizontalLine(headerHeight-1,0.f,float(getWidth()));
+        g.drawHorizontalLine(getHeight()-footerHeight,0.f,float(getWidth()));
+    }
 };
