@@ -126,7 +126,13 @@ public:
                 if(!detailed) {
                     if(section==1 && currentModel==2 && (i==1 || i==9))
                         control.label.setText(i==1?"MIC GAIN":"INST GAIN",juce::dontSendNotification);
-                    if(section==2 && currentModel==2 && i<9){const auto id=juce::String(spec.controls[i].id);if(id.startsWith("lf_") || id.startsWith("hf_"))control.label.setText((id.startsWith("lf_")?"LOW ":"HIGH ")+juce::String::fromUTF8(spec.controls[i].label),juce::dontSendNotification);}
+                    if(section==2 && currentModel==2 && !trim) {
+                        const auto label=juce::String::fromUTF8(spec.controls[i].label);
+                        if(label=="BOOST" || label=="ATTEN") {
+                            const bool low=juce::String(spec.controls[i].id).startsWith("lf_");
+                            control.label.setText((low?"LOW ":"HIGH ")+label,juce::dontSendNotification);
+                        }
+                    }
                 }
             }
             if(spectrum)spectrum->sourceChanged();

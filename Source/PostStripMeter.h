@@ -12,7 +12,7 @@ inline Colour phosphor(I kind) {
     return Colour(0xffffd99b);
 }
 
-inline void arc(juce::Graphics& g,Box r,I kind,float value) {
+inline void arc(juce::Graphics& g,Box r,I kind,int id,float value) {
     const bool dark=kind==I::blackArc || kind==I::centreZero || kind==I::bridge;
     const auto ground=Colour(dark?0xff1d2329:kind==I::backlit?0xfff6f1dc:kind==I::creamArc?0xffffefc5:0xffffd28c);
     const auto ink=Colour(!dark?0xff2b2019:kind==I::bridge?0xffebecea:0xffffda95);
@@ -36,7 +36,7 @@ inline void arc(juce::Graphics& g,Box r,I kind,float value) {
     }
     g.setColour(ink.withAlpha(.76f));
     g.setFont(juce::FontOptions(juce::jmin(8.f,h*.27f),juce::Font::bold));
-    g.drawText(kind==I::centreZero?"−     0     +":kind==I::blackArc?"GR":kind==I::bridge?"REDUCTION":"VU",
+    g.drawText(kind==I::centreZero?"−     0     +":kind==I::blackArc?(id==0?"GR":"dBFS"):kind==I::bridge?"REDUCTION":"VU",
                r.withTrimmedTop(.28f*h).toNearestInt(),juce::Justification::centred);
     if(value>=0.f) {
         const auto end=point(value,-.045f);
@@ -60,7 +60,7 @@ inline void paint(juce::Graphics& g,const Strip& s,int id,float value) {
     g.setColour(Colour(0xff080a0c));g.fillRoundedRectangle(box,3);
     g.setColour(Colour(0xff151616));g.fillRoundedRectangle(box.reduced(2),2);
     auto r=box.withTrimmedBottom(13).reduced(3,3);
-    if(kind<=I::blueArc){arc(g,r,kind,value);return;}
+    if(kind<=I::blueArc){arc(g,r,kind,id,value);return;}
     const float x=r.getX(),y=r.getY(),w=r.getWidth(),h=r.getHeight();
     const bool two=kind==I::hold, lamps=two || kind==I::dots || id==14 || id==10;
     const int count=two?2:id==6?6:id==10?10:id==13?8:id==14?5:id==15?10:id==17?12:
