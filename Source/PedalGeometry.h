@@ -279,10 +279,13 @@ inline Layout layout(int model,bool compact=false) {
             foot(139,182,35,34,A::soft);light(139,168,10);l.art={80,189,40,31};break;
         }
         case 41:
-            body(S::bevel,124,216);control(2,100,22,39,43);control(0,63,65,39,46);
-            control(1,137,65,39,46);control(3,100,67,32,41,T::lever);
-            control(4,134,112,35,36,T::dial,"BAL");light(136,42,11);
-            title(116,66,79,20);l.art={51,139,64,30};foot(100,170,39,40);break;
+            // The main pair straddles the pilot. The three trims share one
+            // baseline, leaving the entire width below for the printed name.
+            body(S::bevel,124,216);
+            control(0,69,20,46,54);control(1,131,20,46,54);light(100,40,12);
+            row(2,3,100,76,38,42);
+            l.controls[3].kind=T::lever;l.controls[4].caption="BAL";
+            title(120,110,100,28);l.art={68,149,64,28};foot(100,178,39,40);break;
         case 42:
             body(S::box,124,234);control(0,100,24,73,65);light(100,100,13);
             l.art={53,108,94,52};foot(100,161,40,39,A::plunger);title(201,95,100,33);break;

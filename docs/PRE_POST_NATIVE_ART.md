@@ -11,36 +11,45 @@ Use DETAIL to edit narrow faders or small legends. On Red Arc, sweep the bow
 treadle or move the unit by its ribbed grip. All 21 interval targets follow
 the same geometry as their lights, including in a dense session.
 
+Multi Comp places COMP and GAIN across the top, with SENS and BAL
+either side of the MODE switch. The curved blue bands stay below the
+controls. Power Wah retains its block lettering and the tiger booster
+has a brush-drawn 三參 mark. The remaining 49 PRE faces and 37 POST
+faces use 80 vector wordmarks in `Source/EffectLettering.inc`. Six
+effects in both sections share their outlines. The selector and knob
+legends remain plain text. Each outline is keyed by the display name,
+so a rename gets a readable fallback until new lettering is supplied.
+
 ## POST rack
 
-The six 1140 × 64 rows have four independent slots each. The miniature
-identifies the device. Use the controls to its right or open ALL. Changes
-to the visible order of the controls leave the parameter order intact.
+Each of the six 1140 × 64 rows has four independent slots. The name,
+live meter and primary controls occupy a single metal panel between
+two mounting brackets. ALL opens the full control bank. All 39 faces
+use the same rack design, including the four recessed mounting screws.
+Within each bank the nameplate and mounting locations stay fixed when
+switching models. The two bank sizes allow for different control counts.
 
 | Family | Models | In ALL |
 | --- | ---: | --- |
-| Bus compressor | 6 | One control bank for linked channels. The first slot also shows the live spectrum. |
-| Preamp | 6 | Narrow modules, half-rack units and horizontal chassis. |
-| EQ | 6 | Vertical channel controls or horizontal band groups. Concentric controls are separated for editing. |
-| Modulation | 9 | Pedals, cabinet and rack controls. The switch on the unit and the header share the same parameter. |
+| Bus compressor | 6 | Linked channels share a control bank. The first slot also shows the live spectrum. |
+| Preamp | 6 | The nameplate, meters and controls sit across a horizontal panel. |
+| EQ | 6 | Controls are grouped by band. Separate dials expose the concentric parameters. |
+| Modulation | 9 | The rack power switch and the header share the same parameter. |
 | Delay | 6 | TIME follows the tempo while SYNC is active. |
-| Reverb | 6 | The main panel stays visible above SHAPE, CHARACTER and KEY. Hall 224 has six vertical faders. |
+| Reverb | 6 | The main panel stays visible above SHAPE, CHARACTER and KEY. Both Hall units have red readouts. Hall 224 has six vertical faders. |
 
-The drawings use model-specific proportions scaled to the available area.
-They are visual references. The DSP, parameter ranges and number of controls
-continue to come from the existing banks. Extra controls without a matching
-physical position use a separate strip. Unconnected hardware controls remain
-disabled. Jack sockets, ventilation and printed keys without a matching
-parameter are decorative. No additional routing or processing is implied.
+The existing banks determine the DSP, parameter order, ranges and control
+count. Unconnected controls remain disabled.
 
 Drag a dial or fader to reveal the value. Double-click it or use F2 for
 numeric entry. Clicking a stepped selector opens its existing menu. Input
 trim and output level remain accessible beneath all 18 outboard panels.
 The needle is a relative indication derived from the live processor meter.
-Read the number and units beside it. The miniature carries no live meter.
+Read the number and units beside it.
 
 The outboard drawings and motion layouts live in `Source/PostOutboardFaces.h`
-and `Source/PostMotionFaces.h`. The shared overview is in
+and `Source/PostMotionFaces.h`. The common chassis is in
+`Source/PostRackChassis.h`. The overview is in
 `Source/PostRackSurface.h`. Check native callbacks and geometry with
 `ChimeraUITests out --post-rack-only`. Run `--pre-studio-only` for the board.
 

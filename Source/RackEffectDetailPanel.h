@@ -182,7 +182,7 @@ public:
                 button.setClickingTogglesState(false);button.setTooltip(juce::String("REVERB / ")+names[(size_t)t]);button.onClick=[this,t]{showTab(t);};}
             showTab(lastTab()[(size_t)juce::jlimit(0,spectralforge::postSlotCount-1,slot)]);
         }
-        refreshModel();setSize(740,family==2?776:490);timerCallback();startTimerHz(15);
+        refreshModel();setSize(740,stage().getBottom()+(family==2?364:0));timerCallback();startTimerHz(15);
     }
     ~RackEffectDetailPanel() override {stopTimer();setLookAndFeel(nullptr);}
     void paint(juce::Graphics& g) override {
@@ -194,11 +194,10 @@ public:
         g.setGradientFill({juce::Colour(0xff313032),area.getCentre(),juce::Colour(0xff100f11),area.getTopLeft(),true});
         g.fillRect(area);
         g.setOrigin(origin());
-        for(auto r:{face.body,face.extension})if(!r.isEmpty()) {
-            g.setColour(juce::Colour(0x77000000));g.fillRoundedRectangle(r.toFloat().translated(2,5).expanded(2),8);
-        }
+        g.setColour(juce::Colour(0x77000000));
+        g.fillRoundedRectangle(face.body.toFloat().translated(2,5).expanded(2),6);
         spectralforge::postMotion::plate(g,face);
-        spectralforge::postMotion::pilot(g,face.lamp.toFloat(),enabled.getToggleState());
+        spectralforge::pedalStudio::pilot(g,face.lamp.toFloat(),enabled.getToggleState());
     }
     // The reverb's tabs (docs/POST_REVERB_TABS.md).
     enum ReverbTab {shapeTab=0,characterTab,keyTab,reverbTabCount};
@@ -227,17 +226,18 @@ public:
         };
         if(family!=2){for(auto& c:controls)place(*c);return;}
         for(auto& views:mainViews)for(auto* c:views)place(*c);
-        for(int t=0;t<reverbTabCount;++t)tabButtons[(size_t)t].setBounds(16+t*150,420,142,26);
-        if(shapeDisplay)shapeDisplay->setBounds(16,456,getWidth()-32,150);
-        row(tabViews[shapeTab],614);row(tabViews[characterTab],456);row(tabViews[keyTab],456);keyFound.setBounds(20,616,getWidth()-40,20);
+        const auto base=stage().getBottom();
+        for(int t=0;t<reverbTabCount;++t)tabButtons[(size_t)t].setBounds(16+t*150,base+8,142,26);
+        if(shapeDisplay)shapeDisplay->setBounds(16,base+44,getWidth()-32,150);
+        row(tabViews[shapeTab],base+202);row(tabViews[characterTab],base+44);row(tabViews[keyTab],base+44);
+        keyFound.setBounds(20,base+204,getWidth()-40,20);
     }
 private:
     ChimeraProcessor& processor;int family{},slot{};
     spectralforge::postMotion::Plan face;
-    spectralforge::postMotion::FootLook footLook;
     spectralforge::postMotion::PowerButton physicalPower;
-    juce::Rectangle<int> stage() const {return {0,78,getWidth(),family==2?334:412};}
-    juce::Point<int> origin() const {return stage().getCentre()-face.extent().getCentre();}
+    juce::Rectangle<int> stage() const {return {0,78,getWidth(),face.body.getHeight()+28};}
+    juce::Point<int> origin() const {return stage().getCentre()-face.body.getCentre();}
     juce::String id(const juce::String& x) const {return spectralforge::postSlotID(slot,x);}juce::Label title,reference,keyFound;juce::ComboBox model;juce::TextButton enabled;
     std::unique_ptr<spectralforge::ExtendedEffectModelSync> modelSync;
     std::unique_ptr<juce::ParameterAttachment> enabledAttachment;std::vector<std::unique_ptr<NativeControlView>> controls;std::unique_ptr<ReverbShapeDisplay> shapeDisplay;
@@ -269,11 +269,9 @@ private:
         reference.setText(juce::String::fromUTF8(spectralforge::modelInfo(family,selected).character),juce::dontSendNotification);
         reference.setTooltip(reference.getText());
         face=spectralforge::postMotion::plan(family,selected);
-        physicalPower.spec=face;
         int cell=0;
         auto prepare=[&](NativeControlView& c){
-            c.setHardware(juce::Colour(face.lettering(cell)),spectralforge::postMotion::style(face),face.fader(cell));
-            if(face.stepped(cell))c.toggle.setLookAndFeel(spectralforge::postMotion::twin(face)?&footLook:&c.slider.getLookAndFeel());
+            c.setHardware(juce::Colour(face.ink),spectralforge::postMotion::style(face),face.fader(cell));
             ++cell;
         };
         if(family==2) {for(auto& views:mainViews)for(auto* c:views)prepare(*c);}

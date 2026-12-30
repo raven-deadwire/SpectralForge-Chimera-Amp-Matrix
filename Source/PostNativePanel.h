@@ -184,7 +184,7 @@ public:
             const auto meterBox=spectralforge::postHardware::meter(276.f,0.f);
             meterLabel.setBounds(meterBox.toNearestInt().reduced(2,4));
             constexpr int x=spectralforge::postHardware::controlsX;
-            viewport.setBounds(x,1,getWidth()-x-10,62);viewport.setScrollBarsShown(false,false);
+            viewport.setBounds(x,1,getWidth()-x-20,62);viewport.setScrollBarsShown(false,false);
             auto front=frontControls();
             const auto face=spectralforge::outboard::layout(section,selectedModel());
             const int n=spectralforge::postNativeModel(section,selectedModel()).controlCount;

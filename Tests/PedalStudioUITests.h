@@ -1,5 +1,6 @@
 #pragma once
 #include "PedalMenuTests.h"
+#include "EffectLettering.h"
 #include "SmallScreenUITests.h"
 #include <algorithm>
 #include <bitset>
@@ -163,9 +164,61 @@ inline void checkArrangements() {
     }
 }
 
+inline void checkMultiComp() {
+    using namespace spectralforge::pedalStudio;
+    const auto& spec=spectralforge::pedalModel(41);
+    const auto face=layout(41);
+    constexpr std::array<const char*,5> ids{"comp","gain","sens","mode","balance"};
+    constexpr std::array<const char*,5> legends{"COMP","GAIN","SENS","MODE","BAL"};
+    require(spec.controlCount==int(ids.size()) && frontControls(41)==spec.controlCount,
+            "Multi Comp needs all five controls on its face");
+    for(size_t i=0;i<ids.size();++i) {
+        const auto& part=face.controls[i];
+        require(std::string(spec.controls[i].id)==ids[i] && part.kind==(i==3?ControlType::lever:ControlType::dial),
+                "Multi Comp lost its parameter order or MODE lever");
+        const auto* caption=part.caption?part.caption:spec.controls[i].label;
+        require(std::string(caption)==legends[i] && part.area.getWidth()>=32 && part.area.getHeight()>=36,
+                "Multi Comp needs readable short legends and room for each control");
+    }
+    const auto comp=face.controls[0].area,gain=face.controls[1].area;
+    const auto sens=face.controls[2].area,mode=face.controls[3].area,bal=face.controls[4].area;
+    require(comp.getBottom()==gain.getBottom() && comp.getRight()<=face.led.getX() && face.led.getRight()<=gain.getX()
+            && std::min(comp.getWidth(),gain.getWidth())>std::max(sens.getWidth(),bal.getWidth())
+            && std::min(comp.getHeight(),gain.getHeight())>std::max(sens.getHeight(),bal.getHeight())
+            && comp.getBottom()<std::min({sens.getY(),mode.getY(),bal.getY()}),
+            "Multi Comp needs a larger COMP / GAIN row above the trim controls");
+    require(sens.getBottom()==mode.getBottom() && mode.getBottom()==bal.getBottom()
+            && sens.getRight()<=mode.getX() && mode.getRight()<=bal.getX()
+            && std::abs(sens.getCentreX()+bal.getCentreX()-2*mode.getCentreX())<=2,
+            "Multi Comp SENS / MODE / BAL legends must share a row with MODE in the middle");
+    require(face.name.getY()>mode.getBottom() && face.name.getBottom()<=face.art.getY()
+            && face.name.getWidth()*5>=face.body.getWidth()*4 && face.name.getHeight()>=24
+            && std::abs(face.name.getCentreX()-face.body.getCentreX())<=1,
+            "Multi Comp needs a full-width, centred logo between its controls and artwork");
+}
+
+inline void checkEffectLettering() {
+    using namespace spectralforge;
+    std::set<const juce::Path*> printsSeen;
+    const auto check=[&](const char* name) {
+        const auto* path=effectLettering::lookup(juce::String::fromUTF8(name));
+        if(!path || path->getBounds().isEmpty())
+            throw std::runtime_error(std::string("Missing effect lettering for ")+name);
+        printsSeen.insert(path);
+    };
+    for(int model=1;model<=51;++model)
+        if(model!=42 && model!=43)check(pedalMenuName(model)); // brush ideograms and Power Wah
+    for(const auto& spec:postNativeModels)check(spec.name);
+    for(int family:{10,1,2})for(int model=0;model<effectSelectableCount(family);++model)
+        if(family!=2 || (model!=1 && model!=3))check(effectFamilyMenuName(family,model));
+    require(printsSeen.size()==std::size(effectLettering::prints),"Unused or duplicate nameplate artwork");
+}
+
 inline void checkMotifs() {
+    checkEffectLettering();
     using namespace spectralforge::pedalStudio;
     checkArrangements();
+    checkMultiComp();
     const auto* empty=design(0).motif;
     require(!empty || !*empty,"Empty PRE slot acquired a pedal illustration");
     Artwork artwork;

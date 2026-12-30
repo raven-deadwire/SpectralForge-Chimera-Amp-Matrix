@@ -157,7 +157,7 @@ inline void paint(G& g,int model,const Layout& l,Rect top) {
             // Split blue bands fold in towards the switch, leaving the
             // piston print and the black paint visible between the banks.
             for(int i=0;i<4;++i) {
-                const float x=45.f+3.2f*i, y=165.f+12.f*i, width=7.8f-1.15f*i;
+                const float x=45.f+3.2f*i, y=float(l.foot.getY()-8)+11.f*i, width=7.8f-1.15f*i;
                 juce::Path band;
                 band.startNewSubPath(x,y);band.lineTo(72.f,y+4.f);
                 band.lineTo(87.f,y+12.f);band.lineTo(85.f,y+12.f+width);

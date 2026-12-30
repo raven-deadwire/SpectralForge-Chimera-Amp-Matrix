@@ -2,6 +2,7 @@
 #include <juce_graphics/juce_graphics.h>
 #include "PostNativeCatalog.h"
 #include "PostFaceLettering.h"
+#include "PostRackChassis.h"
 
 namespace spectralforge::outboard
 {
@@ -22,17 +23,15 @@ inline Layout layout(int section, int model)
 {
     Layout l;
     using Rect = juce::Rectangle<int>;
-    auto casework = [&](int w, int h, juce::uint32 colour, bool light = false)
-    {
-        l.body = Rect ((960-w)/2, (340-h)/2, w, h);
-        l.finish = juce::Colour(colour);
-        l.ink = juce::Colour(light ? 0xff1d2025 : 0xfff2eee4);
-    };
-    auto rect = [&](int x, int y, int w, int h) { return Rect(x + l.body.getX(), y + l.body.getY(), w, h); };
-    auto head = [&](int x, int y, int w, int mx, int my)
-    {
-        l.title = rect(x,y,w,24);
-        l.meter = rect(mx,my,100,22);
+    // A fixed pair of rack rails and a common header leave the space below
+    // free for each unit's control banks. Keep the outer 4% clear for ears.
+    l.body=Rect(12,37,936,266);
+    const auto rect=[&](int x,int y,int w,int h){return Rect(x+l.body.getX(),y+l.body.getY(),w,h);};
+    l.title=rect(50,8,205,40);
+    l.meter=rect(760,14,125,28);
+    const auto casework=[&](juce::uint32 colour,bool light=false){
+        l.finish=juce::Colour(colour);
+        l.ink=juce::Colour(light?0xff1d2025:0xfff2eee4);
     };
     auto place = [&](int i, int x, int y, int w, int h, int style = 0)
     {
@@ -43,161 +42,144 @@ inline Layout layout(int section, int model)
     constexpr int cream=1, silver=2, gold=3, chrome=4, grey=5, red=6, amber=7, blue=8;
     switch (section*postNativeModelsPerSection + model)
     {
-        case 0: // Console VCA: left gauge, five detents, switch bank, fade speed
-            casework(936,150,0xffc1c1b8,true);
-            head(358,8,218,46,116);
-            l.vu=rect(39,20,114,91);
-            for(int i=0;i<5;++i) place(i,161+80*i,38,80,94,blue);
-            place(5,570,54,85,60); place(6,657,54,94,60);
-            place(8,753,54,76,60); place(7,831,40,69,90,blue);
+        case 0: // Console VCA: left gauge, main row and switch bank.
+            casework(0xffc1c1b8,true);
+            l.vu=rect(51,96,158,124);
+            for(int i=0;i<5;++i)place(i,220+91*i,66,90,112,blue);
+            place(5,244,189,106,54);place(6,378,189,151,54);
+            place(8,568,189,96,54);place(7,738,89,127,134,blue);
             break;
-        case 1: // FET Limiter: large gain controls, stacked timing, meter between selectors
-            casework(934,238,0xff28292e);
-            head(72,16,230,660,193);
-            place(0,50,50,132,134,chrome); place(1,204,50,132,134,chrome);
-            place(2,367,20,100,94,silver); place(3,367,124,100,94,silver);
-            place(4,486,24,94,50); place(5,486,100,94,64);
-            l.vu=rect(599,58,222,122); place(6,828,88,72,64);
+        case 1: // FET Limiter: large gain controls and stacked timing.
+            casework(0xff28292e);
+            place(0,50,85,132,134,chrome);place(1,204,85,132,134,chrome);
+            place(2,356,60,100,94,silver);place(3,356,160,100,94,silver);
+            place(4,474,81,94,50);place(5,474,163,94,62);
+            l.vu=rect(587,95,210,122);place(6,808,123,82,62);
             break;
         case 2: // Optical Level
-            casework(936,262,0xffd2cdc2,true);
-            head(54,24,221,418,195);
-            place(0,207,79,132,138); place(1,597,79,134,138);
-            place(2,61,141,110,60); place(3,784,36,94,94); place(4,773,151,116,86);
-            l.vu=rect(365,54,206,129);
+            casework(0xffd2cdc2,true);
+            place(0,207,88,132,138);place(1,597,88,134,138);
+            place(2,61,141,110,60);place(3,771,60,110,88);place(4,765,159,122,86);
+            l.vu=rect(365,91,206,129);
             break;
-        case 3: // Polar Press: bidirectional transfer centred on FUNCTION
-            casework(936,232,0xff303037);
-            head(368,12,200,418,191);
-            place(0,42,33,92,88,silver); place(2,149,33,94,88); place(5,255,33,95,88);
-            place(7,45,143,88,54); place(3,152,130,88,86); place(6,259,130,88,86);
-            l.vu=rect(378,53,180,123);
-            place(1,577,49,120,132,gold); place(4,704,33,90,88); place(8,805,33,90,88);
-            place(9,705,144,88,58); place(10,806,144,88,58);
+        case 3: // Polar Press: bidirectional transfer centred on FUNCTION.
+            casework(0xff303037);
+            place(0,48,62,92,88,silver);place(2,150,62,94,88);place(5,253,62,95,88);
+            place(7,50,180,88,54);place(3,152,161,88,86);place(6,255,161,88,86);
+            l.vu=rect(377,91,176,123);
+            place(1,577,88,115,132,gold);place(4,705,65,90,88);place(8,800,65,90,88);
+            place(9,706,180,88,58);place(10,801,180,88,58);
             break;
         case 4: // Thrust Bus
-            casework(942,190,0xff28313a);
-            head(698,8,145,720,153);
-            for(int i=0;i<5;++i) place(i,33+74*i,48,74,92,chrome);
-            for(int i=0;i<3;++i) place(i+5,422,17+i*53,91,50);
-            place(8,531,48,75,92,chrome); place(10,611,67,69,54);
-            l.vu=rect(692,42,156,104);
-            place(9,853,49,60,90,chrome);
+            casework(0xff28313a);
+            for(int i=0;i<5;++i)place(i,48+80*i,73,79,103,chrome);
+            for(int i=0;i<3;++i)place(i+5,75+127*i,190,92,54);
+            place(8,565,87,93,109,chrome);place(10,465,131,86,54);
+            l.vu=rect(667,99,136,104);
+            place(9,810,93,81,104,chrome);
             break;
-        case 5: // Diode Bridge: limiter to the left of the compressor
-            casework(934,234,0xff395064);
-            head(386,14,194,768,182);
-            place(6,48,56,101,94,blue); place(7,156,56,101,94,blue);
-            place(8,52,158,92,50); place(9,160,158,92,50);
-            for(int i=0;i<3;++i) place(i,292+113*i,56,111,94,blue);
-            place(4,631,56,101,94,blue); place(3,354,158,109,50); place(5,563,158,102,50);
-            l.vu=rect(747,52,142,114);
+        case 5: // Diode Bridge: limiter to the left of the compressor.
+            casework(0xff395064);
+            place(6,51,73,101,94,blue);place(7,159,73,101,94,blue);
+            place(8,54,183,92,54);place(9,164,183,92,54);
+            for(int i=0;i<3;++i)place(i,283+111*i,73,110,94,blue);
+            place(4,625,73,101,94,blue);place(3,343,183,109,54);place(5,555,183,102,54);
+            l.vu=rect(747,95,142,114);
             break;
-        case 6: // Iron Colour: gain section only
-            casework(174,330,0xff374657);
-            head(23,30,128,37,261);
-            place(0,19,62,136,134,red); place(1,38,204,98,48);
+        case 6: // Iron Colour: single large detented gain and phase invert.
+            casework(0xff374657);
+            place(0,237,70,170,164,red);place(1,525,124,116,58);
             break;
-        case 7: // Pure DI: half rack with an elliptical meter
-            casework(666,294,0xffc0c5c9,true);
-            head(260,25,146,283,218);
-            place(1,59,27,115,112,silver); place(2,493,27,115,112,silver);
-            place(5,30,146,80,52); place(6,121,146,80,52);
-            place(3,467,146,80,52); place(4,557,146,80,52); place(0,502,204,100,78,silver);
-            l.vu=rect(209,65,248,140);
+        case 7: // Pure DI: elliptical meter between the two tone banks.
+            casework(0xffc0c5c9,true);
+            place(1,118,66,115,112,silver);place(2,616,66,115,112,silver);
+            place(5,81,188,90,56);place(6,183,188,90,56);
+            place(3,575,188,90,56);place(4,677,188,90,56);place(0,779,94,105,114,silver);
+            l.vu=rect(294,82,248,140);
             break;
-        case 8: // Blue Channel: mic on left, instrument section below the meter
-            casework(700,330,0xff174593);
-            head(352,167,165,533,170);
-            place(1,41,27,100,90,amber); place(3,163,27,100,90,amber);
-            for(int i=0;i<4;++i) place(i+5,19+i*71,124,71,53);
-            place(2,266,45,78,53);
-            place(4,25,231,92,74,grey); place(0,132,231,92,74,grey);
-            l.vu=rect(355,32,192,124); place(11,566,46,96,55);
-            place(9,362,221,85,86,amber); place(10,255,231,90,74,grey);
+        case 8: // Blue Channel: microphone, instrument and metering groups.
+            casework(0xff174593);
+            place(1,54,66,95,97,amber);place(3,244,66,96,97,amber);
+            for(int i=0;i<4;++i)place(i+5,50+i*78,181,77,62);
+            place(2,158,86,78,53);
+            place(4,370,71,99,74,grey);place(0,369,162,100,78,grey);
+            place(9,496,65,100,93,amber);place(10,496,166,100,78,grey);
+            l.vu=rect(631,68,192,111);place(11,677,188,102,55);
             break;
-        case 9: // Discrete Lift: selector bank beside the input sockets
-            casework(208,330,0xff25262a);
-            head(23,25,162,96,130);
-            place(1,13,54,82,101,blue); place(3,19,168,85,47,amber);
-            place(4,19,216,85,47,red); place(2,19,264,85,47,cream);
-            place(0,114,166,79,49);
+        case 9: // Discrete Lift: selector bank beside the input sockets.
+            casework(0xff25262a);
+            place(1,280,85,146,138,blue);place(3,489,75,104,48,amber);
+            place(4,489,130,104,48,red);place(2,489,185,104,48,cream);
+            place(0,143,110,106,83);
             break;
-        case 10: // Desk Two: one linked channel
-            casework(872,172,0xff243849);
-            head(68,13,161,709,133);
-            place(0,133,62,88,60); place(1,236,30,121,120,red);
-            place(2,374,41,102,100,blue); place(3,492,41,102,100,blue);
-            place(4,619,28,98,89,silver); place(5,737,18,87,48); place(6,737,74,87,48);
+        case 10: // Desk Two: one linked channel.
+            casework(0xff243849);
+            place(0,125,127,90,60);place(1,235,91,121,120,red);
+            place(2,376,106,102,100,blue);place(3,495,106,102,100,blue);
+            place(4,627,106,106,100,silver);place(5,773,97,95,48);place(6,773,164,95,48);
             break;
-        case 11: // Clear Line: narrow single-channel chassis
-            casework(694,162,0xff333336);
-            head(47,12,132,554,13);
-            place(0,110,64,74,56); place(1,192,22,123,122,silver);
-            place(2,335,35,106,108,silver); place(4,446,68,74,55);
-            place(3,520,68,74,55); place(5,594,68,74,55);
+        case 11: // Clear Line
+            casework(0xff333336);
+            place(0,143,120,100,65);place(1,259,87,134,133,silver);
+            place(2,422,96,114,115,silver);place(4,577,122,93,60);
+            place(3,680,122,93,60);place(5,783,122,93,60);
             break;
-        case 12: // Console Four: retain the high to low channel-strip order
-            casework(364,334,0xff373939);
-            head(23,9,173,234,10);
+        case 12: // Console Four: four horizontal high-to-low band columns.
+            casework(0xff373939);
             for(int band=0;band<4;++band)
             {
-                const int style = std::array<int,4>{red,grey,blue,gold}[(size_t)band];
-                place(3*band,13,39+band*70,80,69,style);
-                place(3*band+1,96,46+band*70,80,69,style);
-                if(band==1 || band==2) place(3*band+2,179,39+band*70,80,69,style);
+                const int style=std::array<int,4>{red,grey,blue,gold}[(size_t)band];
+                const int x=51+182*band;
+                place(3*band,x,66,83,89,style);
+                place(3*band+1,x+85,66,83,89,style);
+                const bool mid=band==1 || band==2;
+                place(3*band+2,x+34,mid?162:179,100,mid?86:52,style);
             }
-            place(2,267,49,78,50); place(12,267,119,78,50);
-            place(13,267,189,78,50); place(11,267,259,78,50);
+            place(12,796,92,83,56);place(13,796,165,83,56);
             break;
-        case 13: // Inductor EQ: opened concentric rings remain adjacent
-            casework(922,182,0xff394950);
-            head(353,11,216,777,139);
-            place(0,57,46,110,110,grey); place(1,185,46,110,110,grey);
-            place(2,295,52,99,99,cream); place(3,418,46,110,110,grey);
-            place(4,528,52,99,99,cream); place(5,646,48,105,108,blue); place(6,780,65,93,60);
+        case 13: // Inductor EQ: opened concentric rings remain adjacent.
+            casework(0xff394950);
+            place(0,57,103,110,110,grey);place(1,185,103,110,110,grey);
+            place(2,295,109,99,99,cream);place(3,418,103,110,110,grey);
+            place(4,528,109,99,99,cream);place(5,646,105,105,108,blue);place(6,780,126,93,60);
             break;
-        case 14: // Passive Tube: split boost and attenuation groups
-            casework(938,274,0xff396183);
-            head(48,84,164,79,212);
-            place(1,231,19,116,115); place(2,366,19,116,115);
-            place(0,295,150,114,102); place(3,440,150,106,102);
-            place(4,516,19,116,115); place(6,652,19,116,115);
-            place(5,581,150,114,102); place(7,786,38,100,89);
-            place(8,84,148,90,51);
+        case 14: // Passive Tube: split boost and attenuation groups.
+            casework(0xff396183);
+            place(1,225,62,116,95);place(2,360,62,116,95);
+            place(0,256,162,114,90);place(3,380,162,106,90);
+            place(4,516,62,116,95);place(6,652,62,116,95);
+            place(5,582,162,114,90);place(7,786,79,100,89);
+            place(8,86,147,96,51);
             break;
-        case 15: // Stepped EQ
-            casework(286,334,0xff242529);
-            head(20,10,144,168,11);
+        case 15: // Stepped EQ: each shelf switch flanks its band.
+            casework(0xff242529);
             for(int i=0;i<3;++i)
             {
                 const int index=std::array<int,3>{5,3,0}[(size_t)i];
-                place(index,19,42+75*i,81,74,blue);
-                place(index+1,103,42+75*i,81,74,cream);
+                place(index,53+217*i,70,96,102,blue);
+                place(index+1,151+217*i,70,96,102,cream);
             }
-            place(7,193,55,77,49); place(2,193,202,77,49);
-            place(8,28,269,135,50); place(9,176,269,84,50);
+            place(7,89,185,122,54);place(2,523,185,122,54);
+            place(8,719,85,158,58);place(9,746,169,104,58);
             break;
-        case 16: // Air Band: staggered rotary banks
-            casework(224,334,0xff116396);
-            head(9,9,94,109,10);
+        case 16: // Air Band: six frequency ranges and a separate air selector.
+            casework(0xff116396);
             for(int i=0;i<7;++i)
-                place(6-i,i%2==0?15:118,36+i*34,91,68,
+                place(6-i,52+104*i,103,98,106,
                       std::array<int,7>{blue,amber,gold,red,grey,blue,chrome}[(size_t)i]);
-            place(7,119,276,86,45);
+            place(7,802,125,86,55);
             break;
-        case 17: // Curve Shaper: selector row over boost/cut, filters on the flanks
-            casework(936,304,0xff354856);
-            head(384,13,168,418,267);
+        case 17: // Curve Shaper: selector row over boost/cut, filters on the flanks.
+            casework(0xff354856);
             for(int i=0;i<4;++i)
             {
                 const int gain=std::array<int,4>{7,3,5,0}[(size_t)i];
-                place(gain+1,206+136*i,43,116,100,red);
-                place(gain,211+136*i,148,106,105,blue);
+                place(gain+1,206+136*i,63,116,90,red);
+                place(gain,211+136*i,160,106,89,blue);
             }
-            place(9,65,204,97,54); place(2,774,204,97,54);
-            place(10,63,78,101,100,grey); place(11,772,78,101,100,grey);
-            place(12,776,16,93,49);
+            place(9,65,187,97,54);place(2,774,137,97,54);
+            place(10,63,82,101,92,grey);place(11,772,63,101,68,grey);
+            place(12,776,198,93,49);
             break;
     }
     return l;
@@ -328,17 +310,17 @@ inline void nameplate(const postLettering::Stamp& mark,int id)
     switch(id)
     {
         case 0:
-            mark.badge(.68f,blue,Cut::light,Cut::caps);
+            mark.badge(blue);
             break;
         case 1:
-            mark.pair(Cut::square,Cut::book,.31f,Colour(0xffebd0a1),.17f);
+            mark.pair(.36f,Colour(0xffebd0a1));
             break;
         case 2:
-            mark.word(inset(a,.89f,.88f),mark.name,Cut::italic,wine,-.018f,.09f);
+            mark.word(a,wine);
             break;
         case 3: {
             // Inward facing wedges over the bidirectional meter.
-            mark.full(Cut::round,.74f,.58f,.015f);
+            mark.full(.74f);
             const auto y=a.getCentreY();
             for(bool start:{true,false}){
                 const float edge=start?a.getX():a.getRight(),dx=start?1.f:-1.f;
@@ -350,69 +332,65 @@ inline void nameplate(const postLettering::Stamp& mark,int id)
             break;
         }
         case 4:
-            mark.word(inset(a,.96f,.68f),mark.name,Cut::square,ice,0,.28f);
+            mark.word(a,ice);
             break;
         case 5: {
-            auto b=inset(a,.96f,.60f);
-            const auto left=b.removeFromLeft(b.getWidth()*.45f).withTrimmedRight(6);
-            const auto x=b.getX()+5,y=b.getCentreY();
-            mark.word(left,mark.first().toUpperCase(),Cut::roman,ink,.057f);
-            mark.word(b.withTrimmedLeft(21),mark.last().toUpperCase(),Cut::roman,ink,.057f);
+            const auto x=a.getX()+11,y=a.getCentreY();
+            mark.word(a.withTrimmedLeft(30),ink);
             g.setColour(copper);g.drawLine(x-9,y,x+13,y,1.5f);
             g.drawLine(x+6,y-6,x+6,y+6,1.8f);
             juce::Path p;p.addTriangle(x-5,y-6,x-5,y+6,x+4,y);g.fillPath(p);
             break;
         }
         case 6:
-            mark.pair(Cut::roman,Cut::mono,.40f,Colour(0xffffc194));
+            mark.pair(.40f,Colour(0xffffc194));
             break;
         case 7:
             g.setColour(ink.withAlpha(.7f));g.drawEllipse(a.expanded(2.f,3.f),1.f);
-            mark.full(Cut::book,.66f,.6f,.13f,0,false);
+            mark.full(.76f,.85f);
             break;
         case 8:
-            mark.pair(Cut::italic,Cut::light,.36f,Colour(0xffffd753),.06f);
+            mark.pair(.36f,Colour(0xffffd753));
             break;
         case 9:
-            mark.badge(.67f,Colour(0xffe89659),Cut::mono,Cut::square);
+            mark.badge(Colour(0xffe89659));
             break;
         case 10:
-            mark.full(Cut::roman,.67f,.62f,.063f);
+            mark.full(.67f);
             mark.rails(Colour(0xffebcf9c),.67f,true);
             break;
         case 11:
-            mark.word(inset(a,.94f,.68f),mark.name.toLowerCase(),Cut::light,ink,.072f);
+            mark.full(.94f,.9f);
             g.setColour(ice);g.drawLine(a.getX()+4,a.getBottom(),a.getRight()-4,a.getBottom(),1.2f);
             break;
         case 12:
-            mark.badge(.61f,Colour(0xffe0dfd6),Cut::caps,Cut::light);
+            mark.badge(Colour(0xffe0dfd6));
             break;
         case 13: {
-            auto b=inset(a,.95f,.68f);
-            mark.word(b.removeFromLeft(123),mark.first().toUpperCase(),Cut::book,ink,.11f);
+            auto b=inset(a,.95f,1);
+            mark.word(b.removeFromLeft(b.getWidth()-40),ink);
             const float x=b.getX()+5,y=b.getCentreY();
             juce::Path coil;coil.startNewSubPath(x,y);
             for(int i=0;i<4;++i)coil.quadraticTo(x+3.5f+7*i,y-14,x+7.f+7*i,y);
             g.setColour(copper);g.strokePath(coil,juce::PathStrokeType(1.7f));
-            mark.word(b.withTrimmedLeft(40),mark.last(),Cut::round,copper,.03f);
             break;
         }
         case 14:
             mark.flourish(Colour(0xffa8dced));
             break;
         case 15: {
-            auto b=inset(a,.98f,.67f);
+            auto b=inset(a,.98f,.96f);
             auto stair=b.removeFromLeft(20);
             g.setColour(copper);
             for(int i=0;i<3;++i)g.fillRect(stair.getX()+5.f*i,stair.getBottom()-5.f*(i+1),4.f,5.f*(i+1));
-            mark.word(b,mark.name,Cut::square,ink,.018f);
+            mark.word(b,ink);
             break;
         }
         case 16:
-            mark.word(inset(a,.91f,.62f),mark.name,Cut::round,ink,.09f,.18f);
+            mark.full(.91f);
             break;
         case 17:
-            mark.word(inset(a,.86f,.84f),mark.name,Cut::italic,ink,.018f);
+            mark.full(.86f);
             mark.rails(copper,.86f);
             break;
     }
@@ -426,49 +404,10 @@ inline void paint(juce::Graphics& g, int section, int model, const Layout& l)
     juce::Graphics::ScopedSaveState state(g);
     const int id = section*postNativeModelsPerSection + model;
     const auto b = l.body.toFloat();
-    const float x=b.getX(), y=b.getY(), w=b.getWidth(), h=b.getHeight();
-    const bool rack = w>=800;
-    const float corner = id==8?13.f:(id==11?9.f:4.f);
-
-    g.setColour(Colour(0x42000000)); g.fillRoundedRectangle(b.expanded(3.f).translated(0,4.f),corner+2.f);
-    g.setColour(Colour(0xff0b0c0f)); g.fillRoundedRectangle(b.expanded(1.f).translated(0,3.f),corner);
-    juce::ColourGradient coat(l.finish.brighter(.41f),x,y,l.finish.darker(.65f),x,y+h,false);
-    coat.addColour(.036,l.finish.brighter(.10f)); coat.addColour(.20,l.finish);
-    coat.addColour(.73,l.finish.darker(.07f)); coat.addColour(.968,l.finish.darker(.20f));
-    g.setGradientFill(coat); g.fillRoundedRectangle(b,corner);
-    juce::ColourGradient sheen(Colour(0x30000000),x,y,Colour(0x30000000),x+w,y+h,false);
-    sheen.addColour(.15,Colour(0x08ffffff)); sheen.addColour(.54,Colour(0x11000000)); sheen.addColour(.90,Colour(0x12ffffff));
-    g.setGradientFill(sheen); g.fillRoundedRectangle(b,corner);
-    g.setColour(Colour(0x5cffffff)); g.drawRoundedRectangle(b.reduced(1.f),corner,1.2f);
-    g.setColour(Colour(0x26000000)); g.drawRoundedRectangle(b.reduced(3.f),corner,.9f);
-    for(int i=6;i<(int)h-6;i+=3)
-    {
-        g.setColour(Colour(0x06ffffff)); g.drawHorizontalLine((int)y+i,x+5,x+w-5);
-        g.setColour(Colour(0x08000000)); g.drawHorizontalLine((int)y+i+1,x+5,x+w-5);
-    }
-    for(float edge:{x+16,x+w-16})
-    {
-        if(rack)
-        {
-            for(float sy:{y+h*.19f,y+h*.81f})
-            {
-                g.setColour(Colour(0x4cffffff)); g.fillRoundedRectangle(edge-11,sy-5.5f,22,14,7);
-                g.setColour(Colour(0xff101012)); g.fillRoundedRectangle(edge-11,sy-7.f,22,14,7);
-                metal::bolt(g,edge,sy,5.7f);
-            }
-            g.setColour(Colour(0x55000000)); g.drawVerticalLine((int)edge+(edge<480?14:-14),y+2,y+h-2);
-        }
-        else if(w<400)
-        {
-            metal::bolt(g,edge+(edge<480?-7.f:7.f),y+11,3.55f);
-            metal::bolt(g,edge+(edge<480?-7.f:7.f),y+h-11,3.55f);
-        }
-        else
-        {
-            metal::bolt(g,edge,y+16,5.f);
-            metal::bolt(g,edge,y+h-16,5.f);
-        }
-    }
+    const float x=b.getX(),y=b.getY();
+    postHardware::chassis(g,b,l.finish);
+    g.setColour(l.ink.withAlpha(.38f));
+    g.drawLine(x+270,y+28,x+744,y+28,1.f);
     auto frame = [&](float px,float py,float width,float height,float radius=4.f,juce::uint32 tint=0x16000000)
     {
         const Rect box(x+px,y+py,width,height);
@@ -492,48 +431,67 @@ inline void paint(juce::Graphics& g, int section, int model, const Layout& l)
 
     switch(id)
     {
-        case 0: frame(568,45,260,77,6,0x16726952); stripe(165,28,173,2,0xff40618a); break;
-        case 1: frame(476,16,114,199,6); frame(825,47,78,137);
-            stripe(69,42,240,2,0xcca7936f); grille(619,27,2,23); break;
-        case 2: frame(41,13,854,236,1,0x08ffffef);
-            for(int n=0;n<3;++n)stripe(65,53+5.f*n,196-15.f*n,2,0xff8e403f);
-            metal::bolt(g,x+79,y+112); metal::bolt(g,x+153,y+112); break;
-        case 3: frame(38,27,311,179); frame(699,26,200,180);
-            stripe(564,34,4,159,0xffad8250); grille(595,203,1,11); break;
-        case 4: frame(34,30,369,132); frame(414,12,107,166);
-            frame(528,29,154,133); stripe(60,24,316,3,0xffa9d4da); break;
-        case 5: frame(41,47,227,166,0); frame(285,47,451,166,0);
-            stripe(57,33,193,3,0xffcf925e); stripe(756,33,116,3,0xffcf925e); break;
-        case 6: frame(14,58,146,140,8);
-            metal::bolt(g,x+87,y+15); metal::bolt(g,x+87,y+312);
-            stripe(21,291,132,2,0xffb36246); break;
-        case 7: socket(116,242,29); stripe(239,250,188,1,0xff51535d); break;
-        case 8: frame(15,16,330,168,5,0x4779b6ee); frame(350,20,319,176);
-            frame(18,217,213,98); frame(248,213,432,102,5,0x337ab3e8);
-            socket(512,269,28); socket(608,269,28); grille(579,118,5,9); break;
-        case 9: frame(109,55,78,69); grille(118,66,7,8);
-            socket(153,244,18); socket(153,292,24,true); break;
-        case 10: socket(83,96,27); frame(228,18,375,137);
-            stripe(608,20,2,130,0xffdcc291); break;
-        case 11: socket(66,93,28); frame(439,57,230,75,11);
-            stripe(449,34,81,2,0x88ffffff); break;
-        case 12:
-        {
-            constexpr juce::uint32 bands[]={0xffc44e45,0xff6ea474,0xff669ad1,0xffae7a57};
-            for(int i=0;i<4;++i) stripe(9,44+70.f*i,3,60,bands[i]);
-            stripe(262,44,1,262,0x99ffffff); break;
+        case 0:
+            frame(225,182,448,68,6,0x16726952);stripe(704,74,3,160,0xff40618a);break;
+        case 1:
+            frame(468,70,106,169,6);frame(805,90,88,134);
+            stripe(62,233,262,2,0xcca7936f);grille(606,67,2,22);break;
+        case 2:
+            frame(44,56,848,198,1,0x08ffffef);
+            for(int n=0;n<3;++n)stripe(62,77+5.f*n,115-15.f*n,2,0xff8e403f);
+            metal::bolt(g,x+79,y+112);metal::bolt(g,x+153,y+112);break;
+        case 3:
+            frame(44,57,308,193);frame(701,58,192,192);
+            stripe(564,71,4,167,0xffad8250);grille(593,233,1,11);break;
+        case 4:
+            frame(44,63,406,118);frame(44,185,406,65);
+            frame(459,72,202,166);stripe(73,56,348,3,0xffa9d4da);break;
+        case 5:
+            frame(44,65,223,181,1);frame(276,65,457,181,1);
+            stripe(55,56,200,3,0xffcf925e);stripe(756,56,116,3,0xffcf925e);break;
+        case 6:
+            frame(224,60,196,184,8);frame(490,102,186,105,6);
+            grille(72,126,9,14);grille(740,126,9,14);
+            stripe(512,193,143,2,0xffcd7551);break;
+        case 7:
+            socket(73,112,25);stripe(324,239,188,1,0xff51535d);break;
+        case 8:
+            frame(45,60,318,190,5,0x3379b6ee);frame(366,60,108,190);
+            frame(488,60,117,190,5,0x337ab3e8);frame(611,60,281,190);
+            socket(856,97,22);socket(856,158,22);grille(815,206,4,8);break;
+        case 9:
+            frame(475,64,133,180);frame(642,90,86,126);grille(654,103,15,8);
+            socket(810,108,25);socket(810,198,32,true);break;
+        case 10:
+            socket(83,156,27);frame(228,82,375,148);
+            stripe(610,77,2,157,0xffdcc291);break;
+        case 11:
+            socket(85,152,33);frame(567,105,319,96,11);
+            stripe(577,84,108,2,0x88ffffff);break;
+        case 12: {
+            constexpr juce::uint32 bands[]={0xffd0564a,0xff81bb85,0xff7fb1ed,0xffd89868};
+            for(int i=0;i<4;++i) {
+                frame(48+182.f*i,60,174,192);
+                stripe(54+182.f*i,56,162,3,bands[i]);
+            }
+            stripe(780,70,1,170,0x99ffffff);break;
         }
-        case 13: frame(181,39,218,128); frame(414,39,218,128);
-            stripe(769,46,1,100,0x99ffffff); break;
-        case 14: frame(225,13,268,122,12); frame(508,13,267,122,12);
-            grille(78,46,3,13); stripe(68,116,124,2,0xffbfdeec); metal::bolt(g,x+831,y+200,8); break;
-        case 15: for(int i=0;i<3;++i) frame(12,41+i*75.f,173,74,22,0x16003044);
-            stripe(13,267,260,1,0xffa3bdc5); break;
-        case 16: stripe(110,51,2,255,0x5559d4ff); stripe(12,34,197,1,0xaaffffff); break;
-        case 17: frame(181,38,574,224,3);
-            for(int i=0;i<3;++i) stripe(332+136.f*i,50,1,202,0x99cfc8ab);
-            frame(51,67,124,201,20); frame(764,67,124,201,20);
-            grille(73,29,2,11); break;
+        case 13:
+            frame(181,90,218,135);frame(414,90,218,135);
+            stripe(769,87,1,134,0x99ffffff);break;
+        case 14:
+            frame(218,57,277,199,12);frame(508,57,267,199,12);
+            grille(77,86,4,15);stripe(70,128,125,2,0xffbfdeec);metal::bolt(g,x+831,y+205,8);break;
+        case 15:
+            for(int i=0;i<3;++i)frame(47+i*217.f,61,206,116,18,0x16003044);
+            stripe(698,69,1,166,0xffa3bdc5);break;
+        case 16:
+            frame(46,82,210,146);stripe(257,82,2,146,0x9959d4ff);
+            stripe(271,82,491,1,0xaaffffff);break;
+        case 17:
+            frame(181,57,574,198,3);
+            for(int i=0;i<3;++i)stripe(332+136.f*i,66,1,179,0x99cfc8ab);
+            frame(51,60,124,192,20);frame(764,60,124,192,20);break;
     }
 
     if(!l.vu.isEmpty()) metal::gauge(g,l.vu.toFloat(),id);

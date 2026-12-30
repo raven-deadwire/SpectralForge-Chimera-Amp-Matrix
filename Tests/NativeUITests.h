@@ -197,6 +197,47 @@ inline void lowOverview(ChimeraProcessor& processor,ChimeraEditor& editor,juce::
     }
     editor.setSize(1180,780);settle();
 }
+// Check the faceplate plans independently of the viewport and active slot.
+// The two ALL editor types have different canvases, each with fixed mounts.
+inline void checkPostRackGeometry() {
+    using namespace spectralforge;
+    using Rect=juce::Rectangle<int>;
+    const auto check=[](const juce::String& name,Rect body,const std::vector<Rect>& parts) {
+        if(body.isEmpty() || body.getWidth()<2*body.getHeight())
+            throw std::runtime_error(name.toStdString()+" needs a horizontal rack face");
+        for(size_t i=0;i<parts.size();++i) {
+            const auto area=parts[i];
+            if(area.isEmpty() || !body.contains(area))
+                throw std::runtime_error(name.toStdString()+" has a missing or clipped rack control or readout");
+            for(size_t j=0;j<i;++j)if(area.intersects(parts[j]))
+                throw std::runtime_error(name.toStdString()+" has overlapping rack controls or readouts at "
+                                         +area.toString().toStdString()+" and "+parts[j].toString().toStdString());
+        }
+    };
+    const auto reference=outboard::layout(0,0);
+    for(int section=0;section<postNativeSectionCount;++section) {
+        for(int model=0;model<postNativeModelsPerSection;++model) {
+            const auto face=outboard::layout(section,model);
+            const auto& spec=postNativeModel(section,model);
+            require(face.body==reference.body && face.title==reference.title && face.meter==reference.meter,
+                    "Changing outboard models moved the rack chassis, nameplate or meter");
+            std::vector<Rect> parts{face.title,face.meter};
+            if(!face.vu.isEmpty())parts.push_back(face.vu);
+            for(int i=0;i<spec.controlCount;++i)parts.push_back(face.controls[size_t(i)]);
+            check(spec.name,face.body,parts);
+        }
+    }
+    const auto motion=postMotion::plan(10,0);
+    for(int family:{10,1,2})for(int model=0;model<effectSelectableCount(family);++model) {
+        const auto face=postMotion::plan(family,model);
+        require(face.body==motion.body && face.title==motion.title && face.power==motion.power && face.lamp==motion.lamp,
+                "Changing modulation, delay or reverb models moved the rack chassis, power or lamp");
+        std::vector<Rect> parts{face.title,face.power,face.lamp};
+        for(int i=0;i<face.count();++i)parts.push_back(face.cells[size_t(i)]);
+        check(effectFamilyMenuName(family,model),face.body,parts);
+    }
+}
+
 inline void checkPostSurface(juce::Component& panel) {
     std::vector<NativeControlView*> controls;views(panel,controls);
     for(auto* a:controls)if(a->isVisible()) {
@@ -208,6 +249,7 @@ inline void checkPostSurface(juce::Component& panel) {
 }
 
 inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Component& canvas,const juce::File& directory) {
+    checkPostRackGeometry();
     tab(canvas,"POST");int cases=0;
     for(int scale=0;scale<2;++scale) {
         editor.setSize(scale?885:1180,scale?585:780);settle();
@@ -249,11 +291,6 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                     const auto image=plate->createComponentSnapshot(glass);
                     const auto lit=image.getPixelAt(image.getWidth()/4,image.getHeight()*3/4);
                     require(lit.getBrightness()>.45f,"The shadow opacity has darkened the VU panel");
-                }
-                for(int c=0;c<spec.controlCount;++c) {
-                    const auto cell=face.controls[size_t(c)];
-                    require(face.body.contains(cell) && !cell.intersects(face.vu) && !cell.intersects(face.meter)
-                            && !cell.intersects(face.title),"Outboard control obscures printed panel or live meter");
                 }
                 std::vector<NativeControlView*> all;views(*panel,all);require((int)all.size()==spec.controlCount+2,"POST ALL omitted original controls or software trim/level");
                 for(auto* view:all){require(view->isVisible(),"POST ALL contains a hidden original control");inside(*panel,*view,"POST ALL control exceeds the expanded panel");}
