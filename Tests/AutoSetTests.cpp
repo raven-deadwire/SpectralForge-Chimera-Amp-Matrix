@@ -1308,7 +1308,7 @@ void boostRules() {
     // The pedal itself: a bass cut in front of the amp, unity at LEVEL 0.5.
     const auto dry=render(std::nullopt),boosted=render(BoostSetting{0,.5f,.5f});
     const auto dryLow=boostLowExcessDb(measureSpectrum(dry,48000,false),Style::rock),boostedLow=boostLowExcessDb(measureSpectrum(boosted,48000,false),Style::rock);
-    check(boostedLow<dryLow,"The Green Drive does not tighten the amp's low end");
+    check(boostedLow<dryLow,"The Green Howl does not tighten the amp's low end");
     // Metal on a loose low end: the boost goes in, tightens the low end and keeps the drive in reach.
     const auto metal=analyseBoost(di,48000,render,false,Style::metal);
     check(metal.playingDetected && !metal.bass && metal.lowExcessBeforeDb>boostLooseLowDb,"The driven head's low end is not loose with low notes");
@@ -1358,7 +1358,7 @@ void controllerBoost() {
     const Controller::Options boostOnly{1,false,Style::metal,false,false,false,1.f,Controller::lockInput|Controller::lockGate|Controller::lockCompressor,false,false,false,false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false};
     const auto full=runBoost(boostOnly);
     const auto& a=full.analysis;const auto* step=stepOf(full.status,P::boost);
-    check(full.status.phase==P::done && full.status.passes==std::vector<P>{P::boost} && step && step->changed && step->result.contains("Green Drive in slot 5"),"Boost pass did not run or report");
+    check(full.status.phase==P::done && full.status.passes==std::vector<P>{P::boost} && step && step->changed && step->result.contains("Green Howl in slot 5"),"Boost pass did not run or report");
     // The untouched board preserves the released boost position.
     const auto id=[](int c){return spectralforge::pedalControlID(4,boostPedalModel,c);};
     check(a.engaged && near(value(full.values,spectralforge::pedalModelID(4)),float(boostPedalModel),.01f) && value(full.values,spectralforge::pedalBypassID(4,boostPedalModel))<.5f
@@ -1384,11 +1384,11 @@ void controllerBoost() {
     const auto setter=[](juce::String id,float v){return [id,v](ChimeraProcessor& p){auto* q=p.parameters().getParameter(id);q->setValueNotifyingHost(q->convertTo0to1(v));};};
     const auto drive=runBoost(boostOnly,setter(spectralforge::pedalModelID(0),3));
     check(stepOf(drive.status,P::boost)->result.contains("already on the board") && drive.values==drive.before,"A boost was added next to a drive");
-    const auto chorus=runBoost(boostOnly,setter(spectralforge::pedalModelID(4),32)); // Classic Chorus
+    const auto chorus=runBoost(boostOnly,setter(spectralforge::pedalModelID(4),32)); // Azure Chorus
     check(stepOf(chorus.status,P::boost)->result.contains("no free board slot") && chorus.values==chorus.before,"A boost went before a later pedal");
     const auto extended=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalModel(9,32);p.movePedalTo(6,9);});
     const auto* extendedStep=stepOf(extended.status,P::boost);
-    check(extendedStep && extendedStep->changed && extendedStep->result.contains("Green Drive in slot 10")
+    check(extendedStep && extendedStep->changed && extendedStep->result.contains("Green Howl in slot 10")
           && value(extended.values,spectralforge::pedalModelID(6))==boostPedalModel
           && value(extended.values,spectralforge::pedalModelID(9))==32,
           "Extended PRE boost did not follow the owner at position ten");
@@ -1401,7 +1401,7 @@ void controllerBoost() {
     const auto dual=runBoost(boostOnly,setter("mode",1));
     check(stepOf(dual.status,P::boost)->result.contains("Dual and Matrix") && dual.values==dual.before,"Dual routing got a boost");
     std::cout<<"MEASURE auto set boost controller: "<<step->result<<'\n';
-    std::cout<<"PASS auto set boost controller: boost pass alone, Green Drive on the last free slot as analysed, strength, lock, clean, existing drive, occupied last slot and Dual kept, undo\n";
+    std::cout<<"PASS auto set boost controller: boost pass alone, Green Howl on the last free slot as analysed, strength, lock, clean, existing drive, occupied last slot and Dual kept, undo\n";
 }
 // Phase 11. Plucked notes at a fixed interval, as the input pass's 10 ms windows.
 std::vector<float> pluckedEvery(double intervalMs,double seconds,double rate=48000,double decayPerSecond=5) {

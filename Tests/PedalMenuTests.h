@@ -169,7 +169,7 @@ inline void run() {
     }
     first->selectMenuResult(1);
     check(!reference->isVisible() && reference->getText().isEmpty(),"Empty slot retains a stale hardware reference");
-    check(first->selectMenuResult(30),"Cannot select Dual Circuit through real board control");
+    check(first->selectMenuResult(30),"Cannot select Angry Blue through real board control");
     check(processor.pedalBoardState().instances[0].model==29,"Pedal selection waits for approval before loading DSP");
     check(juce::Component::getNumCurrentlyModalComponents()==0,"Pedal selection opened a parameter-bank alert");
     auto* power=dynamic_cast<juce::TextButton*>(board.findChildWithID("boardBypassAt0"));
@@ -191,7 +191,7 @@ inline void run() {
     check(detail!=nullptr,"Stable pedal detail button ID missing");detail->triggerClick();settle();
     auto* close=dynamic_cast<juce::Button*>(board.findChildWithID("boardDetailClose"));
     auto* title=dynamic_cast<juce::Label*>(board.findChildWithID("boardDetailTitle"));
-    check(close!=nullptr && close->isVisible() && title!=nullptr && title->getText()=="Dual Circuit",
+    check(close!=nullptr && close->isVisible() && title!=nullptr && title->getText()=="Angry Blue",
           "Pedal detail view did not open the selected product controls");
     auto* detailReference=dynamic_cast<juce::Label*>(board.findChildWithID("boardDetailReference"));
     check(detailReference && detailReference->isVisible() && detailReference->getText()==pedalDescription(29) && !reference->isVisible(),
@@ -243,7 +243,7 @@ inline void run() {
         }
         close->triggerClick();settle();
     }
-    check(fiveControlModels==8,"Five-knob regression did not cover every current five-control model");   // six released + Multi Comp, Multi Wah
+    check(fiveControlModels==8,"Five-knob regression did not cover every current five-control model");   // six released + Multi Comp, Q 535
     // State/automation updates must not activate the compatibility audio path;
     // pressing an actual control key does activate it.
     first->selectMenuResult(28);settle();processor.setPedalBoardEnabled(false);

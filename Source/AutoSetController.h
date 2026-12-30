@@ -236,7 +236,7 @@ public:
         touchedIDs.push_back({postNativeBypassID(0,0),lockBus});
         for(const int c:{busThresholdControl,busMakeupControl,busAttackControl,busReleaseControl,busRatioControl,busInControl})touchedIDs.push_back({postNativeControlID(0,0,c),lockBus});
         add(lockSpace,{"delayon","delaytime","delayfeedback","delaymix","reverbon","reverbsize","reverbdamping","reverbmix"});
-        // Phase 10 places the Green Drive on a free pedal board slot.
+        // Phase 10 places the Green Howl on a free pedal board slot.
         for(int owner=0;owner<pedalBoardCapacity;++owner) {
             touchedIDs.push_back({pedalModelID(owner),lockBoost});touchedIDs.push_back({pedalBypassID(owner,boostPedalModel),lockBoost});
             for(int c=0;c<pedalModel(boostPedalModel).controlCount;++c)touchedIDs.push_back({pedalControlID(owner,boostPedalModel,c),lockBoost});
@@ -1248,7 +1248,7 @@ private:
             const auto& pedal=pedalModel(model);
             const juce::String category=pedal.category;
             if(category=="DRIVE" || category=="FUZZ" || category=="BOOST")t.driveOn=true;
-            // A pedal with its own BOOST switched on (Power Wah, Multi Wah, Para EQ) already boosts.
+            // A pedal with its own BOOST switched on (Power Wah, Q 535, Para EQ) already boosts.
             for(int c=0;c<pedal.controlCount;++c)
                 if(juce::String(pedal.controls[size_t(c)].id)=="boost.on" && instance.controls[size_t(c)]>.5f)t.driveOn=true;
         }
@@ -1269,7 +1269,7 @@ private:
         d.crossover=raw("dualtype")>.5f;d.inverted=raw("polarity2")>.5f;d.blend=raw("dualblend");
         return d;
     }
-    // Phase 10: a Green Drive in front of a driven amp whose low end is loose,
+    // Phase 10: a Green Howl in front of a driven amp whose low end is loose,
     // from renders of the captured input through the pedal and the native amp.
     void finishBoost(const std::vector<float>& input) {
         const auto keep=[this](const juce::String& why){summary+=" | Boost unchanged ("+why+")";addStep("kept ("+why+")",false);nextPass();};

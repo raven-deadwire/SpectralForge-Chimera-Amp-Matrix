@@ -47,7 +47,7 @@ void controllerDualBoost() {
     // Dual Blend with the option: the mix of the two driven rigs gets the pedal.
     const auto full=runBoost(dualOptions,dualRig(1,false,{true,true}));
     const auto& a=full.analysis;const auto* step=stepOf(full.status,P::boost);
-    check(full.status.phase==P::done && full.status.passes==std::vector<P>{P::boost} && step && step->changed && step->result.contains("Green Drive in slot 5") && step->result.contains("the rigs' mix: low end"),
+    check(full.status.phase==P::done && full.status.passes==std::vector<P>{P::boost} && step && step->changed && step->result.contains("Green Howl in slot 5") && step->result.contains("the rigs' mix: low end"),
           "The Dual Blend boost did not run or report: "+(step?step->result.toStdString():std::string("no step")));
     const auto id=[](int c){return spectralforge::pedalControlID(4,boostPedalModel,c);};
     check(a.engaged && near(value(full.values,spectralforge::pedalModelID(4)),float(boostPedalModel),.01f) && value(full.values,spectralforge::pedalBypassID(4,boostPedalModel))<.5f

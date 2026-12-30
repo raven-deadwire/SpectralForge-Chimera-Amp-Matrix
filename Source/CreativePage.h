@@ -407,8 +407,12 @@ public:
         const auto finish=creativeFinish(m);
         const bool studio=studioSurface::enabled(*this);
         const auto rail=[&](juce::Rectangle<float> box,float opacity) {
-            if(studio)studioSurface::plate(g,box);
-            else creativePlate(g,box,finish,opacity);
+            if(studio) {
+                studioSurface::plate(g,box);
+                // Keep the selected model's finish visible beneath the controls.
+                g.setColour(finish.withAlpha(.18f));
+                g.fillRoundedRectangle(box.reduced(2.f),3.f);
+            } else creativePlate(g,box,finish,opacity);
         };
         rail(browserRail.toFloat().expanded(3.f,3.f),.86f);
         rail(controlRail.toFloat().expanded(4.f,3.f),.79f);

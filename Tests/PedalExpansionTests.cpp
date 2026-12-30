@@ -277,7 +277,7 @@ std::vector<float> renderBoost(PedalTightBoost& tb,float knob,double hz,double d
 }
 void tightBoostResponse() {
     const auto& m=pedalModel(tightBoost);
-    require(juce::String(m.id)=="pre.tightboost" && juce::String(m.name)=="Tight Boost" && m.controlCount==1 && pedalMenuEntries[tightBoost].kind==PedalMenuKind::boost,"Tight Boost catalog entry");
+    require(juce::String(m.id)=="pre.tightboost" && juce::String(m.name)=="XXXIII" && m.controlCount==1 && pedalMenuEntries[tightBoost].kind==PedalMenuKind::boost,"Tight Boost catalog entry");
     PedalTightBoost tb;tb.prepare(48000,256);double worst=0;
     for(const float knob:{0.f,11.f,22.f})for(const double hz:{60.,100.,200.,1000.,4000.}) {
         const double measured=toneDb(renderBoost(tb,knob,hz,-50),hz)+50,expected=tb.smallSignalDb(knob,hz);
@@ -469,7 +469,7 @@ void sevenEQResponse() {
 Controls multi(float position,int range,float q,float boostDb,bool boostOn){Controls c{};c[0]=position;c[1]=float(range);c[2]=q;c[3]=boostDb;c[4]=boostOn?1.f:0.f;return c;}
 void multiWahResponse() {
     const auto& m=pedalModel(multiWah);
-    require(juce::String(m.id)=="pre.multiwah" && juce::String(m.name)=="Multi Wah" && m.controlCount==5 && pedalMenuEntries[multiWah].kind==PedalMenuKind::wah,"Multi Wah catalog entry");
+    require(juce::String(m.id)=="pre.multiwah" && juce::String(m.name)=="Q 535" && m.controlCount==5 && pedalMenuEntries[multiWah].kind==PedalMenuKind::wah,"Multi Wah catalog entry");
     PedalMultiWah w;w.prepare(48000);
     const auto measured=[&](const Controls& c,double hz){
         w.reset();juce::AudioBuffer<float> b(2,256);double in=0,out=0;long t=0;
@@ -645,7 +645,7 @@ double peakHz(const std::vector<float>& x,double lo,double hi,bool centroid=fals
 }
 void pitchBendResponse() {
     const auto& m=pedalModel(pitchBend);
-    require(juce::String(m.id)=="pre.pitchbend" && juce::String(m.name)=="Pitch Bend" && m.controlCount==3 && pedalMenuEntries[pitchBend].kind==PedalMenuKind::pitch,"Pitch Bend catalog entry");
+    require(juce::String(m.id)=="pre.pitchbend" && juce::String(m.name)=="Red Arc" && m.controlCount==3 && pedalMenuEntries[pitchBend].kind==PedalMenuKind::pitch,"Pitch Bend catalog entry");
     require(juce::StringArray::fromTokens(m.controls[1].choices,"|","").size()==PedalPitchBend::settingCount,"The SETTING list differs from the shifter's");
     for(int i=0;i<PedalPitchBend::settingCount;++i)require(juce::StringArray::fromTokens(m.controls[1].choices,"|","")[i]==PedalPitchBend::settings[size_t(i)].name,"A SETTING name differs from the shifter's");
     PedalPitchBend p;p.prepare(48000);

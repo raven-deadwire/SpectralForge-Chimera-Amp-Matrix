@@ -85,11 +85,11 @@ inline void run(const juce::File& directory) {
     require(canvas!=nullptr,"Correction UI editor surface missing");
     clickTab(*canvas,"PRE");
     auto* board=canvas->findChildWithID("universalPedalBoard");
-    require(board && board->isVisible(),"Fresh PRE page does not expose the pedalboard");
-    for(int position=0;position<5;++position) {
+    require(editor.isStudio() && board && board->isVisible(),"Fresh PRE page does not expose the Studio pedalboard");
+    for(int position=0;position<spectralforge::pedalBoardCapacity;++position) {
         auto* model=dynamic_cast<juce::ComboBox*>(board->findChildWithID("boardModelAt"+juce::String(position)));
         require(model && model->isVisible() && board->getLocalBounds().contains(model->getBounds()),
-                "Fresh PRE page does not display five accessible model selectors");
+                "Fresh PRE page does not display ten accessible model selectors");
     }
     for(const auto* id:{"compmodel","filtermodel","fuzzmodel","boostmodel","drivemodel"}) {
         auto* legacy=canvas->findChildWithID(id);
@@ -108,7 +108,7 @@ inline void run(const juce::File& directory) {
     processor.setStateInformation(bytes.getData(),int(bytes.getSize()));settle(120);
     for(const auto* id:{"legacyPreControls","boardEnabled"})
         if(auto* obsolete=find(*canvas,id))require(!obsolete->isVisible(),"Recalled PRE still exposes an obsolete engine-switch/Legacy UI");
-    for(int position=0;position<5;++position) {
+    for(int position=0;position<spectralforge::pedalBoardCapacity;++position) {
         auto* model=dynamic_cast<juce::ComboBox*>(board->findChildWithID("boardModelAt"+juce::String(position)));
         require(model && model->isVisible() && model->isEnabled(),
                 "Recalled project does not expose directly editable pedal selectors");
@@ -120,7 +120,7 @@ inline void run(const juce::File& directory) {
     for(int owner=0;owner<spectralforge::pedalBoardCapacity;++owner)processor.setPedalModel(owner,0);
     settle(120);
     require(processor.pedalBoardState().enabled,"Editing the visible board did not activate its audio path");
-    for(int position=0;position<5;++position)
+    for(int position=0;position<spectralforge::pedalBoardCapacity;++position)
         require(board->findChildWithID("boardModelAt"+juce::String(position))->isEnabled(),
                 "Pedal selectors became disabled after direct editing");
     set(processor,"gateon",0);set(processor,"mode",0);

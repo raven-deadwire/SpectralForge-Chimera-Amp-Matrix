@@ -43,14 +43,14 @@ bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
         return stream && juce::PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(pane,true,1.f),*stream);
     };
     if(!capture("post-rack-native.png",std::array{"Polar Press","Discrete Lift","Air Band","Spin Cabinet","Tap Cloud","Hall Prime"}))return false;
-    if(!capture("post-rack-legacy.png",std::array{"FET Limiter","Blue Channel","Passive Tube","Spatial Chorus","Tape Echo","Concert Hall"}))return false;
+    if(!capture("post-rack-legacy.png",std::array{"FET Limiter","Blue Channel","Passive Tube","Spatial Chorus","Orbit 201","Hall 224"}))return false;
     for(const auto* id:{"postSlot2.2","postSlot4.4"}){
         auto* slot=dynamic_cast<juce::Button*>(componentWithId(editor,id));
         if(slot==nullptr || !slot->isShowing() || !slot->onClick){std::cerr<<"POST capture: slot not reachable: "<<id<<"\n";return false;}
         slot->onClick();pumpPostUi();
         if(!slot->getToggleState()){std::cerr<<"POST capture: slot not selected: "<<id<<"\n";return false;}
     }
-    return capture("post-rack-mixed-slots.png",std::array{"Air Band","Analog Echo"});
+    return capture("post-rack-mixed-slots.png",std::array{"Air Band","Memory Trail"});
 }
 }
 int main(int argc,char** argv){

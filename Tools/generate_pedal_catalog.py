@@ -21,19 +21,19 @@ def generate():
     # Public names are presentation only. The reviewed references and stable
     # model/control keys remain in Preparation and serialized parameter IDs.
     public_names = (
-        'Empty', 'Green Drive', 'Gold Drive', 'Rodent', 'Bass DI', 'Micro Bass',
-        'Studio VCA', 'Red OTA', 'Optical', 'Studio FET', 'Variable Mu',
-        'Q Sweep', 'Band Sweep', 'Reverse Sweep', 'Bass Envelope', 'Dynamic Wah',
-        'Big Sustain', 'Round Fuzz', 'Vintage Fuzz', 'Wool Bass', 'Gated Fuzz',
-        'Clean Lift', 'Treble Lift', 'Micro Lift', 'Echo Lift', 'Linear Power',
-        'Yellow Asym', 'Obsession', 'Plus Drive', 'Dual Circuit', 'Manual Wah',
-        'Graphic EQ', 'Classic Chorus', 'Spatial Chorus', 'Stone Phase',
+        'Empty', 'Green Howl', 'Aurum', 'Rodent', 'NoAmp DI', 'Onyx B3',
+        'Clockwork 87', 'Red Squeeze', 'Optical', 'Falcon 76', 'Variable Mu',
+        'Q Tide', 'Mu III', 'Mu III Down', 'Deep 82', 'Dynamic Wah',
+        'Blackwing Pi', 'Full Circle', 'Bent II', 'Mammoth Wool', 'Fuzz Foundry',
+        'Clean Lift', 'Rangecrown', 'Micro 133', 'Echo Pre', 'Linear Power',
+        'Solar Drive', 'Obsession', 'Cross 104', 'Angry Blue', 'Manual Wah',
+        'Graphic EQ', 'Azure Chorus', 'Spatial Chorus', 'Stone Phase',
         'Tidal Flange', 'Drift Vibrato', 'Pulse Tremolo', 'Mono Octaver', 'Spectral Octaver',
         # 1.4 PRE Expansion A (docs/PRE_EXPANSION_A_1_4.md). Model 40 onward
         # append their parameters after the released list (version hint 16).
-        'Para EQ', 'Multi Comp', 'Tight Boost', 'Power Wah', 'Bass Synth', 'Dreadful Peril',
+        'Para EQ', 'Multi Comp', 'XXXIII', 'Power Wah', 'Bass Synth', 'Dreadful Peril',
         # 1.5 PRE Expansion B (docs/PRE_EXPANSION_B_1_5.md), version hint 17.
-        'Seven EQ', 'Multi Wah', 'Octave Fuzz', 'Violet Rage', 'Fire Drake', 'Pitch Bend')
+        'Seven EQ', 'Q 535', 'Octave Fuzz', 'Violet Rage', 'Fire Drake', 'Red Arc')
     models = [('empty', 'Empty', 'EMPTY', [], True)]
     for family in ('drive', 'comp', 'filter', 'fuzz', 'boost'):
         for i in range(5):

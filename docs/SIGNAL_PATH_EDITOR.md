@@ -12,9 +12,11 @@ in this order — **PRE**, **HEAD**, **CAB**, **TONE EQ**, **POST**, **FINAL EQ*
 cabinet room, where selecting a rig reveals its speaker and microphone controls.
 
 **MIXER** opens the full mixer and utilities. **STUDIO** returns to the larger
-workspace for the current stage. On PRE, click the pedal name to select a model,
-double-click a knob for numeric entry and drag the illustrated middle to move a
-pedal. In the compact Mixer board, drag the title strip. See [PRE controls and
+workspace for the current stage. Studio PRE shows both rows of five together.
+Click the pedal name to select a model, double-click a knob for numeric entry
+and drag the illustration to move a pedal. Use the footswitch for bypass and
+open the detail view for MIDI Learn. In MIXER, select a group of five and drag
+the title strip to move a pedal. See [PRE controls and
 routing](PEDAL_BOARD_DSP.md).
 
 The strip selects editors. **ROUTING** shows the actual signal path, including

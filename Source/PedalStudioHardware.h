@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_graphics/juce_graphics.h>
+#include "PedalDesigns.h"
 #include <cmath>
 
 namespace spectralforge::pedalStudio {
@@ -249,7 +250,7 @@ inline void cable(juce::Graphics& g,float x1,float x2,float y,float height) {
     for(float x:{0.f,span})hardware::part(g,{x-14.f,18.f,28.f,45.f},0,28,45,hardware::plug);
 }
 
-inline void dial(juce::Graphics& g,juce::Rectangle<float> bounds,float normalized,bool darkFace,bool highlight) {
+inline void dial(juce::Graphics& g,juce::Rectangle<float> bounds,float normalized,bool darkFace,bool highlight,Knob finish=Knob::black) {
     const float size=juce::jmin(bounds.getWidth(),bounds.getHeight());
     if(size<=0)return;
     const juce::Graphics::ScopedSaveState saved(g);
@@ -265,14 +266,33 @@ inline void dial(juce::Graphics& g,juce::Rectangle<float> bounds,float normalize
     }
     g.setOpacity(1.f);
     hardware::part(g,{0,0,64,64},1,64,64,hardware::cap);
+    if(finish!=Knob::black) {
+        constexpr juce::uint32 palette[]{0,0xfffae4b9,0xffd5a359,0xffcbd0d3,0xff467dc9,0xffc13c27,0xffdf8734,0xff842e1e};
+        const auto metal=juce::Colour(palette[size_t(finish)]);
+        g.setGradientFill({metal.brighter(.8f),22,12,metal.darker(.68f),42,45,false});
+        g.fillEllipse(hardware::disc(32,28.3f,18.5f));
+        g.setColour(metal);g.fillEllipse(hardware::disc(32,28.3f,15.6f));
+    }
     const float angle=(juce::jlimit(0.f,1.f,normalized)-.5f)*sweep;
     const juce::Point<float> hub(32,28.3f);
     const juce::Line<float> index(hub.getPointOnCircumference(4,angle),hub.getPointOnCircumference(21.45f,angle));
     g.setColour(juce::Colour(0xff0b0805));
     g.drawLine(index,4.4f);
-    g.setColour(juce::Colour(highlight?0xffffcf76:0xfffff0d9));
+    const bool pale=finish==Knob::ivory || finish==Knob::chrome || finish==Knob::brass;
+    g.setColour(juce::Colour(highlight?0xffffcf76:pale?0xff171413:0xfffff0d9));
     g.drawLine(index,3.1f);
     if(highlight)g.drawEllipse(hardware::disc(32,28.5f,21.6f),.85f);
+}
+
+inline void fader(juce::Graphics& g,juce::Rectangle<float> r,float value,bool hover) {
+    const float x=r.getCentreX(),y=r.getBottom()-4.f-value*(r.getHeight()-8.f);
+    g.setColour(juce::Colour(0xff463e38));
+    for(int i=-2;i<=2;++i)g.drawHorizontalLine(juce::roundToInt(r.getCentreY()+i*6.f),x-13,x+13);
+    g.setColour(juce::Colour(0xff111216));g.fillRoundedRectangle(x-3,r.getY(),6,r.getHeight(),2);
+    g.setColour(juce::Colour(0x66000000));g.fillRoundedRectangle(x-11,y-2,23,10,2);
+    g.setGradientFill({juce::Colour(0xff56514c),x,y-5,juce::Colour(0xff14100d),x,y+3,false});
+    g.fillRoundedRectangle(x-11,y-5,22,10,2);
+    g.setColour(juce::Colour(hover?0xffffad49:0xfffff1d5));g.fillRect(x-9,y-1,18.f,2.f);
 }
 
 inline void foot(juce::Graphics& g,juce::Rectangle<float> bounds,bool enabled,bool pressed,bool highlight) {

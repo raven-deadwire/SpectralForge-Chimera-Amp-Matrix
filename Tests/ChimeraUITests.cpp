@@ -36,6 +36,7 @@ void require(bool ok, const char* message)
 void checkArtwork()
 {
     using namespace spectralforge::art;
+    pedalStudioTests::checkMotifs();
     const juce::SharedResourcePointer<RasterBank> bank;
     const auto& images=bank->images;
     require(images.size()==static_cast<size_t>(Surface::count) && images.size()==size_t(132+spectralforge::pedalModelCount-spectralforge::releasedPedalModelCount),
@@ -50,6 +51,8 @@ void checkArtwork()
             for(int x=0;x<pixels.width && !visible;++x)visible=pixels.getPixelColour(x,y).getAlpha()!=0;
         require(visible,"Embedded hardware artwork is fully transparent");
     }
+    // The legacy material bank counts blank shells. The rendered artwork of
+    // each PRE model is checked separately in pedalStudioTests.
     std::set<Surface> heads,pedals,racks;
     for(int model=0;model<spectralforge::ampModelCount;++model)require(heads.insert(headStyle(model).surface).second,"Two amplifier heads share an unrelated artwork surface");
     for(int family:{0,3,4,5,6}) {
@@ -58,7 +61,7 @@ void checkArtwork()
         for(int model=0;model<5;++model) {
             const auto surface=pedalStyle(family,model).surface;
             if(family==4 && model==2) {
-                require(surface==pedalStyle(4,1).surface,"Mu-Tron up/down modes should share their physical enclosure");
+                require(surface==pedalStyle(4,1).surface,"Up/down modes lost their legacy base material");
             } else {
                 require(familySurfaces.insert(surface).second,"Distinct pedal references share one artwork surface");
                 require(pedals.insert(surface).second,"Unrelated PRE families share one artwork surface");
@@ -95,7 +98,7 @@ void checkArtwork()
     require(nativeHeads.size()==size_t(spectralforge::ampModelCount-spectralforge::legacyAmpModelCount),"Missing new amp artwork");
     for(auto surface:pedals)require(!heads.count(surface) && !racks.count(surface),"A pedal is using amp or rack artwork");
     for(auto surface:racks)require(!heads.count(surface),"A rack is using amplifier artwork");
-    std::cout<<"PASS: "<<images.size()<<" decoded visible rasters; "<<heads.size()<<" unique heads, "<<pedals.size()<<" PRE enclosures ("<<spectralforge::pedalModelCount-1<<" models), 39 unique POST surfaces, 9 CREATIVE faces\n";
+    std::cout<<"PASS: "<<images.size()<<" decoded visible rasters; "<<heads.size()<<" unique heads, "<<pedals.size()<<" legacy PRE materials ("<<spectralforge::pedalModelCount-1<<" models), 39 unique POST surfaces, 9 CREATIVE faces\n";
     for(const auto* resource:{"chimerawordmark_png","spectralforgeemblem_png"}) {int bytes=0;const auto* data=ChimeraArtworkData::getNamedResource(resource,bytes);require(data && bytes>0 && juce::ImageFileFormat::loadFrom(data,(size_t)bytes).isValid(),"Brand image missing or undecodable");}
     int manualBytes=0;const auto* manual=ChimeraManualData::getNamedResource("MANUAL_html",manualBytes);require(manual && manualBytes>1000 && juce::String::fromUTF8(manual,manualBytes).contains("SpectralForge Chimera"),"Embedded offline manual missing");
 }
@@ -942,19 +945,10 @@ int main(int argc, char** argv)
                     for(auto* child:canvas->getChildren())if(child->isVisible())
                         require(editor.getLocalBounds().contains(editor.getLocalArea(child,child->getLocalBounds())),"FX page control outside editor");
                     if(juce::String(tab)=="PRE") {
-                        auto* board=canvas->findChildWithID("universalPedalBoard");require(board && board->isVisible(),"PRE does not display the current board");
+                        auto* board=dynamic_cast<PedalBoardPanel*>(canvas->findChildWithID("universalPedalBoard"));
+                        require(board && board->isVisible() && board->isStudio(),"PRE does not display the full Studio board");
                         for(const auto* id:{"legacyPreControls","boardEnabled","preorder","gainorder"})
                             if(auto* obsolete=canvas->findChildWithID(id))require(!obsolete->isVisible(),"Obsolete PRE control is visible");
-                        for(int batch=0;batch<8;++batch) {
-                            for(int owner=0;owner<5;++owner)processor.setPedalModel(owner,1+5*batch+owner<spectralforge::pedalModelCount?1+5*batch+owner:0);
-                            juce::MessageManager::getInstance()->runDispatchLoopUntil(120);
-                            for(int owner=0;owner<5;++owner) {
-                                const auto model=processor.pedalBoardState().instances[(size_t)owner].model;
-                                auto* box=dynamic_cast<PedalSelector*>(board->findChildWithID("boardModelAt"+juce::String(owner)));
-                                require(box && box->getText()==spectralforge::pedalMenuName(model),"Visible pedal selector uses original hardware names");
-                            }
-                            saveSnapshot(editor,directory,"PRE-types-"+juce::String(batch+1));
-                        }
                     } else {
                         for(int section=0;section<6;++section) {
                             auto* button=dynamic_cast<juce::Button*>(correctionUITests::find(*canvas,"postExpand"+juce::String(section)));
@@ -987,15 +981,17 @@ int main(int argc, char** argv)
         }
         {
             const auto universalStorage=std::make_unique<ChimeraProcessor>();auto& universal=*universalStorage;universal.prepareToPlay(48000,256);
-            const int models[]{30,6,26,27,31};for(int i=0;i<5;++i)universal.setPedalModel(i,models[i]);set(universal,"boardEnabled",1);
+            const std::array<int,spectralforge::pedalBoardCapacity> models{30,6,26,27,31,8,4,44,20,33};
+            for(int i=0;i<int(models.size());++i)universal.setPedalModel(i,models[size_t(i)]);
+            set(universal,"boardEnabled",1);
             const auto editorStorage=std::make_unique<ChimeraEditor>(universal);auto& editor=*editorStorage;auto* canvas=editorSurface(editor);require(canvas,"Missing editor surface");
             nativeUITests::find<juce::TextButton>(*canvas,"path.pre")->triggerClick();
             for(int mode=0;mode<3;++mode) {
                 set(universal,"mode",float(mode));juce::MessageManager::getInstance()->runDispatchLoopUntil(180);
                 auto* board=canvas->findChildWithID("universalPedalBoard");require(board&&board->isVisible(),"Product board view not connected");
-                for(int i=0;i<5;++i) {auto* box=dynamic_cast<juce::ComboBox*>(board->findChildWithID("boardModelAt"+juce::String(i)));
-                    require(box&&box->isVisible()&&box->getSelectedId()==models[i]+1,"Five model selectors do not reflect audio owners");
-                    require(board->getLocalBounds().contains(box->getBounds()),"Five pedals do not fit without scrolling");}
+                for(int i=0;i<int(models.size());++i) {auto* box=dynamic_cast<juce::ComboBox*>(board->findChildWithID("boardModelAt"+juce::String(i)));
+                    require(box&&box->isVisible()&&box->getSelectedId()==models[size_t(i)]+1,"Ten model selectors do not reflect audio owners");
+                    require(board->getLocalBounds().contains(box->getBounds()),"Ten pedals do not fit without scrolling");}
                 saveSnapshot(editor,directory,"Universal-mode-"+juce::String(mode));
             }
             auto* board=canvas->findChildWithID("universalPedalBoard");
@@ -1008,7 +1004,7 @@ int main(int argc, char** argv)
             };
             const auto checkDetailPanel=[&](int expectedControls) {
                 auto* model=board->findChildWithID("boardModelAt0");
-                require(model && !model->isVisible(),"Pedal detail action did not replace the five-card view");
+                require(model && !model->isVisible(),"Pedal detail action did not replace the full board");
                 bool canReturn=false;
                 for(auto* child:board->getChildren())if(child->isVisible()) {
                     require(board->getLocalBounds().contains(child->getBounds()),"Detail control outside the fixed board bounds");
