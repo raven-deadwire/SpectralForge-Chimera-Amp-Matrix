@@ -315,8 +315,14 @@ public:
         {
             const int sideX=std::max(600,getWidth()-338);g.drawVerticalLine(sideX-10,85.f,float(getHeight()-12));
             g.setFont(juce::FontOptions(12.f));g.setColour(muted);
-            if(autoText.isNotEmpty() && autoPage())g.drawFittedText(autoText,532,41,std::max(1,getWidth()-770),38,juce::Justification::centredLeft,2);
-            else {const int x=page==Page::multiband?732:page==Page::filter?652:532;g.drawText(contextText(),x,47,std::max(1,getWidth()-770-(x-532)),25,juce::Justification::centredLeft);}
+            // The gate's external-key button shares this row with the
+            // source description and Auto Set progress. Keep both clear.
+            const int infoLeft=page==Page::gate?gateKey.getRight()+8:page==Page::multiband?mbKey.getRight()+8:page==Page::filter?652:532;
+            const int infoWidth=std::max(1,getWidth()-238-infoLeft);
+            if(autoText.isNotEmpty() && autoPage())
+                g.drawFittedText(autoText,infoLeft,41,infoWidth,38,juce::Justification::centredLeft,2);
+            else
+                g.drawFittedText(contextText(),infoLeft,47,infoWidth,25,juce::Justification::centredLeft,1);
             g.setColour(text);g.setFont(juce::FontOptions(14.f,juce::Font::bold));
             const auto meter=currentReduction<0?"GAIN "+juce::String(-currentReduction,1)+" dB":"GR "+juce::String(currentReduction,1)+" dB";
             if(page!=Page::saturation && page!=Page::filter)g.drawText(meter,getWidth()-222,46,204,27,juce::Justification::centredRight);   // saturation has no gain reduction
