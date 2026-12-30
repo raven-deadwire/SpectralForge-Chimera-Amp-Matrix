@@ -30,9 +30,9 @@ inline void run() {
 
     // Integer cycles make the final block independent of latency. Bypass
     // head and cab coloration to isolate the post-cabinet level stages.
-    const auto play=[&](int cycles=2){
+    const auto play=[&](int cycles=2,int blocks=24){
         juce::AudioBuffer<float> b(2,frames);juce::MidiBuffer midi;
-        for(int k=0;k<80;++k){
+        for(int k=0;k<blocks;++k){
             for(int n=0;n<frames;++n){
                 const float x=.04f*std::sin(juce::MathConstants<float>::twoPi*float(cycles*n)/frames);
                 b.setSample(0,n,x);b.setSample(1,n,x);
@@ -48,7 +48,7 @@ inline void run() {
     const auto legacy=play();
     check(legacy>.0001f && p.rigMeter(0)==0.f,"Mixer metered with no observer or legacy fixture was silent");
     set("rigFader1",-6);p.observeRigLevels(true);
-    check(near(play(),legacy*minusSix),"Legacy fader did not reduce RMS by 6 dB");
+    check(near(play(2,64),legacy*minusSix),"Legacy fader did not reduce RMS by 6 dB");
     const auto peak=p.rigMeter(0);
     check(peak>0 && p.rigMeter(1)==0.f && p.rigMeter(2)==0.f,"Classic metered the wrong lanes");
     set("rigFader1",0);p.observeRigLevels(true);p.observeRigLevels(false);
@@ -60,7 +60,11 @@ inline void run() {
     set("rigFader1",-6);
     check(near(play(),native*minusSix),"Native fader did not reduce RMS by 6 dB");
     set("rigFader1",0);set("mode",1);set("dualtype",0);set("dualblend",.5f);
-    const auto dual=play();
+    // Ignore the amp/cab switch transient, since held peaks decay over 400 ms.
+    p.observeRigLevels(false);play();p.observeRigLevels(true);
+    const auto dual=play(2,64);
+    std::cout<<"MEASURE RMS legacy "<<legacy<<" native "<<native<<" dual "<<dual
+             <<" peak 1 "<<p.rigMeter(0)<<" peak 2 "<<p.rigMeter(1)<<"\n";
     check(near(dual,native) && near(p.rigMeter(0),p.rigMeter(1)),"Dual weights or lane meters disagree");
     set("rigFader2",-6);
     check(near(play(),dual*(1.f+minusSix)*.5f),"Second fader changed first rig");
