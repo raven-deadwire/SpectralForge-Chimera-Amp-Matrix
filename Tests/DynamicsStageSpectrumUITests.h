@@ -24,13 +24,21 @@ inline void measuredStageContracts(const juce::File& directory) {
     auto* panel=find<spectralforge::CommonDynamicsPanel>(*editor,"commonDynamics.panel");require(panel,"Stage measurement workspace missing");
     auto* measured=find<spectralforge::DynamicsSpectrumPanel>(*panel,"commonDynamics.spectrum");require(measured,"Stage measurement analyzer missing");
     const auto observe=[&](Page page,double hz,const char* label) {
-        panel->selectPage(page);settle(70);acknowledge(p);audio(p,hz,128);
+        panel->selectPage(page);settle(70);acknowledge(p);
+        const auto before=measured->fftFrames();
+        audio(p,hz,128);
+        // Like the gate transition test, read the last complete IN/OUT pair.
+        // A delayed repaint after a finite burst can clear the live raw bins.
+        // Require fresh audio even for consecutive bursts on the same stage.
+        measured->setSnapshotFrozen(true);
         const int bin=juce::roundToInt(hz*4096./48000.);
-        require(measured->analyzerHasData(),"Selected stage has no measured frame");
+        require(measured->fftFrames()>before && measured->isSnapshotFrozen() && measured->analyzerHasData(),
+                "Selected stage has no new measured frame");
         const float in=measured->spectrumDB(false,bin),out=measured->spectrumDB(true,bin);
         std::cout<<"spectrum "<<label<<" hz="<<hz<<" in_db="<<in<<" out_db="<<out<<'\n';
         require(in>-110 && out>-119,"Selected stage lost its actual test tone");
         signalPathTests::capture(*editor,directory,juce::String("measured-")+label);
+        measured->setSnapshotFrozen(false);
         return std::array<float,2>{in,out};
     };
     const auto cut=[&](Page page,double hz,float minimum,const char* label) {
