@@ -30,6 +30,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         using Kind=spectralforge::pedalStudio::ControlType;
         bool studio{},darkFace{};
         Kind kind=Kind::dial;
+        juce::Image treadPrint;
         int modelId{},legendHeight=14;
         bool switchMode() const {return studio && (kind==Kind::stomp || kind==Kind::lever);}
         void stepSwitch() {
@@ -54,7 +55,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             const bool active=isMouseOverOrDragging(true)||hasKeyboardFocus(true);
             switch(kind) {
                 case Kind::slide:fader(g,r.reduced(0,2),value,active);break;
-                case Kind::tread:treadle(g,r,value,active,modelId);break;
+                case Kind::tread:treadle(g,r,value,active,modelId,treadPrint);break;
                 case Kind::stomp:foot(g,r,value>.5f,isMouseButtonDown(),active,modelId,true);break;
                 case Kind::lever: {
                     const float x=r.getCentreX(),y=r.getCentreY(),radius=juce::jmin(r.getWidth(),r.getHeight())*.31f;
@@ -235,9 +236,12 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             const auto& card=cards[size_t(position)];
             if(!displayed(position) || card.owner<0 || card.modelId<=0)continue;
             if(dragHandleBounds(position).contains(point))return position;
+            if(studio && card.modelId==43 && studioFaceBounds(position).contains(point))
+                return position; // exposed chrome only, live controls get their own events
             if(studio && card.modelId==17) {
-                const auto centre=studioFaceBounds(position).getCentre().translated(0,-2);
-                const auto distance=centre.getDistanceFrom(point);
+                const auto face=studioFaceBounds(position);
+                const auto centre=face.getCentre().translated(0,-2);
+                const auto distance=centre.getDistanceFrom(point)*198.f/float(face.getWidth());
                 if(distance>=62 && distance<=92)return position;
             }
         }
@@ -521,7 +525,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         if(legacyPair!=compactPairs) {
             compactPairs=legacyPair;
             notice.setText(legacyPair?"Compact treadle view. Free the opposite slot to expand the rocker.":
-                "Treadles use two cells in one column. Drag the artwork to move a pedal.",juce::dontSendNotification);
+                "Treadles span two rows. Drag Power Wah by its chrome sides to move it.",juce::dontSendNotification);
         }
         syncing=false;if(layoutChanged)resized();repaint();
     }
@@ -873,19 +877,21 @@ private:
             const auto part=drawing.controls[size_t(k)];
             const auto r=map(part.area);
             const bool strip=part.kind==ControlType::slide;
+            const bool powerTread=model==43 && part.kind==ControlType::tread;
+            slider.treadPrint=powerTread?(**studioArt).rockerPrint():juce::Image{};
             const bool linear=strip || part.kind==ControlType::tread;
             const int labelHeight=juce::jlimit(9,14,r.getHeight()/3);
             const auto caption=part.caption?juce::String(part.caption):slider.getName();
             const auto font=juce::Font(juce::FontOptions(strip?9.f:juce::jmin(11.7f,float(labelHeight)),juce::Font::bold));
             const float pixels=juce::jmax(1.f,juce::GlyphArrangement::getStringWidth(font,caption));
             const float padding=strip?2.f:4.f;
-            c.label.setText(caption,juce::dontSendNotification);
+            c.label.setText(powerTread?juce::String{}:caption,juce::dontSendNotification);
             c.label.setBorderSize(juce::BorderSize<int>(0));
             c.label.setFont(font.withHorizontalScale(juce::jmin(1.f,(float(r.getWidth())-padding)/pixels)));
             c.label.setMinimumHorizontalScale(.85f);
             c.label.setColour(juce::Label::textColourId,print(model));
             c.label.setBounds(r.withTop(r.getBottom()-labelHeight));
-            slider.modelId=model;slider.kind=part.kind;slider.legendHeight=labelHeight;
+            slider.modelId=model;slider.kind=part.kind;slider.legendHeight=powerTread?0:labelHeight;
             slider.darkFace=dark(model);slider.finish=design(model).knob;
             if(linear) {
                 slider.setSliderStyle(juce::Slider::LinearVertical);
@@ -1023,7 +1029,8 @@ private:
                     const int y=shell(i).getCentreY();
                     const auto ink=juce::Colour(parallelMode && i>=pageSize?0xff81d4f0:0xffe8bd76);
                     const auto tag=juce::String(parallelMode?(i<pageSize?"A ":"B "):"")+juce::String(i+1).paddedLeft('0',2);
-                    const Bounds badge(face.getCentreX()-18,face.getY()+2,36,14);
+                    const Bounds badge=model==43?Bounds(face.getX()+12,face.getY()+11,36,14)
+                                               :Bounds(face.getCentreX()-18,face.getY()+2,36,14);
                     g.setColour(juce::Colour(0xff151514));g.fillRoundedRectangle(badge.toFloat(),3);
                     g.setColour(ink);g.drawRoundedRectangle(badge.toFloat(),3,.8f);
                     g.setFont(juce::FontOptions(12.f,juce::Font::bold));

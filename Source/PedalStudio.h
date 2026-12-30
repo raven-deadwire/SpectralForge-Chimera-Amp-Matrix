@@ -13,7 +13,7 @@ struct Artwork {
     using Pixels=Image::BitmapData;
     Image deck=juce::ImageFileFormat::loadFrom(ChimeraArtworkData::preboard_png,ChimeraArtworkData::preboard_pngSize);
     Image metal=juce::ImageFileFormat::loadFrom(ChimeraArtworkData::prepedals_png,ChimeraArtworkData::prepedals_pngSize);
-    Image a,b,c;
+    Image a,b,c,cthulhu;
     struct Face {Image plate,stamp,mixerFinish;};
     std::array<Face,pedalModelCount> cache;
     std::array<Face,pedalModelCount> compactCache;
@@ -27,6 +27,7 @@ struct Artwork {
             case Sheet::a:return load(a,preprintA_png,preprintA_pngSize);
             case Sheet::b:return load(b,preprintB_png,preprintB_pngSize);
             case Sheet::c:return load(c,preprintC_png,preprintC_pngSize);
+            case Sheet::cthulhu:return load(cthulhu,precthulhu_png,precthulhu_pngSize);
             case Sheet::fuzz:case Sheet::none:break;
         }
         return metal;
@@ -39,7 +40,7 @@ struct Artwork {
         Image out(Image::ARGB,width,height,true,juce::SoftwareImageType{});
         const Pixels input(src,Pixels::readOnly);
         Pixels dest(out,Pixels::writeOnly);
-        const auto ink=print(model),spot=enamel(d.accent);
+        const auto ink=model==43?enamel(d.accent):print(model),spot=enamel(d.accent);
         for(int y=0;y<height;++y)for(int x=0;x<width;++x) {
             const auto rgb=input.getPixelColour(d.left+x,d.top+y);
             const int red=rgb.getRed(),green=rgb.getGreen();
@@ -109,21 +110,31 @@ struct Artwork {
             if(!ink.isTransparent())dest.setPixelColour(x,y,dest.getPixelColour(x,y).overlaidWith(ink));
         }
     }
+    // The rubber surface moves independently of the chassis. Cache its ink
+    // at print resolution once, shared by the full and compact controls.
+    Image powerInk;
+    Image rockerPrint() {
+        if(powerInk.isNull()) {
+            powerInk=engraving(43).rescaled(458,916,juce::Graphics::highResamplingQuality);
+            cthulhu=Image{};
+        }
+        return powerInk;
+    }
     Face& face(int model,bool compact=false) {
         auto& item=(compact?compactCache:cache)[size_t(model)];
         if(item.plate.isNull()) {
             const auto spec=layout(model,compact);
             const int resolution=model==17?3:2;
-            const int height=fullHeight(model) && !compact?530:242;
-            item.plate=Image(Image::ARGB,200*resolution,height*resolution,true,juce::SoftwareImageType{});
-            const auto stamp=engraving(model);
+            const auto size=canvas(model,compact);
+            item.plate=Image(Image::ARGB,size.getWidth()*resolution,size.getHeight()*resolution,true,juce::SoftwareImageType{});
+            const auto stamp=model==43?rockerPrint():engraving(model);
             {
                 juce::Graphics layer(item.plate);
                 layer.addTransform(juce::AffineTransform::scale(float(resolution)));
                 paintCasting(layer,model,spec,casting(model));
                 layer.setOpacity(1.f);
                 layer.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-                if(model!=17)layer.drawImage(stamp,spec.art.toFloat(),juce::RectanglePlacement::centred);
+                if(model!=17 && model!=43)layer.drawImage(stamp,spec.art.toFloat(),juce::RectanglePlacement::centred);
             }
             if(model==17)printOuroboros(item.plate,stamp,spec);
             item.stamp=Image(Image::ARGB,108,80,true,juce::SoftwareImageType{});
@@ -145,7 +156,8 @@ struct Artwork {
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.setOpacity(1.f);
         const bool compact=compactRocker(slot,model);
-        g.drawImage(face(model,compact).plate,slot.toFloat(),juce::RectanglePlacement::stretchToFit);
+        const auto target=project(slot,canvas(model,compact),model);
+        g.drawImage(face(model,compact).plate,target.toFloat(),juce::RectanglePlacement::stretchToFit);
     }
     void drawMixer(juce::Graphics& g,int x,int model) {
         auto& item=face(model);
@@ -156,7 +168,7 @@ struct Artwork {
         g.drawImage(item.mixerFinish,{0,46,220,352},juce::RectanglePlacement::stretchToFit);
         g.setColour(Colour(0xf4111214));g.fillRoundedRectangle(6,50,208,67,5);
         g.fillRoundedRectangle(6,315,208,75,5);
-        g.setColour(enamel(design(model).enamel));g.fillRoundedRectangle(10,54,56,42,4);
+        g.setColour(model==43?Colour(0xff131719):enamel(design(model).enamel));g.fillRoundedRectangle(10,54,56,42,4);
         g.setOpacity(1.f);
         g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
         g.drawImage(item.stamp,{11,55,54,40},juce::RectanglePlacement::centred);
@@ -189,6 +201,12 @@ struct FaceLook final : juce::LookAndFeel_V4 {
         }
         g.setColour(print(model));
         const auto name=box.getText().toUpperCase();
+        if(model==43) {
+            auto type=juce::Font(juce::FontOptions(float(height)*.93f,juce::Font::bold));
+            type.setExtraKerningFactor(.115f);
+            g.setFont(type);g.drawFittedText(name,area.reduced(2,0),juce::Justification::centred,1,.5f);
+            return;
+        }
         const auto font=juce::Font(juce::FontOptions(juce::jmin(19.f,float(height)*.88f),juce::Font::bold));
         const float pixels=juce::jmax(1.f,juce::GlyphArrangement::getStringWidth(font,name));
         const float scale=juce::jmin(.77f,juce::jmax(1.f,float(width)-8.f)/pixels);

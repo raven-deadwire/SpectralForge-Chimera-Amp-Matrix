@@ -30,7 +30,13 @@ Choose a cell with a free space directly across from it. That space stays
 reserved until the treadle is removed or moved. The opposite signal path
 passes through unchanged. The badge and jacks identify the connected slot.
 In parallel, A is gold and B is blue. Drag the rubber rocker vertically to
-change its value or drag the printed artwork to move the pedal.
+change its value. Drag the illustration to move most pedals.
+
+Power Wah uses a wider column. Drag the chrome chassis or the upper maker
+plate to move it. Drag the Cthulhu treadle to sweep it. The left heel switch
+toggles BOOST, the right toggles WAH, and the small top toggle bypasses the
+entire pedal. LEVEL adjusts the boost. The five columns share the available
+width, so adding a second Power Wah scales both decks to fit.
 
 A move or copy cannot take a reserved cell. If an older session already
 contains another pedal opposite the treadle, the editor shows a compact

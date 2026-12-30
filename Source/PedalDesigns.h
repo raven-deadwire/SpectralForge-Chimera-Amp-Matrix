@@ -5,7 +5,7 @@
 namespace spectralforge::pedalStudio {
 // One registered print per stable model. The white/red/black separations have
 // hand-trimmed bounds. No slot number, bank or parameter chooses the artwork.
-enum class Sheet { none, a, fuzz, b, c };
+enum class Sheet { none, a, fuzz, b, c, cthulhu };
 enum class Knob { black, ivory, brass, chrome, blue, red, amber, oxblood };
 struct Design {
     const char* motif;
@@ -65,8 +65,8 @@ inline constexpr std::array<Design,pedalModelCount> designs{{
     // Expansion A
     {"armillary",Sheet::c,1135,0,1480,282,0x24649e,0xfaf4e3,0xf8c367,Knob::ivory},
     {"pistons",Sheet::c,1480,0,1877,282,0x202023,0xdde8ee,0x7eadee,Knob::blue},
-    {"crosshair",Sheet::c,0,282,374,558,0x151416,0xf1eeeb,0xf13923,Knob::black},
-    {"tiger",Sheet::c,374,282,752,558,0x474847,0xf6ebe0,0xff7336,Knob::chrome},
+    {"tiger",Sheet::c,374,282,752,558,0x151416,0xf6ebe0,0xff7336,Knob::black},
+    {"cthulhu",Sheet::cthulhu,0,0,887,1774,0xbcc1c5,0x16191b,0xc0dfcf,Knob::black},
     {"synthesizer",Sheet::c,752,282,1126,558,0x30244f,0xfff2d5,0xfa54ad,Knob::ivory},
     {"ferryman",Sheet::c,1126,282,1491,558,0x272b2f,0xf4eadc,0xf35e40,Knob::red},
     // Expansion B

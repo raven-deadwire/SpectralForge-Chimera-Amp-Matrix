@@ -49,7 +49,7 @@ using Models=std::array<int,spectralforge::pedalBoardCapacity>;
 inline int opposite(int i) {
     return (i+spectralforge::pedalParallelSplit)%spectralforge::pedalBoardCapacity;
 }
-inline juce::Rectangle<int> expectedSlot(int i,int model,int across) {
+inline juce::Rectangle<int> expectedRows(int i,int model,int across) {
     using spectralforge::pedalStudio::shell;
     if(!model && treadle(across))return {};
     return treadle(model) && !across?shell(i).getUnion(shell(opposite(i))):shell(i);
@@ -58,9 +58,43 @@ inline bool naturalAspect(int model,juce::Rectangle<int> body) {
     // Length / width, with a little room for bezels and the fitted scale.
     if(body.isEmpty())return false;
     const auto ratio=double(body.getHeight())/body.getWidth();
-    if(model==43)return ratio>=1.50 && ratio<=1.90;
+    if(model==43)return ratio>=1.50 && ratio<=1.70;
     if(model==51)return ratio>=1.40 && ratio<=1.85;
     return ratio>=2.20 && ratio<=2.65;
+}
+// Test the physical rows and horizontal fit independently of the width
+// allocator. A second Power Wah must share the rail, not create a sixth bay.
+inline void checkGrid(const Models& models,const spectralforge::pedalStudio::Bays& slots,int mask) {
+    using namespace spectralforge;
+    using namespace spectralforge::pedalStudio;
+    const auto wide=[&](int i){return models[size_t(i)]==43 && models[size_t(opposite(i))]==0;};
+    int powers=0;
+    for(int i=0;i<pedalBoardCapacity;++i)if(wide(i))++powers;
+    int used=0,right=50;
+    for(int i=0;i<pedalBoardCapacity;++i) {
+        const auto slot=slots[size_t(i)];
+        const auto expected=expectedRows(i,models[size_t(i)],models[size_t(opposite(i))]);
+        if(expected.isEmpty() || !powers ? slot!=expected :
+           slot.isEmpty() || slot.getY()!=expected.getY() || slot.getHeight()!=expected.getHeight())
+            throw std::runtime_error("PRE grid mask "+std::to_string(mask)+", wrong footprint in slot "+std::to_string(i+1));
+        if(!slot.isEmpty())used+=slot.getHeight()>shell(i).getHeight()?2:1;
+        if(i>=pedalParallelSplit)continue;
+        const auto lower=slots[size_t(opposite(i))];
+        const auto col=slot.isEmpty()?lower:slot;
+        require(col.getX()>=right+10 && col.getRight()<=1120 && !col.isEmpty(),
+                "PRE column order, gap or rail bounds changed");
+        right=col.getRight();
+        if(!slot.isEmpty() && !lower.isEmpty())require(slot.getX()==lower.getX() && slot.getWidth()==lower.getWidth(),
+                "PRE rows do not share a column");
+        if(wide(i) || wide(opposite(i))) {
+            const auto body=project(col,layout(43).body,43);
+            require(col.contains(body) && naturalAspect(43,body),"Power Wah stretched or overran its bay");
+            if(powers==1)require(body.getWidth()>=290 && body.getHeight()>=460,
+                                 "Power Wah lost its large two-row chassis");
+            if(powers==2)require(body.getWidth()>200,"Power Wah pair no longer has wider columns");
+        }
+    }
+    require(used==pedalBoardCapacity,"A rocker created or removed a physical cell");
 }
 inline void checkArrangements() {
     using namespace spectralforge;
@@ -84,21 +118,19 @@ inline void checkArrangements() {
         int bits=mask;
         for(size_t i=0;i<models.size();++i,bits/=3)
             models[i]=bits%3==0?0:bits%3==1?ordinary[i]:rockers[i%rockers.size()];
-        const auto slots=arrange(models);
-        int used=0;
-        for(int i=0;i<pedalBoardCapacity;++i) {
-            const auto slot=slots[size_t(i)];
-            const auto expected=expectedSlot(i,models[size_t(i)],models[size_t(opposite(i))]);
-            if(slot!=expected)
-                throw std::runtime_error("PRE grid mask "+std::to_string(mask)+", wrong footprint in slot "+std::to_string(i+1));
-            if(!slot.isEmpty())used+=slot.getHeight()>shell(i).getHeight()?2:1;
-        }
-        require(used==pedalBoardCapacity,"A rocker created or removed a physical cell");
+        checkGrid(models,arrange(models),mask);
     }
-    // Each model has only two possible local projections, regardless of which
-    // other columns are occupied. Exercise both sides of the board.
-    for(int model=0;model<pedalModelCount;++model)for(int i:{0,9})for(int across:{0,19}) {
+    Models copies{};
+    for(int i:{0,9,2,6,8}) {
+        copies[size_t(i)]=43;
+        checkGrid(copies,arrange(copies),patterns+i);
+    }
+    // Check the neighbouring controls under compression as well as at their
+    // nominal widths, including a compact restored pair next to a large wah.
+    for(int model=0;model<pedalModelCount;++model)for(int i:{0,9})for(int across:{0,19})for(int powers:{0,1,2}) {
         Models models{};
+        if(powers>0)models[1]=43;
+        if(powers>1)models[7]=43;
         models[size_t(i)]=model;models[size_t(opposite(i))]=across;
         const auto slot=arrange(models)[size_t(i)];
         const auto drawing=layout(model,treadle(model) && across!=0);
@@ -143,8 +175,10 @@ inline void checkMotifs() {
         const auto& d=design(model);
         if(!d.motif || !*d.motif || !motifs.emplace(d.motif).second)
             throw std::runtime_error("Missing or reused PRE motif for model "+std::to_string(model));
+        if(model==42)require(std::string(d.motif)=="tiger","XXXIII lost the tiger print");
+        if(model==43)require(std::string(d.motif)=="cthulhu","Power Wah lost its Cthulhu print");
         const auto physical=layout(model);
-        const juce::Rectangle<int> cell(0,0,200,treadle(model)?530:242);
+        const juce::Rectangle<int> cell(0,0,model==43?310:200,treadle(model)?530:242);
         require(cell.contains(physical.body),"PRE casting has the wrong footprint");
         if(treadle(model))require(naturalAspect(model,physical.body),"Unnatural treadle proportions");
         std::vector<Bounds> parts;
@@ -156,6 +190,22 @@ inline void checkMotifs() {
             parts.push_back(r);
         };
         for(const auto part:{physical.art,physical.name,physical.foot,physical.led})place(part);
+        if(model==43) {
+            const auto rocker=physical.controls[0].area;
+            const auto wah=physical.controls[2].area,boost=physical.controls[3].area;
+            require(std::abs(rocker.getCentreX()-physical.body.getCentreX())<=2
+                    && rocker.getWidth()*100>=65*physical.body.getWidth()
+                    && rocker.getHeight()*100>=78*physical.body.getHeight(),
+                    "Power Wah should have a broad, centred, full-length treadle");
+            require(boost.getCentreX()<rocker.getX() && wah.getCentreX()>rocker.getRight()
+                    && std::min(boost.getCentreY(),wah.getCentreY())>physical.body.getBottom()-physical.body.getHeight()/4,
+                    "Power Wah needs BOOST on the left and WAH on the right of the heel");
+            for(bool compact:{false,true}) {
+                const auto controls=layout(43,compact).controls;
+                require(controls[2].kind==ControlType::stomp && controls[3].kind==ControlType::stomp,
+                        "Power Wah needs two independent footswitches in both sizes");
+            }
+        }
         // Distinguish physical designs without relying on names, paint or art.
         auto key=physical.body.toString()+"|"+physical.foot.toString();
         for(int i=0;i<frontCount(model);++i) {
@@ -216,14 +266,14 @@ inline void checkMotifs() {
             "PRE no longer has distinct case shapes, sizes and switches");
 }
 
-// Compare the actual panel paint without any child labels, knobs, LEDs or
+// Compare the component that carries the print, without child labels or
 // selectors. Always use the same software renderer, with no golden image.
 using FacePixels=std::vector<juce::Colour>;
-inline FacePixels facePixels(PedalBoardPanel& board,juce::Rectangle<int> area) {
-    require(board.isShowing() && !area.isEmpty() && board.getLocalBounds().contains(area),
+inline FacePixels facePixels(juce::Component& surface,juce::Rectangle<int> area) {
+    require(surface.isShowing() && !area.isEmpty() && surface.getLocalBounds().contains(area),
             "PRE artwork is outside the current workspace");
     juce::Image image(juce::Image::RGB,area.getWidth(),area.getHeight(),true,juce::SoftwareImageType{});
-    {juce::Graphics g(image);g.setOrigin(-area.getX(),-area.getY());board.paint(g);}
+    {juce::Graphics g(image);g.setOrigin(-area.getX(),-area.getY());surface.paint(g);}
     const juce::Image::BitmapData pixels(image,juce::Image::BitmapData::readOnly);
     FacePixels result;
     int lo=255,hi=0;
@@ -370,9 +420,21 @@ inline void checkAllFaces(ChimeraProcessor& p,PedalBoardPanel& board) {
     for(int model=1;model<spectralforge::pedalModelCount;++model) {
         require(box->selectMenuResult(model+1) && box->getSelectedId()==model+1,"PRE model selection failed");
         const auto area=secondArtworkArea(board);
+        FacePixels pixels;
         if(board.isStudio()) {
             const auto controls=checkPhysicalCard(board,1,owner,model);
             if(treadle(model))exerciseHardware(p,board,owner,model,0);
+            if(model==43) {
+                exerciseHardware(p,board,owner,model,2);
+                // The print is on the moving rubber, not the metal drag tab.
+                // Sample the centre to exclude chrome edges and the readout.
+                const auto pad=controls[0]->getLocalBounds();
+                pixels=facePixels(*controls[0],pad.reduced(pad.getWidth()/4,pad.getHeight()/6));
+                const auto bright=std::count_if(pixels.begin(),pixels.end(),[](juce::Colour c){
+                    return c.getGreen()>125;
+                });
+                require(bright>=32 && bright<950,"Power Wah treadle has no contrasting Cthulhu print");
+            }
             if(const int k=secondarySwitch(model);k>=0)exerciseHardware(p,board,owner,model,k);
             if(controls.size()==3 && !treadle(model)) {
                 juce::String key;
@@ -382,7 +444,7 @@ inline void checkAllFaces(ChimeraProcessor& p,PedalBoardPanel& board) {
         }
         for(auto* child:board.getChildren())if(child->isVisible())
             require(!child->getBounds().intersects(area),"A control covers the PRE illustration");
-        const auto pixels=facePixels(board,area.reduced(2));
+        if(pixels.empty())pixels=facePixels(board,area.reduced(2));
         for(size_t i=0;i<faces.size();++i)if(sameFace(faces[i],pixels))
             throw std::runtime_error(view+" PRE models "+std::to_string(i+1)+" and "+std::to_string(model)+" share a face");
         faces.push_back(pixels);
@@ -458,6 +520,10 @@ inline void run(const juce::File& directory) {
     const auto checkCards=[&](int mixerStart=0){
         const auto state=p.pedalBoardState();
         const bool studio=board->isStudio();
+        Models current{};
+        for(size_t i=0;i<current.size();++i)current[i]=state.instances[size_t(state.order[i])].model;
+        const auto bays=spectralforge::pedalStudio::arrange(current);
+        checkGrid(current,bays,-1);
         const auto mixerOnly=[&](const juce::String& id){
             if(!studio)button(id);
             else if(auto* control=board->findChildWithID(id))
@@ -466,8 +532,7 @@ inline void run(const juce::File& directory) {
         mixerOnly("boardPage1");mixerOnly("boardPage2");
         for(int i=0;i<spectralforge::pedalBoardCapacity;++i) {
             const int owner=state.order[size_t(i)],model=state.instances[size_t(owner)].model;
-            const int across=state.instances[size_t(state.order[size_t(opposite(i))])].model;
-            const auto slot=expectedSlot(i,model,across);
+            const auto slot=bays[size_t(i)];
             const bool covered=slot.isEmpty();
             const bool visible=!covered && (studio || (i>=mixerStart && i<mixerStart+5));
             const auto suffix=juce::String(i);
@@ -638,11 +703,12 @@ inline void run(const juce::File& directory) {
             const int owner=order[i];
             if(initial.instances[size_t(owner)].model!=requested[i])p.setPedalModel(owner,requested[i]);
         }
+        const auto bays=spectralforge::pedalStudio::arrange(requested);
         require(dispatchUntilNative([&]{
             for(int i=0;i<int(order.size());++i) {
                 const int model=requested[size_t(i)];
                 auto* box=find<PedalSelector>(*board,"boardModelAt"+juce::String(i));
-                const auto target=expectedSlot(i,model,requested[size_t(opposite(i))]);
+                const auto target=bays[size_t(i)];
                 if(!box || board->studioSlotBounds(i)!=target || box->isShowing()==target.isEmpty())return false;
                 if(!target.isEmpty() && box->getSelectedId()!=model+1)return false;
             }
@@ -662,7 +728,7 @@ inline void run(const juce::File& directory) {
     require(occupied->getSelectedId()==15+1 && signalPathTests::values(p)==untouched,
             "Selecting a wah over an occupied column changed the preset or left a stale name");
     checkCards();
-    restore({1,15,17,3,45,26,0,24,46,50});
+    restore({1,15,17,3,45,26,0,42,46,50});
     choose(1,30);
     smallScreenTests::exerciseControl(p,editor,*viewport,*board,spectralforge::pedalControlID(order[1],30,0));
     press("boardParallel");
@@ -674,7 +740,8 @@ inline void run(const juce::File& directory) {
     choose(1,43);choose(3,0);choose(8,47);
     checkCards();checkTreadleRoute(p);captureBoard("PRE-studio-dual-wah");
     const auto parallelState=signalPathTests::values(p);
-    const auto rim=board->studioFaceBounds(2).getCentre().translated(78,-2);
+    const auto disc=board->studioFaceBounds(2);
+    const auto rim=disc.getCentre().translated(juce::roundToInt(.39f*float(disc.getWidth())),-2);
     auto rimSwap=order;std::swap(rimSwap[2],rimSwap[7]);
     require(pedalMenuTests::dragPedal(*board,2,board->dragHandleBounds(7).getCentre(),nullptr,rim)==7
             && p.pedalBoardState().order==rimSwap,"Full Circle could not be moved by the side of its rim");
@@ -724,6 +791,7 @@ inline void run(const juce::File& directory) {
     for(int i:{1,2,6,7}) {
         const int owner=order[size_t(i)],model=p.pedalBoardState().instances[size_t(owner)].model;
         exerciseHardware(p,*board,owner,model,0);
+        if(model==43)exerciseHardware(p,*board,owner,model,2);
         if(secondarySwitch(model)>=0)exerciseHardware(p,*board,owner,model,secondarySwitch(model));
     }
     editor.setSize(885,585);settle(30);checkCards();

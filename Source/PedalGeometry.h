@@ -6,7 +6,7 @@
 namespace spectralforge::pedalStudio {
 using Bounds=juce::Rectangle<int>;
 enum class Shape {box, square, wedge, round, compact, mini, wide, rack, treadle, bevel, split, slope};
-enum class Actuator { stud, pad, bar, plunger, soft, rocker, toe };
+enum class Actuator { stud, pad, bar, plunger, soft, rocker, toe, toggle };
 enum class ControlType { dial, lever, slide, tread, stomp };
 struct Placement {
     Bounds area;
@@ -27,12 +27,16 @@ inline int frontControls(int model) {
 
 // Panel drawings in design units. The same rectangles drive hit testing,
 // the cached plate, accessible controls and illuminated power indicators.
-// The drawing origin is the top left of the 200 x 242 (or 530) bay.
+// The drawing origin is the top left of the unscaled design canvas.
+inline Bounds canvas(int model,bool compact=false) {
+    if(compact || !fullHeight(model))return {0,0,200,242};
+    return {0,0,model==43?310:200,530};
+}
 inline Layout layout(int model,bool compact=false) {
     using S=Shape;using A=Actuator;using T=ControlType;
     Layout l;
     const auto body=[&](S shape,int w,int h) {
-        l.shape=shape;l.body={(200-w)/2,((fullHeight(model) && !compact?530:242)-h)/2,w,h};
+        l.shape=shape;l.body=canvas(model,compact).withSizeKeepingCentre(w,h);
     };
     const auto title=[&](int y,int w,int x=100,int h=22){l.name={x-w/2,y,w,h};};
     const auto light=[&](int x,int y,int d=13){l.led={x-d/2,y-d/2,d,d};};
@@ -228,24 +232,25 @@ inline Layout layout(int model,bool compact=false) {
             row(2,3,100,87,45,44);l.controls[3].kind=T::lever;
             title(131,117,100,19);l.art={39,153,77,59};foot(141,166,41,47);light(141,156,11);break;
         case 42:
-            body(S::square,138,214);control(0,100,28,80,73);
-            title(102,112,100,21);l.art={53,123,94,48};foot(100,171,42,44,A::plunger);light(137,189,12);break;
+            body(S::square,138,214);control(0,100,20,80,65);
+            title(85,112,100,20);l.art={48,106,104,65};foot(100,172,42,44,A::plunger);light(137,189,12);break;
         case 43:
+            // Tel-Ray style. The centre rocker carries the engraving.
+            // The nameplate above it is the unobstructed drag handle.
             if(compact) {
-                body(S::treadle,192,236);control(0,135,17,101,149,T::tread);
-                control(1,45,15,51,43);control(2,45,59,48,35,T::lever);
-                l.art={18,96,58,51};title(169,99,122,18);
-                foot(42,168,47,46,A::plunger);light(42,158,11);
-                control(3,121,188,59,40,T::stomp,"BOOST");break;
+                body(S::treadle,192,236);control(0,100,31,116,178,T::tread);
+                foot(100,7,28,23,A::toggle);light(122,18,10);l.art={133,10,57,16};
+                control(1,23,109,36,44,T::dial,"LEVEL");
+                control(2,177,160,36,48,T::stomp,"WAH");
+                control(3,23,160,36,48,T::stomp,"BOOST");
+                title(211,104,100,19);break;
             }
-            // Wide chrome base. Switches flank the heel, with a short
-            // control shelf above it and a long rubber contact area.
-            body(S::treadle,200,322);
-            control(0,135,127,106,216,T::tread);
-            control(1,42,131,54,55);control(2,42,194,48,43,T::lever);
-            l.art={11,254,59,61};title(344,112,100,20);
-            foot(40,365,46,47,A::plunger);light(30,342,12);
-            control(3,159,365,54,52,T::stomp,"BOOST");break;
+            body(S::treadle,310,496);control(0,155,53,226,418,T::tread);
+            foot(155,21,36,32,A::toggle);light(188,37,13);l.art={207,27,90,20};
+            control(1,22,317,40,57,T::dial,"LEVEL");
+            control(2,288,413,40,54,T::stomp,"WAH");
+            control(3,22,413,40,54,T::stomp,"BOOST");
+            title(477,156,155,25);break;
         case 44:
             body(S::bevel,161,227);row(0,3,100,21,46,48);row(3,3,100,71,46,48);
             l.controls[3].caption="RES";l.controls[4].caption="ENV";
@@ -312,19 +317,56 @@ inline Bounds shell(int position) noexcept {
 using Bays=std::array<Bounds,pedalBoardCapacity>;
 inline Bays arrange(const std::array<int,pedalBoardCapacity>& models) {
     Bays result{};
-    for(int i=0;i<pedalBoardCapacity;++i) {
-        const int here=models[size_t(i)],other=models[size_t(across(i))];
-        if(!here && fullHeight(other))continue;
-        result[size_t(i)]=fullHeight(here) && !other
-            ?shell(i%pedalParallelSplit).withHeight(530):shell(i);
+    // Share the same column boundaries across both paths. A full-size
+    // chrome deck borrows width, never a sixth column or a signal owner.
+    std::array<bool,pedalParallelSplit> wide{};
+    int count=0;
+    for(int col=0;col<pedalParallelSplit;++col) {
+        const int a=models[size_t(col)],b=models[size_t(across(col))];
+        wide[size_t(col)]=(a==43 && !b) || (b==43 && !a);
+        if(wide[size_t(col)])++count;
+    }
+    const int gap=count?12:15;
+    constexpr int deckWidths[]{0,310,256,226,210,202};
+    const int deck=deckWidths[count];
+    int x=shell(0).getX(),remaining=pedalParallelSplit-count;
+    int available=shell(pedalParallelSplit-1).getRight()-x-gap*(pedalParallelSplit-1)-count*deck;
+    for(int col=0;col<pedalParallelSplit;++col) {
+        int w=deck;
+        if(!wide[size_t(col)]) {
+            w=available/remaining;available-=w;--remaining;
+        } else if(count==pedalParallelSplit) {
+            w=deck+(col<available?1:0);
+        }
+        for(int i:{col,across(col)}) {
+            const int here=models[size_t(i)],other=models[size_t(across(i))];
+            if(!here && fullHeight(other))continue;
+            const auto bay=fullHeight(here) && !other?shell(col).withHeight(530):shell(i);
+            result[size_t(i)]=bay.withX(x).withWidth(w);
+        }
+        x+=w+gap;
     }
     return result;
 }
 inline bool compactRocker(Bounds slot,int model) noexcept {
     return fullHeight(model) && slot.getHeight()==242;
 }
-inline Bounds project(Bounds slot,Bounds local,int) {
+// Map edges rather than rounding widths. Adjacent parts must continue to
+// share an edge after scaling. Narrow boxes keep their native size.
+inline Bounds project(Bounds slot,Bounds local,int model) {
     if(slot.isEmpty() || local.isEmpty())return {};
-    return local.translated(slot.getX(),slot.getY());
+    const auto compact=compactRocker(slot,model);
+    const auto source=canvas(model,compact);
+    if(source.getWidth()==slot.getWidth())return local.translated(slot.getX(),slot.getY());
+    const auto body=layout(model,compact).body;
+    const float scale=juce::jmin(1.f,float(slot.getWidth())/float(body.getWidth()));
+    // A short pitch pedal still has to meet both fixed jack heights.
+    const float vertical=fullHeight(model) && !compact
+        ?juce::jmax(scale,302.f/float(body.getHeight())):scale;
+    const auto centre=slot.toFloat().getCentre();
+    const auto origin=source.toFloat().getCentre();
+    const auto x=[&](int u){return juce::roundToInt(centre.x+scale*(float(u)-origin.x));};
+    const auto y=[&](int v){return juce::roundToInt(centre.y+vertical*(float(v)-origin.y));};
+    return Bounds::leftTopRightBottom(x(local.getX()),y(local.getY()),x(local.getRight()),y(local.getBottom()));
 }
 } // namespace spectralforge::pedalStudio

@@ -43,9 +43,10 @@ inline Path contour(Rect r,Shape shape,int model) {
             return p.createPathWithRoundedCorners(2.f);
         }
         case Shape::treadle: {
+            if(model==43){p.addRoundedRectangle(r,2.8f);break;}
             const float dy=r.getHeight();
             const float lip=model==51?2.f:6.f;
-            const float waist=model==51?0.f:model==43?3.f:5.f;
+            const float waist=model==51?0.f:5.f;
             p.startNewSubPath(x+lip,y);p.lineTo(right-lip,y);
             p.lineTo(right,y+16);p.lineTo(right-waist,y+.4f*dy);
             p.lineTo(right,y+.48f*dy);p.lineTo(right,y+.56f*dy);
@@ -108,6 +109,76 @@ inline void jacks(Graphics& g,Rect body) {
         g.setGradientFill(metal);g.fillRoundedRectangle(x,y-9,13,18,1.6f);
         g.setColour(Colour(0x89130e0b));
         for(float k:{2.f,10.f})g.drawLine(x+k,y-9,x+k,y+9,1.2f);
+    }
+}
+
+// Broad, folded mirror-finish chassis. The dark horizontal reflections and
+// polished folds follow the metal, independently of the rocking tread.
+inline void powerDeck(Graphics& g,const Layout& l,Rect top) {
+    const bool compact=top.getWidth()<200.f;
+    const auto pad=l.controls[0].area.toFloat();
+    const float x=top.getX(),y=top.getY(),w=top.getWidth(),h=top.getHeight();
+    const float cx=top.getCentreX();
+    const auto silver=Colour(0xffedf0ed),black=Colour(0xff1f2225);
+    const auto deck=top.reduced(2.6f);
+    const juce::Graphics::ScopedSaveState saved(g);
+    g.reduceClipRegion(deck.toNearestInt());
+    Gradient surface(Colour(0xfffbfaf1),x,y,Colour(0xffe3e2dc),x+w*.35f,y+h,false);
+    surface.addColour(.10,Colour(0xffc5cace));surface.addColour(.23,Colour(0xfff8f8f3));
+    surface.addColour(.38,Colour(0xffbabfc3));surface.addColour(.45,Colour(0xff969ca1));
+    surface.addColour(.462,Colour(0xfff2f4f3));surface.addColour(.51,Colour(0xffe3e5e2));
+    surface.addColour(.60,Colour(0xffa2a8aa));surface.addColour(.72,Colour(0xfff4f3ec));
+    surface.addColour(.79,Colour(0xffd6d9db));surface.addColour(.90,Colour(0xffadb1b4));
+    g.setGradientFill(surface);g.fillRect(top);
+    Gradient edge(Colour(0xff363940),x,y,Colour(0xff33383e),top.getRight(),y,false);
+    edge.addColour(.018,Colour(0xbaffffff));edge.addColour(.045,Colour(0x0009090a));
+    edge.addColour(.23,Colour(0x40474d52));edge.addColour(.6,Colour(0x00fcffff));
+    edge.addColour(.92,Colour(0x1a353336));edge.addColour(.975,Colour(0x97ffffff));
+    g.setGradientFill(edge);g.fillRect(top);
+    juce::Random grain(42013);
+    for(int i=0;i<int(h*2);++i) {
+        const float yy=y+float(i)*.5f;
+        g.setColour(Colour(grain.nextBool()?0x0b282d30:0x1bffffff));
+        g.drawLine(x,yy,x+w,yy,.45f);
+    }
+    // Draw the pivot supports behind the heel and the reflected underside.
+    const float axis=pad.getY()+.69f*pad.getHeight();
+    const float span=.402f*pad.getWidth();
+    juce::Path shadow;
+    shadow.addQuadrilateral(pad.getX(),pad.getY()+16,pad.getRight(),pad.getY()+16,
+                            cx+w*.288f,pad.getBottom(),cx-w*.28f,pad.getBottom());
+    g.setGradientFill({Colour(0x49141217),x,pad.getY(),Colour(0xcd20232a),x,pad.getBottom(),false});
+    g.fillPath(shadow);
+    g.setColour(Colour(0x26919699));g.fillPath(shadow,juce::AffineTransform::translation(5.f,-2.f));
+    for(float side:{-1.f,1.f}) {
+        const float hinge=cx+side*span;
+        const float radius=compact?4.5f:7.f;
+        g.setColour(black);g.fillRoundedRectangle(hinge-radius,axis-radius*2,2*radius,radius*4,2);
+        g.setGradientFill({Colour(0xff292c30),hinge,axis-radius*1.7f,silver,hinge,axis+radius*1.9f,false});
+        g.fillRoundedRectangle(hinge-radius+.5f,axis-radius*2+1,2*radius-1,4*radius-2,1.5f);
+        fastener(g,hinge,axis,radius*.9f);
+        fastener(g,cx+side*w*.408f,y+h*.45f,compact?2.3f:3.4f);
+    }
+    // Engraved plate above the toe doubles as a drag handle. The red jewel
+    // and the toggle are separate, matching the dedicated host bypass.
+    const auto maker=l.art.toFloat().reduced(1.f);
+    g.setColour(black);g.drawRect(maker,.85f);
+    g.setFont(juce::FontOptions(compact?9.f:11.7f,juce::Font::bold));
+    g.drawFittedText("SPECTRALFORGE",maker.reduced(2.f,0).toNearestInt(),juce::Justification::centred,1,.53f);
+    const auto label=l.name.toFloat();
+    g.setColour(Colour(0xff24272a));g.fillRect(x,label.getY()-5,w,1.8f);
+    g.setColour(silver);g.fillRect(x,label.getY()-3.2f,w,1.5f);
+    g.setGradientFill({Colour(0xffc3c6c6),x,label.getY(),Colour(0xffecebe5),x,label.getBottom(),false});
+    g.fillRect(x,label.getY()-1.7f,w,top.getBottom()-label.getY()+1.7f);
+    g.setColour(black);
+    const auto plaque=label.expanded(4.f,1.f);
+    g.drawRect(plaque,1.2f);
+    for(float side:{-1.f,1.f}) {
+        const float inner=cx+side*plaque.getWidth()*.5f;
+        const float outer=cx+side*(w*.5f-9.f);
+        for(float off:{-3.f,3.f})g.drawLine(inner,label.getCentreY()+off,outer,label.getCentreY()+off,.95f);
+        const float screw=cx+side*(w*.5f-(compact?18.f:29.f));
+        fastener(g,screw,label.getCentreY(),compact?2.8f:4.1f);
     }
 }
 
@@ -209,6 +280,12 @@ inline void paintCasting(juce::Graphics& g,int model,const Layout& l,const juce:
     rim.addColour(.85,base.darker(.55f));
     g.setGradientFill(rim);g.fillPath(outer);
     const float bevel=shape==Shape::round?5.5f:shape==Shape::wedge?3.9f:3.f;
+    if(model==43) {
+        g.setColour(Colour(0xff414345));g.strokePath(outer,juce::PathStrokeType(1.25f));
+        g.setColour(Colour(0xfffdfdf8));g.strokePath(contour(top.reduced(1.5f),shape,model),juce::PathStrokeType(1.1f));
+        powerDeck(g,l,top);
+        return;
+    }
     const auto inset=contour(top.reduced(bevel),shape,model);
     g.setGradientFill({Colour(0xfffdefd7),x,y,Colour(0x5b170c03),right,bottom,false});
     g.strokePath(contour(top.reduced(1.15f),shape,model),juce::PathStrokeType(1.15f));
@@ -227,14 +304,6 @@ inline void paintCasting(juce::Graphics& g,int model,const Layout& l,const juce:
         Gradient light(Colour(0x2cfff2d6),x,y,Colour(0x40100702),right,bottom,false);
         light.addColour(.42,Colour(0x00fff5e0));light.addColour(.73,Colour(0x0e2c1709));
         g.setGradientFill(light);g.fillRect(top);
-    }
-    if(model==43) {
-        const Graphics::ScopedSaveState polished(g);
-        g.reduceClipRegion(inset);
-        Gradient chrome(Colour(0x88474543),x,y,Colour(0x9039332c),right,bottom,false);
-        chrome.addColour(.22,Colour(0x85cdc6b5));chrome.addColour(.42,Colour(0x94251f1b));
-        chrome.addColour(.65,Colour(0x857a7268));chrome.addColour(.82,Colour(0xb923201f));
-        g.setGradientFill(chrome);g.fillPath(inset);
     }
     patina(g,inset,model);
     g.reduceClipRegion(outer);
