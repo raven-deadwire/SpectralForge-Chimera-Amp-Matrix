@@ -1,6 +1,8 @@
 #pragma once
 #include <juce_graphics/juce_graphics.h>
 #include "PedalGeometry.h"
+#include "PedalClassicWah.h"
+#include "PedalDynamicWah.h"
 #include <cmath>
 
 namespace spectralforge::pedalStudio {
@@ -43,6 +45,7 @@ inline Path contour(Rect r,Shape shape,int model) {
             return p.createPathWithRoundedCorners(2.f);
         }
         case Shape::treadle: {
+            if(sideWah(model))return classicWah::outline(r,model);
             if(model==43){p.addRoundedRectangle(r,2.8f);break;}
             const float dy=r.getHeight();
             const float lip=model==51?2.f:6.f;
@@ -183,6 +186,8 @@ inline void powerDeck(Graphics& g,const Layout& l,Rect top) {
 }
 
 inline void detailing(Graphics& g,int model,const Layout& l,Rect r) {
+    if(model==15){dynamicWah::panel(g,l,r);return;}
+    if(sideWah(model)){classicWah::deck(g,l,model);return;}
     const float x=r.getX(),y=r.getY(),right=r.getRight(),bottom=r.getBottom();
     const auto ink=print(model);
     if(l.shape==Shape::compact) {
@@ -286,8 +291,14 @@ inline void paintCasting(juce::Graphics& g,int model,const Layout& l,const juce:
         powerDeck(g,l,top);
         return;
     }
+    if(sideWah(model)) {
+        // Black cast shoe, with the bright metal confined to moving hardware.
+        Gradient castingRim(Colour(0xff55565a),x,y,Colour(0xff07080a),right,y,false);
+        castingRim.addColour(.08,Colour(0xff292b2d));castingRim.addColour(.86,Colour(0xff191a1c));
+        g.setGradientFill(castingRim);g.fillPath(outer);
+    }
     const auto inset=contour(top.reduced(bevel),shape,model);
-    g.setGradientFill({Colour(0xfffdefd7),x,y,Colour(0x5b170c03),right,bottom,false});
+    g.setGradientFill({Colour(sideWah(model)?0xff848688:0xfffdefd7),x,y,Colour(0x5b170c03),right,bottom,false});
     g.strokePath(contour(top.reduced(1.15f),shape,model),juce::PathStrokeType(1.15f));
     g.setColour(Colour(0x65150c07));g.strokePath(inset,juce::PathStrokeType(1.f));
     {

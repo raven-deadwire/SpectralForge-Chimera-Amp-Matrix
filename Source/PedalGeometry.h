@@ -19,6 +19,8 @@ struct Layout {
     Bounds body,foot,led,art,name;
     std::array<Placement,pedalMaxControls> controls{};
 };
+inline bool sideWah(int model) noexcept {return model==30 || model==47;}
+inline bool printedTread(int model) noexcept {return sideWah(model) || model==43;}
 inline int frontControls(int model) {
     if(model==31 || model==40 || model==46)return pedalModel(model).controlCount;
     if(model==45 || model==48)return 7;
@@ -118,9 +120,11 @@ inline Layout layout(int model,bool compact=false) {
             body(S::box,144,220);row(0,2,100,21,62,52);row(2,3,100,74,43,45);
             title(120,125);l.art={41,145,76,66};light(141,152,12);foot(141,167,39,44);break;
         case 15:
-            body(S::compact,150,226);row(0,4,100,21,34,45);
-            l.controls[1].caption="MAN";light(100,75,12);
-            l.art={52,84,96,59};title(143,131,100,21);foot(100,165,120,57,A::pad);break;
+            // 73 x 129 mm envelope wah. The raised mode selector clears the
+            // printing on the right of the recessed black control panel.
+            body(S::compact,134,236);row(0,4,100,24,30,40);
+            l.controls[1].caption="MAN";l.controls[3].area.translate(0,-6);light(100,18,10);
+            l.art={74,84,52,39};title(124,121,100,20);foot(100,147,120,76,A::pad);break;
         case 16:
             body(S::wedge,182,238);row(0,3,100,14,54,58);
             title(74,145);l.art={42,96,116,82};light(54,201,15);foot(100,179,47,48,A::plunger);break;
@@ -174,15 +178,18 @@ inline Layout layout(int model,bool compact=false) {
             control(5,135,61,54,40,T::lever,"SWITCH");light(100,73,10);
             l.art={56,102,88,44};title(146,139,100,20);foot(100,167,130,60,A::pad);break;
         case 30:
+            // Chrome shoe, toe plunger and two discreet side trims. Retain
+            // the original Manual Wah RANGE and Q IDs in both footprints.
             if(compact) {
-                body(S::treadle,164,232);control(0,132,18,78,177,T::tread);
-                control(1,55,18,56,44);control(2,55,63,54,41);
-                l.art={28,105,53,44};foot(55,159,54,33,A::toe);light(55,154,9);
-                title(198,144);break;
+                body(S::treadle,138,236);foot(100,5,28,21,A::toe);light(121,15,9);
+                l.art={131,8,26,14};control(0,100,26,86,184,T::tread);
+                control(1,155,57,24,45);control(2,45,57,24,45);
+                title(211,96,100,18);break;
             }
-            body(S::treadle,180,446);row(1,2,100,64,72,55);
-            control(0,100,123,152,265,T::tread);l.art={28,397,78,54};
-            title(454,152,100,20);light(145,405,12);foot(145,416,66,33,A::toe);break;
+            body(S::treadle,200,496);foot(100,19,38,30,A::toe);light(128,34,11);
+            l.art={139,26,39,16};control(0,100,49,148,428,T::tread);
+            control(1,187,86,26,50);control(2,13,86,26,50);
+            title(482,128,100,22);break;
         case 31:
             body(S::wide,200,159);sliderBank(12,182,52,68);title(125,106,69,21);
             l.art={43,147,83,42};light(160,132,12);foot(160,144,46,45);break;
@@ -263,18 +270,22 @@ inline Layout layout(int model,bool compact=false) {
             body(S::compact,156,237);sliderBank(8,136,14,78);
             light(100,101,11);l.art={50,109,100,38};title(147,130,100,20);foot(100,167,126,61,A::pad);break;
         case 47:
+            // The 535 side controls follow the physical unit viewed toe up.
+            // VOL is the gain of BOOST, which retains its own on/off switch.
             if(compact) {
-                body(S::treadle,184,234);control(0,131,19,87,151,T::tread);
-                row(1,2,48,16,33,41);control(3,49,59,49,40);
-                l.art={19,101,59,46};title(172,86,126,18);
-                foot(49,163,48,44,A::toe);light(49,155,10);
-                control(4,125,191,52,36,T::stomp,"BOOST");break;
+                body(S::treadle,146,236);foot(100,5,28,21,A::toe);light(121,15,9);
+                l.art={131,8,26,14};control(0,100,26,82,182,T::tread);
+                control(1,156,41,28,48);control(2,44,74,27,38);
+                control(3,44,33,27,39,T::dial,"VOL");
+                control(4,156,157,28,47,T::stomp,"BOOST");
+                title(210,80,100,20);break;
             }
-            body(S::treadle,188,470);row(1,3,100,53,52,51);
-            control(0,100,107,156,295,T::tread);
-            title(406,100,100,22);l.art={64,431,72,53};
-            foot(36,437,42,44,A::toe);light(36,420,12);
-            control(4,164,430,44,55,T::stomp,"BOOST");break;
+            body(S::treadle,200,498);foot(100,18,38,30,A::toe);light(128,33,11);
+            l.art={139,25,39,16};control(0,100,49,140,426,T::tread);
+            control(1,185,77,30,58);control(2,15,137,30,47);
+            control(3,15,83,30,47,T::dial,"VOL");
+            control(4,185,399,30,50,T::stomp,"BOOST");
+            title(480,106,100,25);break;
         case 48:
             body(S::wide,195,172);row(0,3,100,46,55,42);row(3,3,100,89,55,39);
             l.controls[3].caption="SUB";l.controls[4].caption="OCT UP";

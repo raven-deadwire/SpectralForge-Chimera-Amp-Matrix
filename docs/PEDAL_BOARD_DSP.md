@@ -32,6 +32,14 @@ passes through unchanged. The badge and jacks identify the connected slot.
 In parallel, A is gold and B is blue. Drag the rubber rocker vertically to
 change its value. Drag the illustration to move most pedals.
 
+Manual Wah and Q 535 put the bypass switch at the toe. Drag the dotted
+grip or exposed case to move the pedal. Manual Wah retains Q on the left
+and RANGE on the right. On Q 535 the upper left wheel is boost volume
+(VOL), the lower left wheel is Q, the silver wheel on the right selects
+one of six ranges and the red heel button toggles BOOST. The position,
+gain, switch and bypass parameters keep their existing IDs. Dynamic Wah
+uses a hinged bypass pad. Its MODE control remains unavailable.
+
 Power Wah uses a wider column. Drag the chrome chassis or the upper maker
 plate to move it. Drag the Cthulhu treadle to sweep it. The left heel switch
 toggles BOOST, the right toggles WAH, and the small top toggle bypasses the

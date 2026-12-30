@@ -60,7 +60,8 @@ inline bool naturalAspect(int model,juce::Rectangle<int> body) {
     const auto ratio=double(body.getHeight())/body.getWidth();
     if(model==43)return ratio>=1.50 && ratio<=1.70;
     if(model==51)return ratio>=1.40 && ratio<=1.85;
-    return ratio>=2.20 && ratio<=2.65;
+    // The two slim wah castings are about 2.5 times as long as wide.
+    return ratio>=2.35 && ratio<=2.65;
 }
 // Test the physical rows and horizontal fit independently of the width
 // allocator. A second Power Wah must share the rail, not create a sixth bay.
@@ -74,7 +75,7 @@ inline void checkGrid(const Models& models,const spectralforge::pedalStudio::Bay
     for(int i=0;i<pedalBoardCapacity;++i) {
         const auto slot=slots[size_t(i)];
         const auto expected=expectedRows(i,models[size_t(i)],models[size_t(opposite(i))]);
-        if(expected.isEmpty() || !powers ? slot!=expected :
+        if((expected.isEmpty() || !powers) ? slot!=expected :
            slot.isEmpty() || slot.getY()!=expected.getY() || slot.getHeight()!=expected.getHeight())
             throw std::runtime_error("PRE grid mask "+std::to_string(mask)+", wrong footprint in slot "+std::to_string(i+1));
         if(!slot.isEmpty())used+=slot.getHeight()>shell(i).getHeight()?2:1;
@@ -190,6 +191,46 @@ inline void checkMotifs() {
             parts.push_back(r);
         };
         for(const auto part:{physical.art,physical.name,physical.foot,physical.led})place(part);
+        if(model==15) {
+            // The envelope model has a compact 73 by 129 mm case. Its
+            // hinged pad toggles bypass rather than sweeping a filter.
+            const auto body=physical.body,pad=physical.foot;
+            require(physical.actuator==Actuator::pad && body.getHeight()>=220
+                    && std::abs(double(body.getHeight())/body.getWidth()-129./73.)<.08
+                    && pad.getWidth()*5>=4*body.getWidth() && pad.getHeight()*4>=body.getHeight()
+                    && pad.getY()>body.getCentreY(),"Dynamic Wah lost its compact hinged pad");
+            int left=body.getX();
+            for(int k=0;k<4;++k) {
+                const auto& knob=physical.controls[size_t(k)];
+                require(knob.kind==ControlType::dial && knob.area.getX()>=left
+                        && knob.area.getBottom()<=body.getCentreY(),"Dynamic Wah lost its four top dials");
+                left=knob.area.getRight();
+            }
+            require(physical.controls[3].area.getY()<physical.controls[2].area.getY(),
+                    "Dynamic Wah MODE should sit higher than SENS");
+        }
+        if(model==30 || model==47)for(bool compact:{false,true}) {
+            const auto wah=layout(model,compact);
+            const auto& controls=wah.controls;
+            const auto pad=controls[0].area,range=controls[1].area,q=controls[2].area;
+            require(controls[0].kind==ControlType::tread
+                    && std::abs(pad.getCentreX()-wah.body.getCentreX())<=2
+                    && pad.getWidth()>=(compact?76:135) && pad.getHeight()>=(compact?170:410),
+                    "Manual Wah and Q 535 need a centred, full-length rocker");
+            require(wah.actuator==Actuator::toe && wah.foot.getBottom()<=pad.getY()
+                    && wah.foot.contains(wah.body.getCentreX(),wah.foot.getCentreY()),
+                    "Wah bypass should remain accessible at the toe");
+            require(controls[1].kind==ControlType::dial && controls[2].kind==ControlType::dial
+                    && range.getX()>=pad.getRight() && q.getRight()<=pad.getX(),
+                    "Wah needs RANGE on the right and Q on the left");
+            if(model==47) {
+                const auto volume=controls[3].area,boost=controls[4].area;
+                require(controls[3].kind==ControlType::dial && controls[4].kind==ControlType::stomp
+                        && volume.getRight()<=pad.getX() && volume.getBottom()<=q.getY()
+                        && boost.getX()>=pad.getRight() && range.getCentreY()<pad.getCentreY()
+                        && boost.getCentreY()>pad.getCentreY(),"Q 535 side controls lost their positions");
+            }
+        }
         if(model==43) {
             const auto rocker=physical.controls[0].area;
             const auto wah=physical.controls[2].area,boost=physical.controls[3].area;
@@ -370,18 +411,20 @@ inline std::vector<juce::Slider*> checkPhysicalCard(PedalBoardPanel& board,int p
     return controls;
 }
 
-inline void exerciseHardware(ChimeraProcessor& p,PedalBoardPanel& board,int owner,int model,int index) {
+inline void exerciseHardware(ChimeraProcessor& p,PedalBoardPanel& board,int owner,int model,int index,bool dial=false) {
     // The supplemental foot is a switch on its own parameter bank, separate
     // from the bypass. The rocker uses the original continuous position ID.
-    const bool sweep=index==0;
+    const bool sweep=index==0 && !dial;
     const auto id=spectralforge::pedalControlID(owner,model,index);
     auto* parameter=p.parameters().getParameter(id);
     auto* slider=find<juce::Slider>(board,id);
-    require(parameter && slider && slider->isShowing() && slider->isEnabled(),"Missing Studio rocker or switch");
+    require(parameter && slider && slider->isShowing() && slider->isEnabled(),"Missing Studio control");
     auto& control=static_cast<juce::Component&>(*slider);
     const auto start=control.getLocalBounds().toFloat().getCentre();
-    require(board.getComponentAt(control.getPosition()+start.roundToInt())==slider,"Foot control cannot receive a click");
-    const auto end=sweep?start.translated(0.f,-std::min(60.f,.35f*float(control.getHeight()))):start;
+    require(board.getComponentAt(control.getPosition()+start.roundToInt())==slider,"Studio control cannot receive a click");
+    // Turn one fifth of the full travel so the six-position range moves one step.
+    const auto end=dial?start.translated(0.f,-.2f*float(slider->getMouseDragSensitivity()))
+                        :sweep?start.translated(0.f,-std::min(60.f,.35f*float(control.getHeight()))):start;
     const auto now=juce::Time::getCurrentTime();
     const auto event=[&](juce::Point<float> point,bool down){
         return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),point,
@@ -398,15 +441,32 @@ inline void exerciseHardware(ChimeraProcessor& p,PedalBoardPanel& board,int owne
     const float initial=expected[parameterIndex];
     parameter->addListener(&gesture);
     control.mouseDown(event(start,true));
-    if(sweep)control.mouseDrag(event(end,true));
+    if(sweep || dial)control.mouseDrag(event(end,true));
     control.mouseUp(event(end,false));
     parameter->removeListener(&gesture);
-    require(gesture.begins==1 && gesture.ends==1,"One foot action must emit one balanced host gesture");
+    require(gesture.begins==1 && gesture.ends==1,"One action must emit one balanced host gesture");
     const auto edited=parameter->getValue();
-    require(sweep?edited>initial:edited==1.f-initial,"Rocker sweep or secondary footswitch failed");
+    require((sweep || dial)?edited>initial:edited==1.f-initial,"Rocker, dial or secondary footswitch failed");
+    if(dial && model==47 && index==1)
+        require(std::abs(edited-initial-.2f)<.001f,"Q 535 range skipped a detent");
     expected[parameterIndex]=edited;
-    require(signalPathTests::values(p)==expected,"Foot action edited the bypass or another bank");
+    require(signalPathTests::values(p)==expected,"Studio control edited the bypass or another bank");
     parameter->setValueNotifyingHost(initial);
+}
+inline void exerciseWahControls(ChimeraProcessor& p,PedalBoardPanel& board,int position,int owner,int model) {
+    if(model!=15 && model!=30 && model!=47)return;
+    const int first=model==15?0:1,last=model==47?3:2;
+    for(int k=first;k<=last;++k)exerciseHardware(p,board,owner,model,k,true);
+    auto* button=find<juce::Button>(board,"boardBypassAt"+juce::String(position));
+    auto* bypass=p.parameters().getParameter(spectralforge::pedalBypassID(owner,model));
+    require(button && bypass,"Wah bypass missing");
+    auto expected=signalPathTests::values(p);
+    auto& state=expected[size_t(bypass->getParameterIndex())];
+    for(int click=0;click<2;++click) {
+        signalPathTests::click(*button);
+        state=1.f-state;
+        require(signalPathTests::values(p)==expected,"Wah bypass did not toggle its own parameter exclusively");
+    }
 }
 inline void checkAllFaces(ChimeraProcessor& p,PedalBoardPanel& board) {
     // Replace the model in a single slot. Different positions, page numbers
@@ -423,17 +483,21 @@ inline void checkAllFaces(ChimeraProcessor& p,PedalBoardPanel& board) {
         FacePixels pixels;
         if(board.isStudio()) {
             const auto controls=checkPhysicalCard(board,1,owner,model);
+            exerciseWahControls(p,board,1,owner,model);
+            if(model==15)require(controls.size()==4 && !controls[3]->isEnabled(),"Dynamic Wah MODE changed");
             if(treadle(model))exerciseHardware(p,board,owner,model,0);
-            if(model==43) {
-                exerciseHardware(p,board,owner,model,2);
+            if(model==43)exerciseHardware(p,board,owner,model,2);
+            if(model==30 || model==43 || model==47) {
                 // The print is on the moving rubber, not the metal drag tab.
                 // Sample the centre to exclude chrome edges and the readout.
                 const auto pad=controls[0]->getLocalBounds();
                 pixels=facePixels(*controls[0],pad.reduced(pad.getWidth()/4,pad.getHeight()/6));
-                const auto bright=std::count_if(pixels.begin(),pixels.end(),[](juce::Colour c){
-                    return c.getGreen()>125;
-                });
-                require(bright>=32 && bright<950,"Power Wah treadle has no contrasting Cthulhu print");
+                if(model==43) {
+                    const auto bright=std::count_if(pixels.begin(),pixels.end(),[](juce::Colour c){
+                        return c.getGreen()>125;
+                    });
+                    require(bright>=32 && bright<950,"Power Wah treadle has no contrasting Cthulhu print");
+                }
             }
             if(const int k=secondarySwitch(model);k>=0)exerciseHardware(p,board,owner,model,k);
             if(controls.size()==3 && !treadle(model)) {
@@ -790,6 +854,7 @@ inline void run(const juce::File& directory) {
     captureBoard("PRE-studio-compact");
     for(int i:{1,2,6,7}) {
         const int owner=order[size_t(i)],model=p.pedalBoardState().instances[size_t(owner)].model;
+        exerciseWahControls(p,*board,i,owner,model);
         exerciseHardware(p,*board,owner,model,0);
         if(model==43)exerciseHardware(p,*board,owner,model,2);
         if(secondarySwitch(model)>=0)exerciseHardware(p,*board,owner,model,secondarySwitch(model));

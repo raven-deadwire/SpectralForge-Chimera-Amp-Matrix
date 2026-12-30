@@ -1,5 +1,7 @@
 #pragma once
 #include "PedalGeometry.h"
+#include "PedalClassicWah.h"
+#include "PedalDynamicWah.h"
 #include "PedalStudioHardware.h"
 
 namespace spectralforge::pedalStudio {
@@ -169,6 +171,8 @@ inline void foot(juce::Graphics& g,juce::Rectangle<float> bounds,bool enabled,bo
     const float size=juce::jmin(bounds.getWidth(),bounds.getHeight());
     if(size<=0)return;
     const Graphics::ScopedSaveState saved(g);
+    if(model==15){dynamicWah::pad(g,bounds,pressed,highlight);return;}
+    if(sideWah(model)){classicWah::switchCap(g,bounds,enabled,pressed,highlight,auxiliary);return;}
     if(model==43) {
         powerSwitch(g,bounds,enabled,pressed,highlight,auxiliary);
         return;
@@ -209,6 +213,7 @@ inline void treadle(juce::Graphics& g,juce::Rectangle<float> bounds,float value,
     if(bounds.isEmpty())return;
     const Graphics::ScopedSaveState saved(g);
     const float t=juce::jlimit(0.f,1.f,value);
+    if(sideWah(model)){classicWah::rocker(g,bounds,t,hover,model,ink);return;}
     if(model==43){powerRocker(g,bounds,t,hover,ink);return;}
     const float x=bounds.getCentreX(),w=bounds.getWidth();
     const float top=bounds.getY()+4.f+12.f*(1.f-t),bottom=bounds.getBottom()-4.f-12.f*t;

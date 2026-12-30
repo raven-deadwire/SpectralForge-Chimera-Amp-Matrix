@@ -33,7 +33,7 @@ inline constexpr std::array<Design,pedalModelCount> designs{{
     {"nautilus",Sheet::a,363,564,750,838,0xddc495,0x262524,0xa13a16,Knob::black},
     {"scorpion",Sheet::a,750,564,1113,838,0xb8bdbb,0x151e25,0x973119,Knob::amber},
     {"humpback",Sheet::a,1113,564,1496,838,0x532977,0xf6ebfa,0xf9ac54,Knob::black},
-    {"mandrill",Sheet::a,1496,564,1877,838,0x963c52,0xf5e6dc,0xffb276,Knob::black},
+    {"mandrill",Sheet::a,1496,564,1877,838,0xe4ceb0,0x211f24,0x88592f,Knob::black},
     // Five dedicated original engravings, trimmed to exclude the bevel.
     {"raven",Sheet::fuzz,43,282,373,600,0xc7c7c2,0x171515,0xad1d20,Knob::black},
     {"ouroboros",Sheet::fuzz,439,278,746,584,0x95120d,0xffdf9c,0x2b1917,Knob::black},

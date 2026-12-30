@@ -112,13 +112,17 @@ struct Artwork {
     }
     // The rubber surface moves independently of the chassis. Cache its ink
     // at print resolution once, shared by the full and compact controls.
-    Image powerInk;
-    Image rockerPrint() {
-        if(powerInk.isNull()) {
-            powerInk=engraving(43).rescaled(458,916,juce::Graphics::highResamplingQuality);
-            cthulhu=Image{};
+    Image powerInk,manualInk,multiInk;
+    Image rockerPrint(int model) {
+        auto& ink=model==30?manualInk:model==47?multiInk:powerInk;
+        if(ink.isNull()) {
+            ink=engraving(model);
+            if(model==43) {
+                ink=ink.rescaled(458,916,juce::Graphics::highResamplingQuality);
+                cthulhu=Image{};
+            }
         }
-        return powerInk;
+        return ink;
     }
     Face& face(int model,bool compact=false) {
         auto& item=(compact?compactCache:cache)[size_t(model)];
@@ -127,14 +131,14 @@ struct Artwork {
             const int resolution=model==17?3:2;
             const auto size=canvas(model,compact);
             item.plate=Image(Image::ARGB,size.getWidth()*resolution,size.getHeight()*resolution,true,juce::SoftwareImageType{});
-            const auto stamp=model==43?rockerPrint():engraving(model);
+            const auto stamp=printedTread(model)?rockerPrint(model):engraving(model);
             {
                 juce::Graphics layer(item.plate);
                 layer.addTransform(juce::AffineTransform::scale(float(resolution)));
                 paintCasting(layer,model,spec,casting(model));
                 layer.setOpacity(1.f);
                 layer.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
-                if(model!=17 && model!=43)layer.drawImage(stamp,spec.art.toFloat(),juce::RectanglePlacement::centred);
+                if(model!=17 && !printedTread(model))layer.drawImage(stamp,spec.art.toFloat(),juce::RectanglePlacement::centred);
             }
             if(model==17)printOuroboros(item.plate,stamp,spec);
             item.stamp=Image(Image::ARGB,108,80,true,juce::SoftwareImageType{});
@@ -201,6 +205,12 @@ struct FaceLook final : juce::LookAndFeel_V4 {
         }
         g.setColour(print(model));
         const auto name=box.getText().toUpperCase();
+        if(sideWah(model)) {
+            auto lettering=juce::Font(juce::FontOptions(float(height)*(model==30?.91f:1.06f),juce::Font::bold));
+            lettering.setExtraKerningFactor(model==30?.075f:.12f);
+            g.setFont(lettering);g.drawFittedText(name,area.reduced(1,0),juce::Justification::centred,1,.55f);
+            return;
+        }
         if(model==43) {
             auto type=juce::Font(juce::FontOptions(float(height)*.93f,juce::Font::bold));
             type.setExtraKerningFactor(.115f);
