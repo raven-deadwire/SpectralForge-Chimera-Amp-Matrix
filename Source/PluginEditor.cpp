@@ -122,7 +122,7 @@ static bool isStudioSwitch(juce::Button& b)
     const auto id=b.getComponentID();
     return !(bool)b.getProperties()["pedalPower"] && ((bool)b.getProperties()["utilityDock"]
         || id=="preMixer" || id=="signalPathExpand" || id.startsWith("board")
-        || id=="tunerOpen" || id.startsWith("commonDynamics.open."));
+        || id=="tunerOpen" || id=="path.tone.eq" || id.startsWith("commonDynamics.open."));
 }
 void ChimeraLookAndFeel::drawButtonBackground(juce::Graphics& g,juce::Button& button,const juce::Colour&,bool hover,bool down)
 {
@@ -327,6 +327,16 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
         };
         add(*eqPanels[(size_t)e]);
     }
+    add(toneShortcut);
+    toneShortcut.setComponentID("path.tone.eq");
+    toneShortcut.setName("Tone EQ / open 12-band equalizer");
+    toneShortcut.setTitle(toneShortcut.getName());
+    toneShortcut.setTooltip("Edit the 12-band Tone EQ before POST. Use ROUTING to inspect or move it.");
+    toneShortcut.setWantsKeyboardFocus(true);
+    toneShortcut.onClick=[this]{
+        const auto route=spectralforge::signalPath::read(processor);
+        if(const auto* tone=route.find("tone.eq"))navigateSignalPath(*tone);
+    };
     dynamicsPanel=std::make_unique<spectralforge::CommonDynamicsPanel>(p.parameters(),p.commonDynamics(),p.dynamicsAnalysis(),p.eqCaptureBoundary());
     canvas.addAndMakeVisible(*dynamicsPanel);
     // Dynamic EQ is edited on its band: open the EQ that holds the first dynamic band.
@@ -442,7 +452,7 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     constexpr std::array<const char*,8> dynamicsHelp{
         "Open the gates: separate PRE RIG and POST RIG gates that can run together.",
         "Open the downward expander. It runs together with the gates, before or after the rig.",
-        "Open the common compressor after Tone EQ. PRE, POST and Matrix LOW retain their own controls.",
+        "Open the common compressor in the reorderable block before POST. PRE, POST and Matrix LOW retain their own controls.",
         "Open the final-output sample-peak limiter.",
         "Open four-band dynamics and crossover controls.",
         "Open high-band de-esser controls.",
@@ -661,7 +671,7 @@ void ChimeraEditor::navigateSignalPath(spectralforge::signalPath::Node node)
     const int modeNow=juce::jlimit(0,2,int(processor.parameters().getRawParameterValue("mode")->load()));
     // A stale graph event must never select a lane from another routing mode.
     if(node.lane>=modeNow+1)return;
-    if(node.id!="pre" && node.id!="post" && node.id!="creative" && node.id!="head" && node.id!="cab" && node.id!="rigs" && !spectralforge::signalPath::read(processor).find(node.id))return;
+    if(node.id!="dynamics" && node.id!="pre" && node.id!="post" && node.id!="creative" && node.id!="head" && node.id!="cab" && node.id!="rigs" && !spectralforge::signalPath::read(processor).find(node.id))return;
     tunerViewOpen=false;dynamicsViewOpen=false;
     updateModeUI(); // Synchronize restored mode before applying presentation focus.
     pathSelections[size_t(modeNow)]=node.id;
@@ -688,6 +698,14 @@ void ChimeraEditor::navigateSignalPath(spectralforge::signalPath::Node node)
         case Target::amp:if(node.lane>=0){focus(lanes[size_t(node.lane)].amp);if(auto* button=dynamic_cast<juce::TextButton*>(lanes[size_t(node.lane)].nativePanel->findChildWithID("ampExpand"+juce::String(node.lane+1))))button->onClick();}break;
         case Target::cab:if(node.lane>=0)openCabWorkspace(node.lane,true);break;
         case Target::dynamics:
+            if(node.id=="dynamics") {
+                // Reuse the existing panel, including the gate side and actual
+                // node selection. No parameter or routing gesture is needed.
+                const auto last=dynamicsPanel->selectedPage();
+                dynamicsPanel->selectPage(std::find(dynamicsEntryPages.begin(),dynamicsEntryPages.end(),last)!=dynamicsEntryPages.end()
+                                          ?last:DynamicsPage::compressor);
+                break;
+            }
             dynamicsPanel->selectPage(node.id=="common.multiband"?DynamicsPage::multiband:node.id=="common.deesser"?DynamicsPage::deesser:node.id=="common.saturation"?DynamicsPage::saturation:node.id=="common.filter"?DynamicsPage::filter:node.id=="output.limiter"?DynamicsPage::limiter:DynamicsPage::compressor);
             break;
         case Target::gate:{
@@ -1069,7 +1087,7 @@ void ChimeraEditor::updateModeUI()
         eqPanels[size_t(e)]->setNavigationSelected(page==3 && pathSelections[size_t(lastMode)]==(e==0?"tone.eq":"final.eq"));
     }
     if(showingDynamics)dynamicsPanel->setVisible(true);
-    // Direct dynamics entries stay reachable from every page; EQ uses the signal path.
+    toneShortcut.setToggleState(eqPanels[0]->isVisible(),juce::dontSendNotification);
     updateDynamicsEntries();
     for(size_t i=0;i<effects.size();++i) {
         auto& effect=effects[i];const bool show=page==2 && !tunerViewOpen && (i==10 || i==1 || i==2) && shownSlot[(size_t)(i==10?3:i==1?4:6)]==0;
@@ -1110,7 +1128,7 @@ void ChimeraEditor::updateModeUI()
     dualBlend.setVisible(lastMode==1 && !lastDualCross && page==0);dualFrequency.setVisible(lastMode==1 && lastDualCross && page==0);
     dualLabel.setText(lastDualCross ? "LOW / HIGH CROSSOVER" : "RIG 1 : RIG 2",juce::dontSendNotification);
     tunerOn.setVisible(false);tunerMute.setVisible(false);globalSliders[5].setVisible(false);delaySync.setVisible(page==2 && !tunerViewOpen && shownSlot[spectralforge::postDelayModule]==0);
-    routingHelp.setText(page==5 ? "CREATIVE / TWO SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? "TONE EQ > DYNAMICS > POST > FINAL EQ" : page==1 ? "PEDALBOARD / SHARED INPUT" : page==2 ? "RACK / AFTER RIG MERGE" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
+    routingHelp.setText(page==5 ? "CREATIVE / TWO SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? (showingDynamics?"DYNAMICS":selectedEQBank==0?"TONE EQ / BEFORE POST":"FINAL EQ / AFTER POST") : page==1 ? "PEDALBOARD / SHARED INPUT" : page==2 ? "RACK / AFTER RIG MERGE" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
     precisionTuner->setVisible(tunerViewOpen);if(tunerViewOpen)precisionTuner->toFront(false);
     tunerOpen.setToggleState(tunerViewOpen,juce::dontSendNotification);
     tunerOpen.getProperties().set("utilityActive",tunerViewOpen);
@@ -1147,7 +1165,7 @@ void ChimeraEditor::paintCanvas(juce::Graphics& g)
     const std::array<juce::Rectangle<float>,5> panels{{{20,80,138,168},{170,80,254,168},{436,80,176,168},{624,80,326,168},{962,80,198,168}}};
     for(auto box:panels) { g.setColour(panel.withAlpha(.88f)); g.fillRoundedRectangle(box,5); g.setColour(line); g.drawRoundedRectangle(box,5,1); }
     text(g,"INPUT",32,91,104,24,12.f,ink);
-    text(g,"DYNAMICS",184,88,226,22,11.f,ink);
+    text(g,"DYNAMICS",184,86,226,21,11.f,ink);
     text(g,"OUTPUT",976,91,152,24,12.f,ink);
     meter(g,processor.inputMeter(),141,126,6,93); meter(g,processor.outputMeter(),1142,126,6,93);
     text(g,juce::String(juce::Decibels::gainToDecibels(processor.inputMeter(),-90.f),1)+" dBFS",32,210,106,22,11.f,processor.inputMeter()>=1 ? juce::Colours::salmon : muted);
@@ -1264,7 +1282,8 @@ void ChimeraEditor::layoutControls()
     if(cabRoom)cabRoom->setBounds(20,330,1140,412);
     for(auto& eq:eqPanels)eq->setBounds(20,330,1140,412);
     for(size_t i=0;i<dynamicsEntries.size();++i)
-        dynamicsEntries[i].setBounds(182+int(i%2)*118,110+int(i/2)*34,112,30);
+        dynamicsEntries[i].setBounds(182+int(i%2)*118,108+int(i/2)*28,112,26);
+    toneShortcut.setBounds(182,220,230,26);
     dynamicsPanel->setBounds(20,330,1140,412);
     signalPath->setBounds(20,253,1140,44);
     precisionTuner->setBounds(20,330,1140,412);

@@ -699,6 +699,22 @@ inline void run(const juce::File& directory) {
         require(editor.isStudio() && signalPathTests::pathButton(*strip,id).getToggleState(),
                 "Mixer round trip left the selected studio stage");
     }
+    for(bool studio:{true,false}) {
+        selectStudioView(editor,studio);
+        press("path.pre");press("path.tone.eq");
+        auto* tone=find<spectralforge::GraphicalEQPanel>(editor,"toneEQ_panel");
+        require(tone && tone->isShowing() && tone->isNavigationSelected() && button("path.tone.eq").getToggleState()
+                && !button("path.dynamics").getToggleState() && editor.isStudio()==studio,
+                "Tone EQ utility failed to open its bank in the current presentation");
+        press("path.dynamics");press("commonDynamics.page.gate");press("commonDynamics.gatePost");
+        press("path.final.eq");press("path.dynamics");
+        auto* panel=find<spectralforge::CommonDynamicsPanel>(editor,"commonDynamics.panel");
+        require(panel && panel->isShowing() && panel->selectedPage()==spectralforge::CommonDynamicsPanel::Page::gate
+                && panel->selectedGateSide()==1 && !button("path.tone.eq").getToggleState()
+                && button("path.dynamics").getToggleState() && editor.isStudio()==studio,
+                "DYNAMICS did not restore the selected Gate page and side");
+    }
+    selectStudioView(editor,true);
     press("path.pre");
     for(int scale:{75,125,150,100}) {
         editor.setSize(1180*scale/100,780*scale/100);settle(30);
@@ -707,7 +723,7 @@ inline void run(const juce::File& directory) {
         signalPathTests::compactContract(*strip,2);
         require(signalPathTests::pathButton(*strip,"pre").getToggleState(),"Opening the studio lost PRE selection");
         for(const auto* id:signalPathTests::compactStages)button("path."+juce::String(id));
-        button("signalPathExpand");button("preMixer");button("tunerOpen");
+        button("signalPathExpand");button("preMixer");button("tunerOpen");button("path.tone.eq");
         reachable(input);reachable(output);reachable(signalPathTests::named<juce::Slider>(*canvas,"tempo"));
         for(const auto* text:{"MIDI","TAP"}) {
             juce::Button* control=nullptr;

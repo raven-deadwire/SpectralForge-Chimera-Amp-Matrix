@@ -79,6 +79,10 @@ public:
             using T=spectralforge::signalPath::Target;
             if(target==T::amp){g.drawRoundedRectangle(1,5,28,18,2,1.5f);g.drawLine(8,5,8,1,1.5f);g.drawLine(8,1,22,1,1.5f);g.drawLine(22,1,22,5,1.5f);for(int i=0;i<3;++i)g.drawEllipse(5.f+i*8,15,3,3,1.2f);}
             else if(target==T::cab){g.drawRoundedRectangle(4,0,22,24,2,1.5f);g.drawEllipse(10,3,10,8,1.5f);g.drawEllipse(10,13,10,8,1.5f);}
+            else if(target==T::dynamics) {
+                g.drawLine(2,2,2,22,1.5f);g.drawLine(2,22,29,22,1.5f);
+                g.drawLine(3,21,15,7,2.f);g.drawLine(15,7,29,3,2.f);g.fillEllipse(12.5f,4.5f,5,5);
+            }
             else if(target==T::toneEQ||target==T::finalEQ){for(int i=0;i<3;++i){const float x=5.f+i*10;g.drawLine(x,1,x,23,1.5f);g.fillRoundedRectangle(x-3,float(4+i*6),6,4,1);}}
             else if(target==T::pre){g.drawRoundedRectangle(6,0,18,24,3,1.5f);g.drawEllipse(11,3,8,8,1.5f);g.fillEllipse(13,17,4,4);}
             else {g.drawRoundedRectangle(0,1,30,22,2,1.5f);g.drawLine(1,12,29,12,1.5f);g.drawEllipse(4,5,3,3,1);g.drawEllipse(4,16,3,3,1);g.drawLine(13,7,25,7,1);g.drawLine(13,18,25,18,1);}
@@ -97,7 +101,7 @@ public:
         setComponentID(compact?"signalPathStrip":"signalPathGraph");
         setName(compact?"Signal path editing stages":"Actual signal routing");
         setTitle(getName());
-        setDescription(compact?"PRE, amplifier heads, cabinets, Tone EQ, POST and Final EQ. Open Routing for the complete signal path, including global utilities.":"Complete signal path with utility positions, taps, parallel branches and rig summing. Select a block to open its controls.");
+        setDescription(compact?"PRE, amplifier heads, cabinets, Dynamics, POST, Final EQ, Creative and Synth. Tone EQ has its own shortcut. Open Routing for all processing stages.":"Complete signal path with utility positions, taps, parallel branches and rig summing. Select a block to open its controls.");
         setFocusContainerType(juce::Component::FocusContainerType::focusContainer);
         for(const auto* id:routingParameters)processor.parameters().addParameterListener(id,this);
         if(!compact){setSize(1140,700);startTimerHz(25);}refresh();
@@ -245,7 +249,13 @@ public:
             for(const auto& n:current.nodes){if(n.id.startsWith("amp.context"))headActive|=n.active;if(n.target==Target::cab)cabActive|=n.active;}
             visible.push_back({"head","HEAD",modeName+" / "+juce::String(current.mode+1)+" HEAD"+(current.mode==0?"":"S"),"Open the amplifier controls for every active rig in the current mode.",Target::amp,-1,-1,headActive});
             visible.push_back({"cab","CAB",modeName+" / "+juce::String(current.mode+1)+" CAB"+(current.mode==0?"":"S"),"Open the cabinet room for every active rig in the current mode.",Target::cab,-1,-1,cabActive});
-            add("tone.eq");
+            // A workspace shortcut, never a new stage in the audio graph.
+            const bool dynamicsActive=std::any_of(current.nodes.begin(),current.nodes.end(),[](const Node& n){
+                return n.active && (n.target==Target::gate || n.target==Target::dynamics);
+            });
+            visible.push_back({"dynamics","DYNAMICS",dynamicsActive?"ACTIVE":"BYPASSED",
+                               "Return to the last dynamics section, including both gate positions, compression and the limiter.",
+                               Target::dynamics,-1,-1,dynamicsActive});
             bool postActive=false;for(const auto& n:current.nodes)if(n.target==Target::post)postActive|=n.active;
             visible.push_back({"post","POST",postActive?"ACTIVE":"BYPASSED","Open the POST effects rack.",Target::post,-1,-1,postActive});
             add("final.eq");
@@ -437,6 +447,7 @@ private:
         if(compact){
             if(selected.startsWith("pre."))editingStage="pre";
             else if(selected.startsWith("post."))editingStage="post";
+            else if(selected.startsWith("gate.extra."))editingStage="dynamics";
             else if(selected.startsWith("cab."))editingStage="cab";
             else if(selected=="rigs"||selected.startsWith("amp.")||selected.startsWith("low.")||selected.startsWith("tone.context")||selected.startsWith("level.context"))editingStage="head";
         }
@@ -448,7 +459,7 @@ private:
                 case Target::cab:editingStage="cab";break;
                 case Target::post:editingStage="post";break;
                 case Target::synth:editingStage="synth";break;
-                case Target::dynamics:editingStage=selected=="output.limiter"?"final.eq":"tone.eq";break;
+                case Target::gate:case Target::dynamics:editingStage="dynamics";break;
                 default:break;
             }
         }

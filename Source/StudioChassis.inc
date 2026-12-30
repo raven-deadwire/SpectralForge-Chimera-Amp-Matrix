@@ -26,10 +26,10 @@ void ChimeraEditor::layoutChassis()
     signalPath->setBounds(199,1,895,53);
     globalSliders[0].setBounds(7,720,72,58);
     globalSliders[6].setBounds(1101,720,72,58);
-    studioIn.setBounds(88,732,265,35);studioOut.setBounds(821,732,270,35);
-    tunerOpen.setBounds(368,731,111,36);tap.setBounds(482,731,49,36);
-    tempo.setBounds(536,735,131,28);midi.setBounds(684,731,51,36);
-    info.setBounds(738,731,80,36);
+    studioIn.setBounds(88,732,220,35);studioOut.setBounds(864,732,227,35);
+    tunerOpen.setBounds(322,731,111,36);toneShortcut.setBounds(437,731,86,36);
+    tap.setBounds(528,731,49,36);tempo.setBounds(582,735,128,28);
+    midi.setBounds(724,731,51,36);info.setBounds(779,731,72,36);
     // The muted-input notice still takes precedence in Standalone.
     // Leave all interaction targets reachable while muted. The guide uses
     // the cable gap on PRE and the rack captions on the remaining pages.
@@ -40,7 +40,7 @@ void ChimeraEditor::layoutChassis()
         for(auto* child:canvas.getChildren()) {
             if(child==&studioIn || child==&studioOut || child==&globalSliders[0] || child==&globalSliders[6]
                || child==&mixerButton || child==&boardPanel || child==signalPath.get() || child==&inputGuide
-               || child==&tunerOpen || child==&midi || child==&tap || child==&tempo || child==&info)continue;
+               || child==&tunerOpen || child==&toneShortcut || child==&midi || child==&tap || child==&tempo || child==&info)continue;
             if(child->isVisible()){
                 if(std::none_of(folded.begin(),folded.end(),[child](auto& entry){return entry.getComponent()==child;}))
                     folded.emplace_back(child);
@@ -82,7 +82,7 @@ void ChimeraEditor::paintChassis(juce::Graphics& g)
     if(wordmark.isValid())g.drawImageWithin(wordmark,11,3,183,49,juce::RectanglePlacement::centred);
     g.setColour(gold.withAlpha(.72f));
     for(int y:{55,718})g.drawHorizontalLine(y,0.f,1180.f);
-    for(int x:{360,677,1095})g.drawVerticalLine(x,x==1095?17.f:739.f,x==1095?39.f:759.f);
+    for(int x:{315,717,1095})g.drawVerticalLine(x,x==1095?17.f:739.f,x==1095?39.f:759.f);
     if(isPedalStudio())return;
 
     juce::Graphics::ScopedSaveState rack(g);

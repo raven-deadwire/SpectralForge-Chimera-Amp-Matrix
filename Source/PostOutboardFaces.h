@@ -340,8 +340,8 @@ inline void nameplate(const postLettering::Stamp& mark,int id)
             // Inward facing wedges over the bidirectional meter.
             mark.full(Cut::round,.74f,.58f,.015f);
             const auto y=a.getCentreY();
-            for(float edge:{a.getX(),a.getRight()}){
-                const float dx=edge==a.getX()?1.f:-1.f;
+            for(bool start:{true,false}){
+                const float edge=start?a.getX():a.getRight(),dx=start?1.f:-1.f;
                 juce::Path p;
                 p.addTriangle(edge,y-7,edge,y+7,edge+dx*14,y);
                 p.addTriangle(edge+dx*10,y-7,edge+dx*10,y+7,edge+dx*20,y);

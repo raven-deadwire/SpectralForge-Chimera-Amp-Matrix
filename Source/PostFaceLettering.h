@@ -144,8 +144,8 @@ struct Stamp {
         const float y=area.getCentreY(),run=(1.f-width)*.5f*area.getWidth()-5;
         const float left=area.getX(),right=area.getRight();
         g.setColour(accent);
-        for(float x:{left,right}){
-            const float dir=x==left?1.f:-1.f;
+        for(bool start:{true,false}){
+            const float x=start?left:right,dir=start?1.f:-1.f;
             g.drawLine(x,y,x+dir*run,y,1.3f);
             if(diamond){
                 juce::Path p;p.addPolygon({x+dir*run,y},4,3.3f);g.fillPath(p);

@@ -235,11 +235,20 @@ inline void run(const juce::File& directory) {
             inside(*editor,*entry,"Direct dynamics entry is clipped");
             signalPathTests::click(*entry);
             require(panel->selectedPage()==page && entry->getToggleState(),"Direct entry selected the wrong dynamics page");
+            const auto checkStage=[&] {
+                auto* dynamics=find<juce::TextButton>(*editor,"path.dynamics");
+                auto* finalEQ=find<juce::TextButton>(*editor,"path.final.eq");
+                auto* toneEQ=find<juce::TextButton>(*editor,"path.tone.eq");
+                require(dynamics && dynamics->getToggleState() && finalEQ && !finalEQ->getToggleState()
+                        && toneEQ && !toneEQ->getToggleState(),"Dynamics page has the wrong workflow selection");
+            };
+            checkStage();
             pageContract(*editor,*panel,page);
             // The inner tabs remain usable and keep the header selection in sync.
             auto* button=find<juce::TextButton>(*panel,"commonDynamics.page."+juce::String(pages[(index+1)%pages.size()].first));
             require(button && button->isShowing(),"Dedicated dynamics tab missing");signalPathTests::click(*button);
             require(!entry->getToggleState(),"Direct entry stayed selected after switching the inner tab");
+            checkStage();
             signalPathTests::click(*entry);pageContract(*editor,*panel,page);
             acknowledge(p);audio(p);
             if(!measured->analyzerHasData())std::cerr<<"Dynamics page="<<name<<" scale="<<scale<<" showing="<<measured->isShowing()<<" owner="<<(p.dynamicsAnalysis().uiConsumer==measured)<<" selected="<<p.dynamicsAnalysis().selected.load()<<" pending_drain="<<measured->isWaitingForFreshCapture()<<" enabled="<<p.dynamicsAnalysis().fifo.enabled.load()<<" pending_samples="<<p.dynamicsAnalysis().fifo.pendingSamples()<<'\n';

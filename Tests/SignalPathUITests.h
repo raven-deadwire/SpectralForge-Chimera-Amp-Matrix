@@ -103,7 +103,7 @@ inline void capture(juce::Component& root,const juce::File& folder,const juce::S
     require(staged.overwriteTargetFileWithTemporary(),"Cannot replace Signal Path snapshot");
     verify(file);
 }
-inline constexpr std::array<const char*,8> compactStages{"pre","head","cab","tone.eq","post","final.eq","creative","synth"};
+inline constexpr std::array<const char*,8> compactStages{"pre","head","cab","dynamics","post","final.eq","creative","synth"};
 inline juce::TextButton& pathButton(SignalPathView& view,const juce::String& id) {
     auto* button=find<juce::TextButton>(view,"path."+id);
     require(button,"Signal path navigation button missing");return *button;
@@ -128,8 +128,10 @@ inline void compactContract(SignalPathView& strip,int mode) {
         previousRight=button.getRight();inside(strip,button,"Compact workflow stage is clipped");
         accessibleButton(button,button.getButtonText());
     }
-    for(const auto* id:{"input","gate","transpose","tuner","utilities","output","rigs"})
+    for(const auto* id:{"input","gate","transpose","tuner","utilities","output","rigs","tone.eq"})
         require(find(strip,"path."+juce::String(id))==nullptr,"Utility or aggregate rig block duplicated in compact workflow");
+    require(pathButton(strip,"dynamics").getButtonText()=="DYNAMICS" && !strip.snapshot().find("dynamics")
+            && strip.snapshot().find("tone.eq"),"Dynamics must be a workspace shortcut, leaving Tone EQ in the signal graph");
     require(pathButton(strip,"head").getButtonText()=="HEAD" && pathButton(strip,"cab").getButtonText()=="CAB"
             && strip.snapshot().mode==mode,"Separate HEAD/CAB stages did not retain the restored routing mode");
     for(const auto* id:{"head","cab"})
@@ -152,6 +154,11 @@ inline void globalUtilities(juce::Component& editor,SignalPathView& strip) {
     require(mixer && mixer->isShowing() && mixer->isEnabled() && editorBoundsReachable(editor,*mixer),
             "Mixer action is inaccessible from this workflow stage");
     auto* board=find<PedalBoardPanel>(editor,"universalPedalBoard");
+    auto* tone=find<juce::TextButton>(editor,"path.tone.eq");
+    require(tone && tone->getButtonText()=="TONE EQ" && tone->isShowing() && tone->isEnabled() && tone->getWantsKeyboardFocus()
+            && !strip.isParentOf(tone) && editorBoundsReachable(editor,*tone),
+            "Tone EQ utility is inaccessible outside the workflow strip");
+    accessibleButton(*tone,"Tone EQ");
     const bool fullBoard=board && board->isShowing() && board->isStudio();
     if(fullBoard)selectStudioView(full,false);
     // Existing global controls are located outside the workflow, including the
@@ -268,13 +275,15 @@ inline void compactDestination(juce::Component& editor,SignalPathView& strip,con
                                 "SYNTH workflow action did not open the SYNTH page alone");
     else if(id=="creative")require(visible("creativePage") && !visible("synthPage") && !visible("postNativePanel0") && !visible("universalPedalBoard") && !visible("toneEQ_panel") && !visible("finalEQ_panel"),
                                    "CREATIVE workflow action did not open the CREATIVE page alone");
+    else if(id=="dynamics")require(visible("commonDynamics.panel") && !visible("toneEQ_panel") && !visible("finalEQ_panel")
+                                    && !visible("universalPedalBoard"),"DYNAMICS did not open the common dynamics workspace");
     else {
-        const bool tone=id=="tone.eq";
-        auto* selected=find<spectralforge::GraphicalEQPanel>(editor,tone?"toneEQ_panel":"finalEQ_panel");
-        auto* other=find<spectralforge::GraphicalEQPanel>(editor,tone?"finalEQ_panel":"toneEQ_panel");
+        require(id=="final.eq","Unexpected compact stage");
+        auto* selected=find<spectralforge::GraphicalEQPanel>(editor,"finalEQ_panel");
+        auto* other=find<spectralforge::GraphicalEQPanel>(editor,"toneEQ_panel");
         require(selected && other && selected->isShowing() && !other->isShowing() && selected->isNavigationSelected() && !other->isNavigationSelected(),
                 "Compact EQ action did not open and select the requested bank");
-        auto* frequency=find<juce::Slider>(*selected,spectralforge::eqID(tone?0:1,selected->selectedBand(),"frequency"));
+        auto* frequency=find<juce::Slider>(*selected,spectralforge::eqID(1,selected->selectedBand(),"frequency"));
         require(selected->selectedBand()<0 ? selected->hasKeyboardFocus(false) : frequency && frequency->hasKeyboardFocus(true),"Compact EQ action did not focus its existing node or empty workspace");
     }
     globalUtilities(editor,strip);
@@ -491,6 +500,9 @@ inline void run(const juce::File& folder) {
             if(node.target==Target::cab)require(dialog("cabWorkspace"),"CAB click did not open the existing editor");
             if(node.target==Target::toneEQ || node.target==Target::finalEQ){
                 const bool tone=node.target==Target::toneEQ;
+                auto* utility=find<juce::TextButton>(*editor,"path.tone.eq");
+                require(utility && utility->getToggleState()==tone && !pathButton(*strip,"dynamics").getToggleState(),
+                        "Routed EQ navigation did not update the utility and Dynamics selection");
                 auto* selected=find<spectralforge::GraphicalEQPanel>(*editor,tone?"toneEQ_panel":"finalEQ_panel");
                 auto* other=find<spectralforge::GraphicalEQPanel>(*editor,tone?"finalEQ_panel":"toneEQ_panel");
                 require(selected && other && selected->isShowing() && !other->isShowing() && selected->isNavigationSelected() && !other->isNavigationSelected(),"Expanded EQ click did not open/highlight the requested bank");
@@ -500,6 +512,8 @@ inline void run(const juce::File& folder) {
             if(node.target==Target::dynamics || node.target==Target::gate) {
                 auto* panel=find<spectralforge::CommonDynamicsPanel>(*editor,"commonDynamics.panel");
                 require(panel && panel->isShowing(),"Detailed dynamics navigation did not open its spectrum workspace");
+                require(pathButton(*strip,"dynamics").getToggleState() && !pathButton(*strip,"final.eq").getToggleState(),
+                        "Routed dynamics module lost its DYNAMICS highlight");
                 using Page=spectralforge::CommonDynamicsPanel::Page;
                 // A clean-input tap opens the Expander when it is the only unit
                 // there, or the only one switched on; otherwise its Gate 2 side.

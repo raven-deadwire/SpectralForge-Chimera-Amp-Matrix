@@ -7,9 +7,16 @@
 
 A new **FULL EDITOR** opens in **Studio** with **CAB** selected. If Easy view
 opens first, choose **FULL EDITOR**. The top strip offers eight editing stages
-in this order — **PRE**, **HEAD**, **CAB**, **TONE EQ**, **POST**, **FINAL EQ**,
+in this order — **PRE**, **HEAD**, **CAB**, **DYNAMICS**, **POST**, **FINAL EQ**,
 **CREATIVE** and **SYNTH**. HEAD shows the active amp controls. CAB opens the
 cabinet room, where selecting a rig reveals its speaker and microphone controls.
+
+The fourth tab, **DYNAMICS**, reopens the last dynamics section you used in
+the editor. The same eight tabs appear in Studio and Mixer. To edit **TONE EQ**,
+use the shortcut on the lower strip in Studio or below the dynamics controls
+in Mixer. You can also open its block in **ROUTING**. **FINAL EQ** keeps its
+own tab. These shortcuts leave the signal order and the Gate, Expander and
+Transpose settings unchanged.
 
 **MIXER** opens the full mixer and utilities. **STUDIO** returns to the larger
 workspace for the current stage. Studio PRE shows both rows of five together.

@@ -165,6 +165,7 @@ private:
     std::array<juce::Slider,8> globalSliders;
     std::array<std::unique_ptr<SA>,8> globalAttachments;
     int betaUiTicks{25};
+    juce::TextButton toneShortcut{"TONE EQ"};
     juce::TextButton pitchOn{"TRANSPOSE"},tunerOn{"TUNER"},tunerMute{"AUTO MUTE"},info{"INFO"};
     // Integrated loudness and true-peak max of the output; click to reset.
     juce::TextButton outputLoudness;

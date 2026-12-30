@@ -69,7 +69,7 @@ public:
         control(ceiling,"liveLimiterCeiling","Ceiling dBFS");control(limitRelease,"liveLimiterRelease","Release ms");
         gatePlacement.setTooltip("Swap the PRE and POST gate settings between the two sides of the rig.");
         limiterOn.setTooltip("Stereo-linked limiter after output trim. Live: sample peak, no lookahead or latency. Studio true peak: 1 ms lookahead on 4x interpolated peaks; reports its latency while selected.");limiterModeBox.setTooltip("Live: zero-latency sample-peak ceiling. Studio true peak: the ceiling holds intersample peaks too (dBTP), with about 1.2 ms latency.");
-        compOn.setTooltip("Clean stereo-linked compression after Tone EQ, before POST. Parallel mix blends aligned dry and compressed audio.");
+        compOn.setTooltip("Clean stereo-linked compression in the reorderable block before POST. Parallel mix blends aligned dry and compressed audio.");
 
         // The editor redirects native PRE/POST sources to their actual attached
         // detail editors via onCompressorSourceRequested.
@@ -473,7 +473,7 @@ private:
     void endMarkerGesture(){if(markerParameter){markerParameter->endChangeGesture();markerParameter=nullptr;}}
     juce::String contextText() const {
         switch(page) {
-            case Page::compressor:return "After Tone EQ / before POST";
+            case Page::compressor:return "Tone block / before POST";
             case Page::gate:return gateSide==0?"PRE RIG / clean DI detection / before PRE":"POST RIG / clean DI detection / after rig";
             case Page::expander:return raw("expAfterRig")>.5f?"Expander / clean DI detection / after rig":"Expander / clean DI detection / before rig";
             case Page::limiter:return dsp.limiterModeInUse()==1?"Final output / true peak":"Final output / sample peak";

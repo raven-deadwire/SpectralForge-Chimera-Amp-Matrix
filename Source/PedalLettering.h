@@ -106,7 +106,7 @@ inline P setType(const S& label,Treatment t) {
         }
         outline=std::move(curved);
     }
-    if(t.rise!=0.f)outline.applyTransform(juce::AffineTransform::shear(0,t.rise*.2f));
+    outline.applyTransform(juce::AffineTransform::shear(0,t.rise*.2f));
     return outline;
 }
 inline void tiger(juce::Graphics& g,F r,C ink) {
