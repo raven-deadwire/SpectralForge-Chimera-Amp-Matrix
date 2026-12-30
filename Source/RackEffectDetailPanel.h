@@ -197,6 +197,7 @@ public:
         g.setColour(juce::Colour(0x77000000));
         g.fillRoundedRectangle(face.body.toFloat().translated(2,5).expanded(2),6);
         spectralforge::postMotion::plate(g,face);
+        spectralforge::postMotion::readouts(g,face,peakDb,displayText);
         spectralforge::pedalStudio::pilot(g,face.lamp.toFloat(),enabled.getToggleState());
     }
     // The reverb's tabs (docs/POST_REVERB_TABS.md).
@@ -245,8 +246,21 @@ private:
     NativeControlView* typeView{};NativeControlView* lengthView{};NativeControlView* secondsView{};NativeControlView* rootView{};NativeControlView* scaleView{};int tab{};
     // The tab last chosen for each slot's reverb, kept while the plugin is loaded: a view of the window, not part of the project.
     static std::array<int,spectralforge::postSlotCount>& lastTab() {static std::array<int,spectralforge::postSlotCount> chosen{};return chosen;}
+    float peakDb=-60.f;
+    juce::String displayText;
+    void refreshReadouts() {
+        const float level=processor.postModuleLevel(family==10?3:family==1?4:5,slot);
+        const float db=std::round(10.f*juce::Decibels::gainToDecibels(level,-60.f))*.1f;
+        if(!juce::approximatelyEqual(db,peakDb)){peakDb=db;repaint((face.meter+origin()).expanded(2));}
+        if(!face.display.isEmpty() && !controls.empty()) {
+            auto& slider=controls.front()->slider;
+            const auto text=slider.getTextFromValue(slider.getValue());
+            if(text!=displayText){displayText=text;repaint((face.display+origin()).expanded(2));}
+        }
+    }
     void timerCallback() override {
         if(model.getSelectedId()!=face.model+1)refreshModel();
+        refreshReadouts();
         // The reverb shape's length is set in bars or in seconds: the one not in use is greyed. TYPE is not read while the shape is drawn.
         // A tab whose controls are acting on the sound carries a mark, so that it is not missed while another tab is shown.
         if(family==2 && typeView && lengthView && secondsView){const bool seconds=processor.parameters().getRawParameterValue(spectralforge::reverbShapeMoreID(slot,0))->load()>.5f;lengthView->choice.setEnabled(!seconds);secondsView->slider.setEnabled(seconds);
@@ -271,12 +285,13 @@ private:
         face=spectralforge::postMotion::plan(family,selected);
         int cell=0;
         auto prepare=[&](NativeControlView& c){
-            c.setHardware(juce::Colour(face.ink),spectralforge::postMotion::style(face),face.fader(cell));
+            c.setHardware(juce::Colour(face.lettering(cell)),spectralforge::postMotion::style(face),face.fader(cell));
             ++cell;
         };
         if(family==2) {for(auto& views:mainViews)for(auto* c:views)prepare(*c);}
         else for(auto& c:controls)prepare(*c);
         if(getWidth()>0)resized();
+        refreshReadouts();
         repaint();
     }
 };

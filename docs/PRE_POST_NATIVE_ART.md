@@ -22,12 +22,21 @@ so a rename gets a readable fallback until new lettering is supplied.
 
 ## POST rack
 
-Each of the six 1140 × 64 rows has four independent slots. The name,
-live meter and primary controls occupy a single metal panel between
-two mounting brackets. ALL opens the full control bank. All 39 faces
-use the same rack design, including the four recessed mounting screws.
-Within each bank the nameplate and mounting locations stay fixed when
-switching models. The two bank sizes allow for different control counts.
+Each of the six 1140 × 64 rows has four independent slots. All 39 POST
+units share a horizontal chassis with four recessed fasteners per side.
+The nameplate, control groups and live meter change position with the model.
+The compact row follows the instrument layout so the primary controls
+remain easy to find when moving to ALL. Where the original device has
+two concentric pots or several rows, the overview separates the controls
+horizontally. The 18 outboard units and 21 modulation, delay and reverb
+units use two enclosure sizes in ALL.
+
+FET Limiter places its input and output dials to the left of a wide,
+illuminated gauge. Optical Level puts the meter between the controls.
+Blue Channel has separate mic and instrument sections, a needle and a
+level ladder. Orbit 201 uses a moving coil, while Vector 229 combines
+a delay readout and a digital level display. Switching models preserves
+the parameter IDs and the saved values in each bank.
 
 | Family | Models | In ALL |
 | --- | ---: | --- |
@@ -44,14 +53,20 @@ count. Unconnected controls remain disabled.
 Drag a dial or fader to reveal the value. Double-click it or use F2 for
 numeric entry. Clicking a stepped selector opens its existing menu. Input
 trim and output level remain accessible beneath all 18 outboard panels.
-The needle is a relative indication derived from the live processor meter.
-Read the number and units beside it.
+The meters use the existing signal for the selected slot. The outboard banks
+can display gain reduction, input or output, according to the selected
+mode. Numeric captions identify the units. A needle, LED strip or pair of
+signal and peak lamps can represent that same signal. Modulation, delay
+and reverb use the module level in dBFS. Readouts for delay time and
+reverb decay follow their controls, including tempo sync and SIZE mode.
+The instruments are visual references without physical calibration.
 
-The outboard drawings and motion layouts live in `Source/PostOutboardFaces.h`
-and `Source/PostMotionFaces.h`. The common chassis is in
-`Source/PostRackChassis.h`. The overview is in
-`Source/PostRackSurface.h`. Check native callbacks and geometry with
-`ChimeraUITests out --post-rack-only`. Run `--pre-studio-only` for the board.
+The main rows share `Source/PostStripLayout.h`, `Source/PostStripMeter.h`
+and `Source/PostRackSurface.h`. The mounting geometry lives in
+`Source/PostRackChassis.h`. The expanded layouts and meter graphics are
+in `Source/PostOutboardFaces.h`, `Source/PostOutboardMeters.h` and the
+`Source/PostMotion*.h` headers. Run `ChimeraUITests out --post-rack-only`
+to check the rack geometry, meter response and native callbacks.
 
 ## Archived artwork workflow
 

@@ -5,6 +5,7 @@
 #include "RigViewTestHelpers.h"
 #include "AmpNativeParameters.h"
 #include "PostNativeCatalog.h"
+#include "PostRackSurface.h"
 #include "RackEffectDetailPanel.h"
 #include "NativeMessageLoop.h"
 #include "PublicNameTests.h"
@@ -214,27 +215,69 @@ inline void checkPostRackGeometry() {
                                          +area.toString().toStdString()+" and "+parts[j].toString().toStdString());
         }
     };
+    static_assert(postHardware::holesPerRail==4);
+    const auto rackArea=[](Rect r) {
+        const auto area=r.toFloat();
+        const auto rail=postHardware::railWidth(area);
+        auto bottom=area.getY();
+        for(int index=0;index<postHardware::holesPerRail;++index) {
+            const auto y=postHardware::mountingY(area,index);
+            const auto radius=rail*.31f;
+            require(y-radius>bottom && y+radius<area.getBottom(),"Rack fasteners collide or exceed the rail");
+            bottom=y+radius;
+        }
+        return r.reduced(juce::roundToInt(std::ceil(rail)),0);
+    };
+    std::vector<std::array<Rect,5>> arrangements;
+    const auto overview=[&](int family,int model,const char* name) {
+        const auto strip=postHardware::stripFor(family,model);
+        require((postHardware::outboardFamily(family)?(strip.count==4 || strip.count==5):strip.count==3)
+                && strip.meter.contains(strip.readout()),"Rack controls or readout missing");
+        const auto& positions=strip.cells;
+        require(std::find(arrangements.begin(),arrangements.end(),positions)==arrangements.end(),
+                "Two POST models share the same set of front control positions");
+        arrangements.push_back(positions);
+        std::vector<Rect> parts{strip.title,strip.meter};
+        if(family==1)parts.push_back(strip.sync());
+        for(int i=0;i<strip.count;++i)parts.push_back(positions[size_t(i)]);
+        check(name,rackArea({0,0,864,64}),parts);
+        const auto pixels=[&](float value) {
+            juce::Image image(juce::Image::ARGB,864,64,true);
+            juce::Graphics g(image);
+            postHardware::rack(g,{0,0,864,64},family,model,value);
+            return image;
+        };
+        const auto lo=pixels(0.f),hi=pixels(1.f);
+        int changed=0;
+        for(int y=0;y<64;++y)for(int x=0;x<864;++x)
+            if(lo.getPixelAt(x,y)!=hi.getPixelAt(x,y)) {
+                require(strip.meter.contains(x,y),"Meter activity leaked into panel artwork or controls");
+                ++changed;
+            }
+        require(changed>10,"Changing the live meter signal did not change the display");
+    };
     const auto reference=outboard::layout(0,0);
     for(int section=0;section<postNativeSectionCount;++section) {
         for(int model=0;model<postNativeModelsPerSection;++model) {
             const auto face=outboard::layout(section,model);
             const auto& spec=postNativeModel(section,model);
-            require(face.body==reference.body && face.title==reference.title && face.meter==reference.meter,
-                    "Changing outboard models moved the rack chassis, nameplate or meter");
+            require(face.body==reference.body,"Changing outboard models moved the rack ears");
+            overview(section+7,model,spec.name);
             std::vector<Rect> parts{face.title,face.meter};
             if(!face.vu.isEmpty())parts.push_back(face.vu);
             for(int i=0;i<spec.controlCount;++i)parts.push_back(face.controls[size_t(i)]);
-            check(spec.name,face.body,parts);
+            check(spec.name,rackArea(face.body),parts);
         }
     }
     const auto motion=postMotion::plan(10,0);
     for(int family:{10,1,2})for(int model=0;model<effectSelectableCount(family);++model) {
         const auto face=postMotion::plan(family,model);
-        require(face.body==motion.body && face.title==motion.title && face.power==motion.power && face.lamp==motion.lamp,
-                "Changing modulation, delay or reverb models moved the rack chassis, power or lamp");
-        std::vector<Rect> parts{face.title,face.power,face.lamp};
+        require(face.body==motion.body,"Changing modulation, delay or reverb models moved the rack ears");
+        overview(family,model,effectFamilyMenuName(family,model));
+        std::vector<Rect> parts{face.title,face.power,face.lamp,face.meter};
+        if(!face.display.isEmpty())parts.push_back(face.display);
         for(int i=0;i<face.count();++i)parts.push_back(face.cells[size_t(i)]);
-        check(effectFamilyMenuName(family,model),face.body,parts);
+        check(effectFamilyMenuName(family,model),rackArea(face.body),parts);
     }
 }
 
@@ -270,7 +313,7 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                             processor.parameters().getRawParameterValue(spectralforge::postNativeModelExtensionID(section))->load())==model,"POST model did not reach audio state");
                 std::vector<NativeControlView*> overview;views(*compact,overview);int shown=0;
                 for(auto* view:overview)if(view->isVisible()){++shown;inside(*compact,*view,"Compact POST control is clipped");inside(editor,*view,"Compact POST control exceeds scaled editor bounds");}
-                require(shown>=4 && shown<=5,"POST rows must retain their primary controls");
+                require(shown==spectralforge::postHardware::stripFor(section+7,model).count,"Rack control count differs from the active bank");
                 auto window=open(*compact,"postExpand"+juce::String(section),compact->getComponentID());auto* panel=dynamic_cast<PostNativePanel*>(spectralforge::ui::dialogContent(*window));
                 require(panel && &panel->getLookAndFeel()==&editor.getLookAndFeel(),"Expanded POST lost its original control panel/style");
                 if(section==0) {

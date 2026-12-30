@@ -15,6 +15,21 @@ struct Look final : juce::LookAndFeel_V4 {
     using Box=juce::Rectangle<float>;
     static void dial(juce::Graphics& g,Box r,juce::Component& c,float value) {
         const auto& props=c.getProperties();
+        if(bool(props["rackFader"])) {
+            // Short-travel version of the Hall remote. Retain the existing
+            // drag gesture, value editor, and parameter attachment.
+            const float y=r.getBottom()-6.f-value*(r.getHeight()-12.f);
+            const float x=r.getCentreX();
+            g.setColour(juce::Colour(0xff242424));
+            g.fillRoundedRectangle(x-3,r.getY()+2,6,r.getHeight()-4,2);
+            for(int i=0;i<7;++i)
+                g.drawHorizontalLine(juce::roundToInt(r.getY()+6+(r.getHeight()-12)*i/6.f),x-13,x-6);
+            const Box cap(x-10,y-5,20,10);
+            g.setColour(juce::Colour(0xff383b40));g.fillRoundedRectangle(cap.expanded(1),2);
+            g.setGradientFill({juce::Colour(0xfffff9d9),cap.getTopLeft(),juce::Colour(0xffa69e8b),cap.getBottomLeft(),false});
+            g.fillRoundedRectangle(cap,1);g.setColour(juce::Colour(0xff85231f));g.fillRect(x-10,y-1,20.f,2.f);
+            return;
+        }
         pedalStudio::dial(g,r,value,!bool(props["brightFace"]),c.isEnabled() && c.isMouseOverOrDragging(true),finish(int(props["knobStyle"])));
     }
     juce::Slider::SliderLayout getSliderLayout(juce::Slider& s) override {

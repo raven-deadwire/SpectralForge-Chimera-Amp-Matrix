@@ -14,14 +14,23 @@ inline void mountingScrew(juce::Graphics& g,juce::Point<float> centre,float diam
     g.setColour(C(0xff111315));g.fillPath(head);
 }
 
+inline constexpr int holesPerRail=4;
+inline float railWidth(juce::Rectangle<float> r) {
+    return juce::jmin(r.getWidth()*.037f,r.getHeight()*.27f);
+}
+inline float mountingY(juce::Rectangle<float> r,int index) {
+    const float inset=juce::jmin(railWidth(r)*.73f,r.getHeight()*.153f);
+    return r.getY()+inset+(r.getHeight()-2*inset)*float(index)/float(holesPerRail-1);
+}
+
 // Shared enclosure for every POST unit and its shallow rack strip. The
 // artwork stays behind live controls and never owns a pointer hit region.
 inline void chassis(juce::Graphics& g,juce::Rectangle<float> r,juce::Colour base) {
     using C=juce::Colour;
     juce::Graphics::ScopedSaveState scope(g);
     if(r.isEmpty())return;
-    const auto w=r.getWidth(),h=r.getHeight();
-    const auto ear=juce::jmin(w*.037f,h*.27f);
+    const auto h=r.getHeight();
+    const auto ear=railWidth(r);
     const auto radius=juce::jmin(4.f,ear*.22f);
     juce::ColourGradient metal(base.brighter(.22f),r.getTopLeft(),base.darker(.44f),r.getBottomLeft(),false);
     metal.addColour(.035,base.brighter(.08f));metal.addColour(.34,base);metal.addColour(.94,base.darker(.22f));
@@ -38,9 +47,8 @@ inline void chassis(juce::Graphics& g,juce::Rectangle<float> r,juce::Colour base
         const float edge=right?bracket.getX():bracket.getRight();
         g.setColour(C(0x99000000));g.drawLine(edge,r.getY()+1,edge,r.getBottom()-1,1.4f);
         g.setColour(C(0x38ffffff));g.drawLine(edge+1,r.getY()+1,edge+1,r.getBottom()-1,.85f);
-        const float offset=juce::jmin(ear*.73f,h*.19f);
-        for(bool bottom:{false,true})
-            mountingScrew(g,{bracket.getCentreX(),bottom?r.getBottom()-offset:r.getY()+offset},ear*.46f,bottom!=right);
+        for(int i=0;i<holesPerRail;++i)
+            mountingScrew(g,{bracket.getCentreX(),mountingY(r,i)},ear*.48f,(i%2!=0)!=right);
     }
     g.setColour(C(0x33000000));g.drawRoundedRectangle(r.reduced(.5f),radius,1);
     g.setColour(C(0x4afff7ec));g.drawLine(r.getX()+radius,r.getY()+1,r.getRight()-radius,r.getY()+1,1);

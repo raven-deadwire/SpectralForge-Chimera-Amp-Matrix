@@ -40,6 +40,10 @@ public:
         viewport.setViewedComponent(&content,false);viewport.setScrollBarsShown(true,false);viewport.setScrollBarThickness(9);
         meterLabel.setJustificationType(juce::Justification::centred);
         meterLabel.setBorderSize(juce::BorderSize<int>(0));
+        if(!detailed) {
+            meterLabel.toFront(false);
+            meterLabel.setInterceptsMouseClicks(false,false);
+        }
         if(detailed) {
             content.addAndMakeVisible(meterLabel);
             meterLabel.setColour(juce::Label::textColourId,juce::Colour(0xffffdea6));
@@ -117,7 +121,7 @@ public:
                 auto& control=*controls[i];
                 const bool trim=int(i)>=spec.controlCount;
                 control.setCompact(!detailed || trim);
-                control.setHardware(detailed && !trim?face.ink:juce::Colour(0xfff2ebdc),trim?3:face.styles[i]);
+                control.setHardware(detailed && trim?juce::Colour(0xfff2ebdc):face.ink,trim?3:face.styles[i]);
                 control.setVisible(detailed || (std::find(front.begin(),front.end(),(int)i)!=front.end()));
                 if(!detailed) {
                     if(section==1 && currentModel==2 && (i==1 || i==9))
@@ -140,7 +144,7 @@ public:
             }
         }
         if(section==0 && !nativeActive) {
-            content.updateNeedle(-1.f);
+            updateNeedle(-1.f);
             const juce::String inactive=detailed?"SOURCE INACTIVE":"INACTIVE";
             if(meterText.update(inactive))meterLabel.setText(inactive,juce::dontSendNotification);
             if(meterUnit.update("inactive"))meterLabel.setTooltip("Stored native compressor controls; the native source is inactive.");
@@ -157,17 +161,16 @@ public:
         const auto caption=meterOff?juce::String("METER OFF"):label+juce::String(reading,1)+unit;
         // The arc is a relative indicator. The adjacent readout carries units.
         const float needle=unit==" VU"?(reading+20.f)/23.f:unit==" dB"?(reading+20.f)/20.f:(reading+60.f)/60.f;
-        content.updateNeedle(meterOff || !std::isfinite(reading)?-1.f:juce::jlimit(0.f,1.f,needle));
+        updateNeedle(meterOff || !std::isfinite(reading)?-1.f:juce::jlimit(0.f,1.f,needle));
         if(meterText.update(caption))meterLabel.setText(caption,juce::dontSendNotification);
         if(meterUnit.update(unit))meterLabel.setTooltip(unit==" VU"?"Digital VU reference: +4 dBu = -18 dBFS. Hardware meter calibration is not reproduced.":"Live processor meter");
     }
     void paint(juce::Graphics& g) override {
         if(!detailed) {
             g.setColour(juce::Colour(0xff171b1b).withAlpha(.9f));g.fillRoundedRectangle(getLocalBounds().toFloat(),4);
-            spectralforge::postHardware::rack(g,{276,0,(float)getWidth()-276,64},section+7,selectedModel());
+            spectralforge::postHardware::rack(g,{276,0,(float)getWidth()-276,64},section+7,selectedModel(),compactNeedle);
             g.setColour(juce::Colour(0xffc4a678));g.fillRect(8,8,2,46);
             g.setColour(bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));g.fillEllipse(16,26,5,5);
-            spectralforge::art::rackPhysicalMeter(g,spectralforge::postHardware::meter(276.f,0.f));
             return;
         }
         g.setColour(juce::Colour(0xff171b1b));g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
@@ -181,18 +184,21 @@ public:
             // The title leaves x 146-212 to the editor's slot 1-4 switch.
             title.setBounds(28,2,116,19);model.setBounds(28,23,182,24);reference.setBounds(28,47,182,15);
             bypass.setBounds(221,13,43,25);expand.setBounds(221,42,43,19);
-            const auto meterBox=spectralforge::postHardware::meter(276.f,0.f);
-            meterLabel.setBounds(meterBox.toNearestInt().reduced(2,4));
-            constexpr int x=spectralforge::postHardware::controlsX;
-            viewport.setBounds(x,1,getWidth()-x-20,62);viewport.setScrollBarsShown(false,false);
+            constexpr int x=spectralforge::postHardware::faceX;
+            const auto strip=spectralforge::postHardware::stripFor(section+7,selectedModel());
+            meterLabel.setBounds(strip.readout().translated(x,0));
+            meterLabel.setColour(juce::Label::textColourId,spectralforge::postHardware::stripMeter::phosphor(strip.instrument));
+            viewport.setBounds(x,0,getWidth()-x,64);viewport.setScrollBarsShown(false,false);
             auto front=frontControls();
             const auto face=spectralforge::outboard::layout(section,selectedModel());
             const int n=spectralforge::postNativeModel(section,selectedModel()).controlCount;
             const auto key=[&](int i){return i<n?face.controls[size_t(i)].getCentreX():960+i;};
             std::stable_sort(front.begin(),front.end(),[&](int a,int b){return key(a)<key(b);});
-            const int cell=viewport.getWidth()/juce::jmax(1,(int)front.size());
-            for(size_t i=0;i<front.size();++i)if(juce::isPositiveAndBelow(front[i],(int)controls.size()))controls[(size_t)front[i]]->setBounds((int)i*cell,0,cell-6,62);
-            content.setSize(viewport.getWidth(),62);return;
+            jassert(int(front.size())==strip.count);
+            for(size_t i=0;i<front.size() && i<strip.cells.size();++i)
+                if(juce::isPositiveAndBelow(front[i],(int)controls.size()))
+                    controls[size_t(front[i])]->setBounds(strip.cells[i]);
+            content.setSize(viewport.getWidth(),64);return;
         }
         title.setBounds(18,8,220,16);model.setBounds(18,26,juce::jmin(310,getWidth()-210),26);
         sourceStatus.setBounds(350,28,juce::jmax(0,getWidth()-465),16);
@@ -216,6 +222,13 @@ public:
         }
     }
 private:
+    float compactNeedle=-1.f;
+    void updateNeedle(float value) {
+        if(detailed){content.updateNeedle(value);return;}
+        if(juce::approximatelyEqual(compactNeedle,value))return;
+        compactNeedle=value;
+        repaint(spectralforge::postHardware::meter(spectralforge::postHardware::faceX,0,section+7,selectedModel()));
+    }
     spectralforge::ui::Changed<int> refreshKey;
     spectralforge::ui::Changed<int> sourceNativeKey;
     spectralforge::ui::Changed<juce::String> meterText,meterUnit;

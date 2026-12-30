@@ -108,22 +108,14 @@ public:
     void paint(juce::Graphics& g) override {
         const float w = float(getWidth());const int m = selectedModel();
         g.setColour(panel.withAlpha(.9f));g.fillRoundedRectangle(0, 0, w, 64, 4);
-        postHardware::rack(g, {276, 0, w - 276, 64}, family, m);
+        postHardware::rack(g, {276, 0, w - 276, 64}, family, m,
+                           processor.postModuleLevel(family==10?3:family==1?4:5,slot));
         g.setColour(juce::Colour(modelInfo(family, m).colour).withAlpha(.85f));g.fillRect(8.f, 8.f, 2.f, 46.f);
         g.setColour(enabled.getToggleState() ? lit : line);g.fillEllipse(16, 26, 5, 5);
-        const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
-        const auto meterBox=postHardware::meter(276.f,0.f);
-        art::rackPhysicalMeter(g,meterBox);
-        g.setColour(ink);g.setFont(juce::FontOptions(8.5f));
-        g.drawText(juce::String(juce::Decibels::gainToDecibels(level,-60.f),1) + " dBFS",
-                   (int)meterBox.getX()+4,17,(int)meterBox.getWidth()-8,14,juce::Justification::centred);
-        const float amount=juce::jlimit(0.f,1.f,(juce::Decibels::gainToDecibels(level,-60.f)+60.f)/60.f);
-        const float segmentStep=art::compactRackMeterSegmentStep;
-        for(int segment=0;segment<16;++segment){g.setColour(segment<float(amount*16)?(level>=1?juce::Colour(0xffe49b73):lit):line);g.fillRect(meterBox.getX()+8.f+segment*segmentStep,35.f,segmentStep-2.f,5.f);}
     }
     void resized() override {
         header.setBounds(28, 2, 116, 19);model.setBounds(28, 23, 182, 24);scope.setBounds(28, 47, 182, 15);
-        enabled.setBounds(221, 13, 43, 25);expand.setBounds(221, 42, 43, 19);sync.setBounds(postHardware::syncBounds(276,0));
+        enabled.setBounds(221, 13, 43, 25);expand.setBounds(221, 42, 43, 19);sync.setBounds(postHardware::syncBounds(276,0,selectedModel()));
         for(int k=0;k<3;++k)postHardware::layoutMotion(controls[size_t(k)],labels[size_t(k)],family,selectedModel(),k,0,0);
     }
 private:
@@ -136,16 +128,9 @@ private:
     float shownLevel{-1};bool shownOn{};
     void refreshStyle() {
         const int m = selectedModel();if (m == shownModel) return;shownModel = m;
-        const int knob=postMotion::style(postMotion::plan(family,m));
         model.setTooltip(juce::String(effectFamilyMenuName(family, m)) + "\n" + juce::String(modelInfo(family, m).character) + "\nSlot " + juce::String(slot + 1) + ", applied after rig merge.");
-        for (size_t k = 0; k < controls.size(); ++k) {
-            controls[k].getProperties().set("postDial",true);
-            controls[k].getProperties().set("knobStyle",knob);
-            controls[k].setColour(juce::Slider::textBoxTextColourId,ink);
-            controls[k].setColour(juce::Slider::textBoxBackgroundColourId,background.withAlpha(.8f));
-            labels[k].setColour(juce::Label::textColourId,ink);
-            labels[k].setColour(juce::Label::backgroundColourId,juce::Colours::transparentBlack);
-        }
+        for(size_t k=0;k<controls.size();++k)
+            postHardware::styleMotion(controls[k],labels[k],family,m,int(k));
         resized();
         repaint();
     }
@@ -155,7 +140,7 @@ private:
         if (family == 1) { controls[0].setEnabled(!sync.getToggleState());controls[0].updateText(); }
         const float level = processor.postModuleLevel(family == 10 ? 3 : family == 1 ? 4 : 5, slot);
         const float shown = std::round(juce::Decibels::gainToDecibels(level, -60.f) * 10.f);
-        if (shown != shownLevel || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(postHardware::meter(276,0).toNearestInt().expanded(2)); }
+        if (shown != shownLevel || enabled.getToggleState() != shownOn) { shownLevel = shown;shownOn = enabled.getToggleState();repaint(postHardware::meter(276,0,family,selectedModel())); }
     }
 };
 } // namespace spectralforge::postSlotUI
