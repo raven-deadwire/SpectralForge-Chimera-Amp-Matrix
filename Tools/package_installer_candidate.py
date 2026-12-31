@@ -20,16 +20,16 @@ import check_ir_distribution
 
 ROOT = Path(__file__).resolve().parents[1]
 TRANSFER_PART_BYTES = 20 * 1024 * 1024
-# The 1.3.1 Windows candidate exceeds the old 160 MiB ceiling. Keep each
-# transfer small and the total bounded at 320 MiB.
-TRANSFER_MAX_PARTS = 16
+# The Studio artwork takes the portable ZIP to 344 MB, past the old 320 MiB
+# ceiling. Keep each transfer small and the total bounded at 400 MiB.
+TRANSFER_MAX_PARTS = 20
 
 
 def write_transfer_parts(artifact: Path, output: Path, expected_sha256: str) -> list[dict]:
     """Split verified bytes within the exact capacity uploaded by the workflow.
 
     Both Setup and portable ZIP use this contract. Reject before writing when a
-    file exceeds sixteen 20 MiB parts; never leave a publishable truncated set.
+    file exceeds twenty 20 MiB parts; never leave a publishable truncated set.
     """
     expected_bytes = artifact.stat().st_size
     if expected_bytes <= 0 or expected_bytes > TRANSFER_MAX_PARTS * TRANSFER_PART_BYTES:
