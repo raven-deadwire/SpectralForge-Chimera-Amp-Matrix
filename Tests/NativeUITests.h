@@ -483,7 +483,17 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                     require(lit.getBrightness()>.45f,"The shadow opacity has darkened the VU panel");
                 }
                 std::vector<NativeControlView*> all;views(*panel,all);require((int)all.size()==spec.controlCount+2,"POST ALL omitted original controls or software trim/level");
-                for(auto* view:all){require(view->isVisible(),"POST ALL contains a hidden original control");inside(*panel,*view,"POST ALL control exceeds the expanded panel");}
+                // A small display shortens the window; each control must then
+                // scroll completely into view.
+                auto* rack=find<juce::Viewport>(*panel,"postNativeViewport"+juce::String(section));require(rack,"POST ALL lost its control viewport");
+                inside(*panel,*rack,"POST ALL viewport exceeds the expanded panel");
+                const auto scrolled=rack->getViewPosition();
+                for(auto* view:all){
+                    require(view->isVisible(),"POST ALL contains a hidden original control");
+                    rack->setViewPosition(rack->getViewedComponent()->getLocalArea(view,view->getLocalBounds()).getPosition());
+                    inside(*rack,*view,"POST ALL control exceeds the expanded panel");
+                }
+                rack->setViewPosition(scrolled);
                 for(int c=0;c<spec.controlCount;++c) {
                     const auto id=spectralforge::postNativeControlID(section,model,c);auto* view=find<NativeControlView>(*panel,id+"_control");
                     require(view && view->isVisible(),"POST original control missing from ALL");require(view->label.getText()==juce::String::fromUTF8(spec.controls[(size_t)c].label),"POST control label has invalid UTF-8 decoding");
