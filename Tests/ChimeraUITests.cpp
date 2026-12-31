@@ -1001,6 +1001,7 @@ int main(int argc, char** argv)
             for(int i=0;i<int(models.size());++i)universal.setPedalModel(i,models[size_t(i)]);
             set(universal,"boardEnabled",1);
             const auto editorStorage=std::make_unique<ChimeraEditor>(universal);auto& editor=*editorStorage;auto* canvas=editorSurface(editor);require(canvas,"Missing editor surface");
+            editor.addToDesktop(juce::ComponentPeer::windowIsTemporary);editor.setVisible(true);   // the card checks need isShowing()
             nativeUITests::find<juce::TextButton>(*canvas,"path.pre")->triggerClick();
             for(int mode=0;mode<3;++mode) {
                 set(universal,"mode",float(mode));juce::MessageManager::getInstance()->runDispatchLoopUntil(180);
