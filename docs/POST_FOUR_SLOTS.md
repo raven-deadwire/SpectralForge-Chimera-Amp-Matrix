@@ -24,8 +24,7 @@ uses its saved position only when its placement is POST rack.
   them back.
 - **Limit:** four of each kind. The menu greys out a kind that is full.
 
-Adding is two ordinary edits: one order change (one undo step in the order
-history), then the slot's ON switch. The block is placed before it is switched
+Adding is one undo step: an order change, then the slot's ON switch. The block is placed before it is switched
 on, so it never sounds at its old position.
 
 ## ROUTING graph
@@ -47,7 +46,8 @@ uses the next available independent instance, keeping this position, power
 state and A/B lane. It recalls that instance's controls. The old settings
 remain in their own bank. If all four instances are in use, the family menu
 offers an explicit swap with a specific rack. This preserves both instances.
-The order history tracks moves, not bypass, type, or lane assignments.
+One undo step restores the order together with the type, power, panel and
+A/B case that the edit changed. A separate bypass click is not in the history.
 
 The six persistent racks remain visible when bypassed. Additional instances
 appear while in use. Four 98 px rows fit at a time. Drag the scrollbar,

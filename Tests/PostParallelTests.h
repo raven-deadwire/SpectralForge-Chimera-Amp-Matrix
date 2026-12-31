@@ -3,6 +3,7 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <tuple>
 
 namespace postParallelTests {
 inline void check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
@@ -141,6 +142,35 @@ inline void rackCases(ChimeraProcessor& p) {
           && p.requestedOrder().post==next && p.requestedPostChains().bMask==(1u<<first),"Tail transfer failed");
     check(p.movePostRackToChain(first,false) && p.requestedPostChains().bMask==0u,"Could not empty a case");
     p.setPostBlockOn(first,false);
+    // Each edit is one step: Undo and Redo carry its case, power and panel.
+    const auto state=[&]{
+        std::uint32_t on=0,shown=0;
+        for(int id=0;id<postBlockCount;++id){if(p.postBlockOn(id))on|=1u<<id;if(p.postBlockPinned(id))shown|=1u<<id;}
+        return std::tuple(p.requestedOrder().post.slots,p.requestedPostChains().bMask,on,shown);
+    };
+    const auto roundTrip=[&](const char* message,auto&& edit){
+        const auto old=state();check(edit(),message);
+        const auto changed=state();check(changed!=old,message);
+        check(p.undoOrder() && state()==old,message);
+        check(p.redoOrder() && state()==changed,message);
+        check(p.undoOrder() && state()==old,message);
+    };
+    p.setPostBlockOn(0,true);
+    roundTrip("Undo lost a case transfer",[&]{return p.movePostRackToChain(0,true);});
+    const int tail=p.requestedOrder().post.slots[size_t(postBlockCount-1)];
+    p.setPostBlockOn(tail,true);
+    roundTrip("Undo lost a transfer from the last position",[&]{return p.movePostRackToChain(tail,!p.requestedPostChains().isB(tail));});
+    p.setPostBlockOn(tail,false);
+    roundTrip("Undo lost the replaced rack",[&]{return p.changePostRack(0,p.freePostBlock(postDelayModule),false);});
+    roundTrip("Undo lost a swap",[&]{return p.changePostRack(0,1,true);});
+    roundTrip("Undo left an added rack on",[&]{return p.addPostRackToChain(postDelayModule,true)>=0;});
+    roundTrip("Undo left an inserted rack on",[&]{return p.addPostBlock(postEQModule,0)>=0;});
+    // A later change to another rack is not part of the undone edit.
+    check(p.movePostRackToChain(0,true),"Undo isolation fixture failed");
+    p.setPostChain(2,true);p.setPostBlockOn(2,true);
+    check(p.undoOrder() && !p.requestedPostChains().isB(0) && p.requestedPostChains().isB(2) && p.postBlockOn(2),
+          "Undo overwrote a later change to another rack");
+    p.setPostChain(2,false);p.setPostBlockOn(2,false);p.setPostBlockOn(0,power);
     std::cout<<"PASS POST case add, transfer, interleaved drag and legacy assignment freeze\n";
 }
 

@@ -427,7 +427,16 @@ private:
     spectralforge::OrderSwitch toneSwitch,postSwitch;
     spectralforge::PostParallel postRouting;
     double hostPpq{std::numeric_limits<double>::quiet_NaN()},hostPpqBpm{std::numeric_limits<double>::quiet_NaN()},hostBarStart{std::numeric_limits<double>::quiet_NaN()},hostBarBeats{},chunkPpq{std::numeric_limits<double>::quiet_NaN()};
-    std::vector<spectralforge::SignalOrder> orderUndo,orderRedo;
+    // One rack edit can also change a block's case, power or panel. The masks
+    // name only the blocks that edit touched, so Undo leaves later changes to
+    // any other block alone.
+    struct RackBlocks {std::uint32_t b{},on{},pinned{};};
+    struct OrderEdit {spectralforge::SignalOrder order;RackBlocks touched{},value{};};
+    std::vector<OrderEdit> orderUndo,orderRedo;
+    RackBlocks rackBlocks() const;
+    void setPostBlockPinned(int block,bool pinned);
+    void recordRackEdit(const RackBlocks& before,bool moved);
+    void stepOrder(std::vector<OrderEdit>& from,std::vector<OrderEdit>& to);
     void writeOrder(const spectralforge::SignalOrder& order);
     bool commitOrder(const spectralforge::SignalOrder& next);
     // The SYNTH bus is delayed by the reported latency, like the main output.

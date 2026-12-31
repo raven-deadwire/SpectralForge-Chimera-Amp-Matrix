@@ -772,7 +772,7 @@ bool ChimeraProcessor::commitOrder(const spectralforge::SignalOrder& next)
 {
     const auto current=requestedOrder();
     if(next==current || !next.tone.valid() || !next.post.valid())return false;
-    orderUndo.push_back(current);if(orderUndo.size()>64)orderUndo.erase(orderUndo.begin());
+    orderUndo.push_back({current});if(orderUndo.size()>64)orderUndo.erase(orderUndo.begin());
     orderRedo.clear();writeOrder(next);return true;
 }
 bool ChimeraProcessor::placeModule(spectralforge::OrderRegion region,int module,int position)
@@ -805,17 +805,51 @@ bool ChimeraProcessor::applyOrderPreset(spectralforge::OrderRegion region,int pr
     else {const auto slots=spectralforge::presetOrder(region,presets[(size_t)preset]);for(int i=0;i<spectralforge::postBlockCount;++i)next.post.slots[(size_t)i]=slots[(size_t)i];}
     return commitOrder(next);
 }
+ChimeraProcessor::RackBlocks ChimeraProcessor::rackBlocks() const
+{
+    RackBlocks result;result.b=requestedPostChains().bMask;
+    for(int block=0;block<spectralforge::postBlockCount;++block) {
+        if(postBlockOn(block))result.on|=1u<<block;
+        if(postBlockPinned(block))result.pinned|=1u<<block;
+    }
+    return result;
+}
+// Joins the case, power and panel changes to the move commitOrder() stored.
+// A transfer that was already last has no move and gets its own entry.
+void ChimeraProcessor::recordRackEdit(const RackBlocks& before,bool moved)
+{
+    const auto after=rackBlocks();
+    const RackBlocks touched{before.b^after.b,before.on^after.on,before.pinned^after.pinned};
+    if(!moved) {
+        if((touched.b|touched.on|touched.pinned)==0)return;
+        orderUndo.push_back({requestedOrder()});if(orderUndo.size()>64)orderUndo.erase(orderUndo.begin());
+        orderRedo.clear();
+    }
+    orderUndo.back().touched=touched;orderUndo.back().value=before;
+}
+void ChimeraProcessor::stepOrder(std::vector<OrderEdit>& from,std::vector<OrderEdit>& to)
+{
+    const auto edit=from.back();from.pop_back();
+    to.push_back({requestedOrder(),edit.touched,rackBlocks()});
+    const auto each=[](std::uint32_t mask,auto&& apply) {
+        for(int block=0;block<spectralforge::postBlockCount;++block)if(mask&(1u<<block))apply(block);
+    };
+    // As in the edits themselves: nothing sounds at a position it is leaving.
+    each(edit.touched.on&~edit.value.on,[&](int block){setPostBlockOn(block,false);});
+    each(edit.touched.b,[&](int block){setPostChain(block,(edit.value.b&(1u<<block))!=0);});
+    writeOrder(edit.order);
+    each(edit.touched.pinned,[&](int block){setPostBlockPinned(block,(edit.value.pinned&(1u<<block))!=0);});
+    each(edit.touched.on&edit.value.on,[&](int block){setPostBlockOn(block,true);});
+}
 bool ChimeraProcessor::undoOrder()
 {
     if(orderUndo.empty())return false;
-    const auto previous=orderUndo.back();orderUndo.pop_back();
-    orderRedo.push_back(requestedOrder());writeOrder(previous);return true;
+    stepOrder(orderUndo,orderRedo);return true;
 }
 bool ChimeraProcessor::redoOrder()
 {
     if(orderRedo.empty())return false;
-    const auto next=orderRedo.back();orderRedo.pop_back();
-    orderUndo.push_back(requestedOrder());writeOrder(next);return true;
+    stepOrder(orderRedo,orderUndo);return true;
 }
 juce::Result ChimeraProcessor::loadSynthSample(int osc,const juce::File& file)
 {
@@ -1540,6 +1574,12 @@ bool ChimeraProcessor::postBlockPinned(int block) const
     const int mask=juce::roundToInt(state.getRawParameterValue(pinnedMask(block))->load());
     return (mask&rackBit(block))!=0;
 }
+void ChimeraProcessor::setPostBlockPinned(int block,bool pinned)
+{
+    const auto* key=pinnedMask(block);
+    const int mask=juce::roundToInt(state.getRawParameterValue(key)->load()),bit=rackBit(block);
+    setRawParameter(key,float(pinned?(mask|bit):(mask&~bit)));
+}
 int ChimeraProcessor::freePostBlock(int section) const
 {
     using namespace spectralforge;
@@ -1563,6 +1603,7 @@ bool ChimeraProcessor::changePostRack(int block,int target,bool swap)
     if(from<0 || to<0)return false;
     const auto sides=requestedPostChains();
     const bool pinned=postBlockPinned(block),power=postBlockOn(block);
+    const auto before=rackBlocks();
     std::swap(next.post.slots[size_t(from)],next.post.slots[size_t(to)]);
     if(!swap && power)setPostBlockOn(block,false);
     if(!commitOrder(next))return false;
@@ -1572,18 +1613,12 @@ bool ChimeraProcessor::changePostRack(int block,int target,bool swap)
         setPostChain(block,sides.isB(target));
     }
     if(!swap){
-        if(pinned){
-            const auto update=[&](int id,bool visible){
-                const auto* key=pinnedMask(id);
-                const int mask=juce::roundToInt(state.getRawParameterValue(key)->load()),bit=rackBit(id);
-                setRawParameter(key,float(visible?(mask|bit):(mask&~bit)));
-            };
-            update(target,true);update(block,false);
-        }
+        if(pinned){setPostBlockPinned(target,true);setPostBlockPinned(block,false);}
         // The replacement retains the panel's bypass state and recalls its
         // own model and settings. No parameters are copied between families.
         setPostBlockOn(target,power);
     }
+    recordRackEdit(before,true);
     return true;
 }
 int ChimeraProcessor::addPostRackToChain(int section,bool b)
@@ -1594,9 +1629,11 @@ int ChimeraProcessor::addPostRackToChain(int section,bool b)
     if(block<0)return -1;
     // Capture every legacy split assignment before changing any position.
     // The global tail is also the tail of a case with no racks yet.
+    const auto before=rackBlocks();
     setPostChain(block,b);
-    placeModule(OrderRegion::post,block,postBlockCount-1);
+    const bool moved=placeModule(OrderRegion::post,block,postBlockCount-1);
     setPostBlockOn(block,true);
+    recordRackEdit(before,moved);
     return block;
 }
 bool ChimeraProcessor::movePostRackToChain(int block,bool b)
@@ -1604,8 +1641,9 @@ bool ChimeraProcessor::movePostRackToChain(int block,bool b)
     using namespace spectralforge;
     if(!juce::isPositiveAndBelow(block,postBlockCount) || postBlockSection(block)==postCreativeModule
        || !postBlockShown(block) || requestedPostChains().isB(block)==b)return false;
+    const auto before=rackBlocks();
     setPostChain(block,b);
-    placeModule(OrderRegion::post,block,postBlockCount-1);
+    recordRackEdit(before,placeModule(OrderRegion::post,block,postBlockCount-1));
     return true; // A transfer still changes cases when already in the last position.
 }
 bool ChimeraProcessor::movePostRackWithinChain(int block,int target)
@@ -1642,10 +1680,12 @@ int ChimeraProcessor::addPostBlock(int section,int afterBlock)
     int anchor=order.position(afterBlock);
     if(anchor<0)for(int i=0;i<postBlockCount;++i)if(order.slots[(size_t)i]!=block && postBlockShown(order.slots[(size_t)i]))anchor=i;   // the last block in use
     const int from=order.position(block);
+    const auto before=rackBlocks();
     if(anchor>=0 && postRouting.assigned())
         setPostChain(block,postRouting.requested(order).isB(order.slots[size_t(anchor)]));
-    placeModule(OrderRegion::post,block,from>anchor?anchor+1:anchor);
+    const bool moved=placeModule(OrderRegion::post,block,from>anchor?anchor+1:anchor);
     setPostBlockOn(block,true);
+    recordRackEdit(before,moved);
     return block;
 }
 void ChimeraProcessor::seedNativeSelections(bool seedBoard,bool seedAmps,bool seedPost) {
