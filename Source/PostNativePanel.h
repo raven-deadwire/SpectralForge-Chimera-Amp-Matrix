@@ -214,10 +214,21 @@ public:
         // Native windows can be constrained by the display at 125/150% UI
         // scale. Reserve a complete control row before sizing the spectrum.
         // Keep at least 120 px of plot area (91 px are analyzer chrome).
-        const int spectrumHeight=juce::jlimit(211,252,getHeight()-84-10-100-8);
-        const int controlsTop=spectrum?84+spectrumHeight+10:84;
-        if(spectrum)spectrum->setBounds(8,84,getWidth()-16,spectrumHeight);
-        viewport.setBounds(8,controlsTop,getWidth()-16,getHeight()-controlsTop-8);
+        int row=100;
+        if(spectrum && !controls.empty()) {
+            using Surface=spectralforge::outboard::Surface;
+            const double scale=juce::jmin(1.,double(getWidth()-26)/Surface::width);
+            int tallest=60;
+            for(int i=0;i<int(controls.size())-2;++i)tallest=juce::jmax(tallest,content.face.controls[size_t(i)].getHeight());
+            row=int(std::ceil(tallest*scale))+2;   // edges round outwards
+        }
+        // The smallest windows give up spare margins before a control row.
+        const bool tight=getHeight()<84+211+10+row+8;
+        const int top=tight?74:84,gap=tight?4:10,bottom=tight?2:8;
+        const int spectrumHeight=juce::jlimit(211,252,getHeight()-top-gap-row-bottom);
+        const int controlsTop=spectrum?top+spectrumHeight+gap:84;
+        if(spectrum)spectrum->setBounds(8,top,getWidth()-16,spectrumHeight);
+        viewport.setBounds(8,controlsTop,getWidth()-16,getHeight()-controlsTop-(spectrum?bottom:8));
         if(!controls.empty()) {
             using Surface=spectralforge::outboard::Surface;
             const int limit=juce::jmin(Surface::width,juce::jmax(200,viewport.getWidth()-10));
