@@ -298,6 +298,23 @@ inline void key(juce::Component& owner,const juce::KeyPress& press) {
     auto* peer=owner.getPeer();require(peer,"Signal path keyboard test has no native peer");
     require(peer->handleKeyPress(press),"Native signal path key was not handled");settle(20);
 }
+// Keys and the accessible press post their click. On macOS a stalled poll can
+// outlast a fixed settle, so wait boundedly and accept exactly one delivery.
+template<class Action> void delivered(juce::Button& target,Action&& action) {
+    struct Receipt final:juce::Button::Listener {
+        void buttonClicked(juce::Button*) override {++clicks;}
+        int clicks{};
+    } receipt;
+    const juce::Component::SafePointer<juce::Button> button(&target);
+    target.addListener(&receipt);
+    try {
+        action();
+        waitForNativeSpectrum([&]{return receipt.clicks>0;},"Workflow click was never delivered");
+        settle(20);
+    } catch(...) {if(button)button->removeListener(&receipt);throw;}
+    if(button)button->removeListener(&receipt);
+    require(receipt.clicks==1,"Workflow click was delivered more than once");
+}
 inline void modifiedSpaceIgnored(juce::TextButton& button,juce::Component& other) {
     struct Clicks final:juce::Button::Listener {
         explicit Clicks(juce::Button& target):button(target){button.addListener(this);}
@@ -403,13 +420,13 @@ inline void compactKeyboardAndAccessibility(juce::Component& editor,SignalPathVi
     order.push_back(find(strip,"signalPathExpand"));keyboardOrder(strip,order);
     for(const auto* id:compactStages) {
         auto& button=pathButton(strip,id);
-        strip.select({});button.grabKeyboardFocus();key(strip,juce::KeyPress(juce::KeyPress::returnKey));
+        strip.select({});button.grabKeyboardFocus();delivered(button,[&]{key(strip,juce::KeyPress(juce::KeyPress::returnKey));});
         compactDestination(editor,strip,id);
-        strip.select({});button.grabKeyboardFocus();key(strip,juce::KeyPress(juce::KeyPress::spaceKey));
+        strip.select({});button.grabKeyboardFocus();delivered(button,[&]{key(strip,juce::KeyPress(juce::KeyPress::spaceKey));});
         compactDestination(editor,strip,id);
         strip.select({});
         auto* handler=button.getAccessibilityHandler();
-        require(handler && handler->getActions().invoke(juce::AccessibilityActionType::press),"Accessible workflow press was not handled");
+        delivered(button,[&]{require(handler && handler->getActions().invoke(juce::AccessibilityActionType::press),"Accessible workflow press was not handled");});
         settle(80);compactDestination(editor,strip,id);
         modifiedSpaceIgnored(button,*order.back());
     }
@@ -564,11 +581,11 @@ inline void run(const juce::File& folder) {
         const auto before=values(*p);writes.changes=writes.gestures=0;
         compactKeyboardAndAccessibility(*editor,*strip);
         // ROUTING remains available from the same keyboard sequence as editors.
-        expand->grabKeyboardFocus();key(*strip,juce::KeyPress(juce::KeyPress::returnKey));
+        expand->grabKeyboardFocus();delivered(*expand,[&]{key(*strip,juce::KeyPress(juce::KeyPress::returnKey));});
         auto returnGraph=juce::Component::SafePointer<juce::DialogWindow>(dialog("signalPathGraph"));
-        require(returnGraph,"Return did not open routing inspection");returnGraph->closeButtonPressed();settle(80);
+        require(returnGraph,"Return did not open routing inspection");returnGraph->closeButtonPressed();settle(80);dispatchUntilNative([&]{return returnGraph==nullptr;});
         require(!returnGraph,"Return-opened routing inspection did not close");
-        expand->grabKeyboardFocus();key(*strip,juce::KeyPress(juce::KeyPress::spaceKey));
+        expand->grabKeyboardFocus();delivered(*expand,[&]{key(*strip,juce::KeyPress(juce::KeyPress::spaceKey));});
         auto graphWindow=juce::Component::SafePointer<juce::DialogWindow>(dialog("signalPathGraph"));require(graphWindow,"Path expansion did not open native graph");
         auto* graph=dynamic_cast<SignalPathView*>(spectralforge::ui::dialogContent(*graphWindow));require(graph,"Graph content missing");
         require(graph->snapshot()==read(*p),"Expanded graph does not retain the complete current routing snapshot");
@@ -682,13 +699,13 @@ inline void run(const juce::File& folder) {
         auto preNode=std::find_if(nodes.begin(),nodes.end(),[](const auto& node){return node.target==Target::pre;});
         require(preNode!=nodes.end(),"Expanded PRE keyboard target absent");
         auto& pre=pathButton(*graph,preNode->id);graphWindow->toFront(true);pre.grabKeyboardFocus();
-        key(*graph,juce::KeyPress(juce::KeyPress::returnKey));settle(60);
+        delivered(pre,[&]{key(*graph,juce::KeyPress(juce::KeyPress::returnKey));});settle(60);
         require(pre.getToggleState() && pathButton(*strip,"pre").getToggleState(),"Expanded PRE Return did not preserve workflow selection");
-        graphWindow->toFront(true);pre.grabKeyboardFocus();key(*graph,juce::KeyPress(juce::KeyPress::spaceKey));settle(60);
+        graphWindow->toFront(true);pre.grabKeyboardFocus();delivered(pre,[&]{key(*graph,juce::KeyPress(juce::KeyPress::spaceKey));});settle(60);
         require(pre.getToggleState() && pathButton(*strip,"pre").getToggleState(),"Expanded PRE Space did not preserve workflow selection");
         graphWindow->toFront(true);modifiedSpaceIgnored(pre,pathButton(*graph,"input"));
         require(before==values(*p)&&writes.changes==0&&writes.gestures==0,"Navigation/open/resize emitted parameter writes or host gestures");
-        capture(*editor,folder,("signal-path-editor-"+juce::String(mode)+"-dual-"+juce::String(scenario[1])).toRawUTF8());graphWindow->closeButtonPressed();settle(80);require(!graphWindow,"Non-modal graph did not close");
+        capture(*editor,folder,("signal-path-editor-"+juce::String(mode)+"-dual-"+juce::String(scenario[1])).toRawUTF8());graphWindow->closeButtonPressed();settle(80);dispatchUntilNative([&]{return graphWindow==nullptr;});require(!graphWindow,"Non-modal graph did not close");
     }
     preSelectionRestore(*p);rigSelectionRestore(*p);
     for(int preset=0;preset<spectralforge::selectablePresetCount;++preset){
