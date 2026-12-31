@@ -278,6 +278,13 @@ class PedalBoardDSP {
     int lastTap{};
     PedalOrder lastOrder{};
     std::array<int,pedalBoardCapacity> lastModels{};
+    // A structural parallel edit resets every delay line. Play the old board
+    // to silence first, then raise the new one once its delays have refilled.
+    enum class EditFade {idle,out,wait,in};
+    EditFade editFade{EditFade::idle};
+    int fadeLength{1},fadePosition{1},fadeWait{};
+    PedalBoardState active;
+    juce::AudioBuffer<float> cleanWhole;
 
     static void align(Alignment& delay,juce::AudioBuffer<float>& buffer,int samples) {
         // Keep history advancing even for an already aligned path.
@@ -289,7 +296,7 @@ class PedalBoardDSP {
     void updateRouting(const PedalBoardState& state) {
         // Host restore and direct board users can switch without UI callbacks.
         // Never feed a branch with an old serial tail, or another branch's delay.
-        if(routingKnown && lastParallel!=state.parallel)reset();
+        if(routingKnown && lastParallel!=state.parallel)clearState();
         if(state.parallel) {
             bool changed=lastOrder!=state.order;
             for(size_t i=0;i<state.instances.size();++i) {
@@ -297,13 +304,34 @@ class PedalBoardDSP {
                 if(lastModels[i]!=model)changed=true;
                 lastModels[i]=model;
             }
-            if(routingKnown && changed)reset();
+            if(routingKnown && changed)clearState();
             if(routingKnown && lastTap!=state.lowTap)cleanAlignment.reset();
             lastOrder=state.order;
             if(routingKnown)blend.setTargetValue(state.blend);
             else blend.setCurrentAndTargetValue(state.blend);
         }
         routingKnown=true;lastParallel=state.parallel;lastTap=state.lowTap;
+    }
+    bool restructures(const PedalBoardState& next) const noexcept {
+        if(!routingKnown)return false;
+        if(active.parallel!=next.parallel)return true;
+        if(!next.parallel)return false;
+        if(active.order!=next.order)return true;
+        for(size_t i=0;i<next.instances.size();++i)
+            if(active.instances[i].model!=next.instances[i].model)return true;
+        return false;
+    }
+    // The LOW tap leaves the same delay lines, so it takes the same gain.
+    void applyEditFade(juce::AudioBuffer<float>& b) noexcept {
+        if(editFade==EditFade::idle)return;
+        for(int n=0;n<b.getNumSamples();++n) {
+            if(editFade==EditFade::out)fadePosition=juce::jmax(0,fadePosition-1);
+            else if(editFade==EditFade::wait) {if(--fadeWait<=0)editFade=EditFade::in;}
+            else if(editFade==EditFade::in && ++fadePosition>=fadeLength) {fadePosition=fadeLength;editFade=EditFade::idle;}
+            const float gain=float(fadePosition)/float(fadeLength);
+            for(int c=0;c<b.getNumChannels();++c)b.getWritePointer(c)[n]*=gain;
+            for(int c=0;c<clean.getNumChannels();++c)clean.getWritePointer(c)[n]*=gain;
+        }
     }
     // The tap latency counts only the prefix of its own branch.
     int processChain(juce::AudioBuffer<float>& buffer,const PedalBoardState& state,
@@ -335,6 +363,8 @@ public:
         reportedLatency=releasedPedalBoardCapacity*instances[0].latency();
         clean.setSize(int(spec.numChannels),int(spec.maximumBlockSize));
         branchB.setSize(int(spec.numChannels),int(spec.maximumBlockSize));
+        cleanWhole.setSize(int(spec.numChannels),int(spec.maximumBlockSize));
+        fadeLength=juce::jmax(1,juce::roundToInt(spec.sampleRate*.005));
         cleanAlignment.setMaximumDelayInSamples(maximumLatency());
         cleanAlignment.prepare(spec);
         for(auto* delay:{&alignA,&alignB}) {
@@ -345,6 +375,11 @@ public:
         reset();
     }
     void reset() {
+        clearState();
+        editFade=EditFade::idle;fadePosition=fadeLength;fadeWait=0;
+    }
+private:
+    void clearState() {
         for(int owner=0;owner<pedalBoardCapacity;++owner) {
             if(owner<releasedPedalBoardCapacity)instances[size_t(owner)].reset();
             else instances[size_t(owner)].retireIfNeeded();
@@ -353,6 +388,7 @@ public:
         cleanAlignment.reset();alignA.reset();alignB.reset();
         routingKnown=false;gr=0;
     }
+public:
     int latency()const{return reportedLatency;}
     int maximumLatency()const{return pedalBoardCapacity*instances[0].maximumLatency();}
     int latency(const PedalBoardState& state)const noexcept {
@@ -377,6 +413,43 @@ public:
     const juce::AudioBuffer<float>& cleanOutput()const{return clean;}
     void process(juce::AudioBuffer<float>& b,PedalBoardState state) {
         sanitisePedalBoard(state);
+        const int total=b.getNumSamples();
+        int faded=0;
+        if(restructures(state)) {
+            if(total==0)return;
+            // A second edit during the refill has nothing audible to fade.
+            editFade=EditFade::out;
+            faded=juce::jmin(total,fadePosition);
+            if(faded>0) {
+                juce::AudioBuffer<float> head(b.getArrayOfWritePointers(),b.getNumChannels(),0,faded);
+                render(head,active);applyEditFade(head);
+            }
+            if(fadePosition>0)return;   // the edit lands in a later block
+            if(faded==total) {
+                adopt(state);
+                return;                 // silence now, the new board from the next block
+            }
+            for(int c=0;faded>0 && c<clean.getNumChannels();++c)cleanWhole.copyFrom(c,0,clean,c,0,faded);
+            adopt(state);
+        } else if(editFade==EditFade::out) {
+            // The edit was withdrawn before it landed.
+            editFade=EditFade::in;
+        }
+        active=state;
+        if(faded==0) {render(b,state);applyEditFade(b);return;}
+        juce::AudioBuffer<float> tail(b.getArrayOfWritePointers(),b.getNumChannels(),faded,total-faded);
+        render(tail,state);applyEditFade(tail);
+        for(int c=0;c<clean.getNumChannels();++c)cleanWhole.copyFrom(c,faded,clean,c,0,total-faded);
+        clean.setSize(clean.getNumChannels(),total,false,false,true);
+        for(int c=0;c<clean.getNumChannels();++c)clean.copyFrom(c,0,cleanWhole,c,0,total);
+    }
+private:
+    void adopt(const PedalBoardState& state) {
+        clearState();
+        active=state;routingKnown=false;
+        editFade=EditFade::wait;fadePosition=0;fadeWait=juce::jmax(1,latency(state));
+    }
+    void render(juce::AudioBuffer<float>& b,const PedalBoardState& state) {
         updateRouting(state);
         gr=0;
         int tapLatency=0;

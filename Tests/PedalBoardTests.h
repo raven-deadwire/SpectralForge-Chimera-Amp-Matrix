@@ -71,6 +71,48 @@ inline void tenInSeries() {
     }
     std::cout<<"PASS ten serial PRE boosts, every LOW tap, five-owner audio and latency with interleaved empty slots\n";
 }
+// Changing a model or the order in PARALLEL clears every delay line. The old
+// board must reach silence first and the new one return without a step.
+inline void parallelEdits() {
+    using namespace spectralforge;
+    for(double rate:{44100.,48000.,96000.})for(int frames:{64,256,1024})for(int kind=0;kind<5;++kind) {
+        PedalBoardDSP board;board.prepare({rate,juce::uint32(frames),2});
+        PedalBoardState state;state.enabled=true;state.parallel=kind!=3;state.lowTap=3;
+        if(kind==4)state.instances[0]=defaultPedalInstance(39);   // the longest delay
+        const int settle=int(rate*.4)/frames,after=int(rate*.4)/frames;
+        double phase=0;float last=0,lastLow=0,normal=0,normalLow=0,step=0,stepLow=0,tail=0,level=0;
+        for(int k=0;k<settle+after;++k) {
+            if(k==settle) {
+                if(kind==0 || kind==4)state.instances[7]=defaultPedalInstance(21);
+                if(kind==1)state.instances[1]=defaultPedalInstance(21);
+                if(kind==2)std::swap(state.order[0],state.order[1]);
+                if(kind==3)state.parallel=true;   // a host write, without the processor's own fade
+            }
+            juce::AudioBuffer<float> b(2,frames);
+            for(int n=0;n<frames;++n) {
+                const float v=.25f*float(std::sin(phase));phase+=juce::MathConstants<double>::twoPi*220./rate;
+                b.setSample(0,n,v);b.setSample(1,n,v);
+            }
+            board.process(b,state);
+            require(board.cleanOutput().getNumSamples()==frames,"PRE edit left a short LOW tap");
+            for(int n=0;n<frames;++n) {
+                const float v=b.getSample(0,n),low=board.cleanOutput().getSample(0,n);
+                const float d=std::abs(v-last),dLow=std::abs(low-lastLow);last=v;lastLow=low;
+                // A new pedal may be louder: both settled ends set the normal slope.
+                const bool ended=k>=settle+after*3/4;
+                if((k>=settle/2 && k<settle) || ended){normal=juce::jmax(normal,d);normalLow=juce::jmax(normalLow,dLow);}
+                if(k>=settle/2 && k<settle)level=juce::jmax(level,std::abs(v));
+                if(k>=settle && !ended){step=juce::jmax(step,d);stepLow=juce::jmax(stepLow,dLow);}
+                if(ended)tail=juce::jmax(tail,std::abs(v));
+            }
+        }
+        if(step>1.5f*normal || stepLow>1.5f*normalLow)
+            throw std::runtime_error("A parallel PRE edit clicked: kind "+std::to_string(kind)+", rate "+std::to_string(int(rate))+", block "+std::to_string(frames)
+                                     +", step "+std::to_string(step)+"/"+std::to_string(normal)+", LOW "+std::to_string(stepLow)+"/"+std::to_string(normalLow));
+        require(tail>.3f*level,"PRE did not return after a parallel edit");
+    }
+    std::cout<<"PASS PRE parallel edits: model, order and routing changes fade through silence, LOW tap included\n";
+}
 inline void parallelPaths() {
     using namespace spectralforge;
     PedalBoardDSP board;board.prepare({48000,256,2});
@@ -111,7 +153,7 @@ inline void parallelPaths() {
 }
 inline void run() {
     using namespace spectralforge;
-    tenInSeries();parallelPaths();
+    tenInSeries();parallelPaths();parallelEdits();
     // Exercise every connected control, not just one representative per family.
     // Conditional controls are tested in the route where they actually operate.
     int audited=0,unavailable=0,unresponsive=0;

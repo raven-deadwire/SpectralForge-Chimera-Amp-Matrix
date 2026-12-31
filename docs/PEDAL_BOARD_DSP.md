@@ -96,7 +96,9 @@ and pedal order.
   mode the boost step checks position 5 if the extension is untouched and
   position 10 otherwise. It requires an empty, unreserved target and the usual boost checks.
 
-Stop playback before changing models, order, routing or the LOW tap when possible.
+In PARALLEL, a change of model, order or routing fades the board out over
+5 ms, waits for the new delays to fill and fades back in. The gap is the board
+latency plus 10 ms. Stop playback before changing models, order, routing or the LOW tap when possible.
 Smoothing continuous controls and bypass does not guarantee click-free structural
 edits. Buffers, delay storage and all ten DSP owners are prepared in advance.
 
