@@ -71,7 +71,7 @@ inline void checkGrid(const Models& models,const spectralforge::pedalStudio::Bay
     const auto wide=[&](int i){return (models[size_t(i)]==43 || models[size_t(i)]==51) && models[size_t(opposite(i))]==0;};
     int powers=0;
     for(int i=0;i<pedalBoardCapacity;++i)if(wide(i))++powers;
-    int used=0,right=50;
+    int used=0,left=1130;
     for(int i=0;i<pedalBoardCapacity;++i) {
         const auto slot=slots[size_t(i)];
         const auto expected=expectedRows(i,models[size_t(i)],models[size_t(opposite(i))]);
@@ -82,9 +82,9 @@ inline void checkGrid(const Models& models,const spectralforge::pedalStudio::Bay
         if(i>=pedalParallelSplit)continue;
         const auto lower=slots[size_t(opposite(i))];
         const auto col=slot.isEmpty()?lower:slot;
-        require(col.getX()>=right+10 && col.getRight()<=1120 && !col.isEmpty(),
+        require(col.getRight()<=left-10 && col.getX()>=60 && !col.isEmpty(),
                 "PRE column order, gap or rail bounds changed");
-        right=col.getRight();
+        left=col.getX();
         if(!slot.isEmpty() && !lower.isEmpty())require(slot.getX()==lower.getX() && slot.getWidth()==lower.getWidth(),
                 "PRE rows do not share a column");
         if(wide(i) || wide(opposite(i))) {
@@ -110,7 +110,7 @@ inline void checkArrangements() {
         require(workspace.contains(cell) && !cell.isEmpty(),"Empty cell outside the board");
         require(cell.getX()==shell(opposite(i)).getX() && cell.getWidth()==shell(opposite(i)).getWidth(),
                 "Top and bottom slots do not share their column");
-        if(i%pedalParallelSplit)require(shell(i-1).getRight()<=cell.getX(),"Columns out of order");
+        if(i%pedalParallelSplit)require(cell.getRight()<=shell(i-1).getX(),"Columns do not run from right to left");
     }
     // Exhaust every occupancy pattern, including previously saved dense boards
     // and a free slot away from the rocker. Never stretch a row to six cells.
@@ -720,7 +720,7 @@ inline void run(const juce::File& directory) {
                 const auto other=board->studioSlotBounds(j);
                 require(i==j || !cell.intersects(other),"Studio layout hides another pedal under a treadle");
                 require(!other.intersects(detail.getBounds()),"Studio detail action covers a pedal");
-                if(j<i && i/5==j/5)require(other.getRight()<=cell.getX(),"Pedal order reversed inside a path");
+                if(j<i && i/5==j/5)require(other.isEmpty() || cell.getRight()<=other.getX(),"Pedals do not run from right to left inside a path");
             }
             for(auto* control:checkPhysicalCard(*board,i,owner,model))if(control->isEnabled())reachable(control);
         }
@@ -906,6 +906,17 @@ inline void run(const juce::File& directory) {
         juce::Desktop::setMousePosition({5,5});settle(40);
         signalPathTests::capture(editor,directory,name);
     };
+    // < and > move a pedal the way they point: towards slot 10 and slot 1.
+    for(const bool right:{false,true}) {
+        auto shifted=order;std::swap(shifted[2],shifted[right?1:3]);
+        const int from=board->studioSlotBounds(2).getCentreX(),to=board->studioSlotBounds(right?1:3).getCentreX();
+        require(right?to>from:to<from,"Neighbouring slots are on the wrong side");
+        press(right?"boardRightAt2":"boardLeftAt2");
+        require(p.pedalBoardState().order==shifted,"A move button does not match its direction");
+        press("boardUndo");require(p.pedalBoardState().order==order,"A move button was not a single undo step");
+    }
+    require(!find<juce::Button>(*board,"boardRightAt0")->isEnabled() && find<juce::Button>(*board,"boardLeftAt0")->isEnabled(),
+            "Slot 1 must only move to the left");
     choose(1,15);checkCards();
     const auto untouched=signalPathTests::values(p);
     auto* occupied=find<PedalSelector>(*board,"boardModelAt1");
@@ -937,7 +948,7 @@ inline void run(const juce::File& directory) {
     press("boardPage2");checkCards(5);selectStudioView(editor,!editor.isStudio());settle(60);checkCards();
     require(signalPathTests::values(p)==parallelState,"Mixer changed a two-row pedal or exposed its covered cell");
     // The top lane's fourth slot is reserved by the lower rocker. Inserting
-    // the pedal on its right at the left must leave that empty owner in place.
+    // the pedal on its left at the right must leave that empty owner in place.
     auto skipped=order;std::swap(skipped[2],skipped[4]);
     require(pedalMenuTests::dragPedal(*board,4,board->dragHandleBounds(2).getCentre())==2
             && p.pedalBoardState().order==skipped,"Insertion displaced a covered owner");
