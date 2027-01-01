@@ -93,6 +93,7 @@ AMP 12개, PRE 27개, POST 14개의 이름이 바뀌었습니다. 이름만 바�
 - CREATIVE에 팩토리 프리셋 19개가 생겼고 슬롯별로 파일 저장, 불러오기, 되돌리기를 할 수 있습니다.
 - SYNTH에 EASY 화면이 생겼습니다.
 - ROOM + SPACE에서 룸 크기를 프리셋으로 고를 수 있습니다.
+- 튜너를 열면 어느 화면에서든 위쪽 작은 제목이 TUNER로 나옵니다. 전에는 다른 화면의 제목이 나오거나 제목이 숨겨졌습니다.
 - SYNTH REC: 오디오 처리가 녹음 버퍼를 쓰는 동안 그 버퍼가 해제될 수 있던 문제를 고쳤습니다([기록](SYNTH_INPUT_CAPTURE.md)).
 
 기록: [PEDAL_BOARD_DSP.md](PEDAL_BOARD_DSP.md), [POST_FOUR_SLOTS.md](POST_FOUR_SLOTS.md), [CREATIVE_PAGE.md](CREATIVE_PAGE.md), [SYNTH_PAGE.md](SYNTH_PAGE.md), [CAB_LAYOUT_V3.md](CAB_LAYOUT_V3.md).

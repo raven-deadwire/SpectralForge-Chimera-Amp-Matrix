@@ -37,6 +37,9 @@ layout and routing were not checked by ear or in a DAW.
 and the automatic key hears the lowest bass octave (from A0). Projects that
 use either can settle on a different key than before.
 
+**Tuner heading:** the small heading above the page now reads TUNER while the
+tuner is open. It used to name another page or was hidden.
+
 Known limits:
 
 - No real guitar or bass DI listening and no real DAW or audio-device
