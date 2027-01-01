@@ -12,17 +12,18 @@ inline void headingFollowsTuner(const juce::File& directory){
     auto editor=std::make_unique<ChimeraEditor>(*p);editor->addToDesktop(juce::ComponentPeer::windowIsTemporary);editor->setVisible(true);settle(100);
     auto* heading=find<juce::Label>(*editor,"pageHeading");require(heading,"Page heading missing");
     auto* tuner=find<juce::TextButton>(*editor,"tunerOpen");require(tuner,"Tuner dock entry missing");
+    auto* workspace=find<PrecisionTunerPanel>(*editor,"precisionTuner");require(workspace,"Tuner workspace missing");
     for(const auto* page:{"path.cab","path.head","path.pre","path.post","path.synth","path.creative","path.tone.eq","path.final.eq","path.dynamics"}){
         const auto check=[&](bool ok,const juce::String& message){require(ok,(message+" / "+page).toRawUTF8());};
         auto* entry=find<juce::TextButton>(*editor,page);check(entry&&entry->isShowing(),"Page entry missing");
         signalPathTests::click(*entry);settle(60);
         const auto own=heading->getText();const bool shown=heading->isVisible();
         signalPathTests::click(*tuner);settle(60);
-        check(find(*editor,"precisionTuner")->isShowing(),"Tuner did not open");
+        check(workspace->isShowing(),"Tuner did not open");
         check(heading->isShowing()&&heading->getText()=="TUNER","Heading does not name the open tuner: \""+heading->getText()+"\"");
         if(juce::String(page)=="path.dynamics")signalPathTests::capture(*editor,directory,"precision-from-dynamics");
         signalPathTests::click(*tuner);settle(60);
-        check(!find(*editor,"precisionTuner")->isShowing(),"Tuner did not close");
+        check(!workspace->isShowing(),"Tuner did not close");
         check(heading->isVisible()==shown&&(!shown||heading->getText()==own),"Heading did not return after the tuner closed");
     }
     std::cout<<"PASS page heading names the tuner over nine pages and returns afterwards\n";
