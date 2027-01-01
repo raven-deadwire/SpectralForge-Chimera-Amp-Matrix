@@ -260,6 +260,10 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         balance.setText("A  "+juce::String(100-b)+"%    /    "+juce::String(b)+"%  B",juce::dontSendNotification);
     }
     juce::TextButton firstPage{"1 - 5"},secondPage{"6 - 10"};
+    // < and > move a pedal the way they point. Studio rows run right to left,
+    // the compact cards left to right.
+    int step(bool right) const noexcept {return right==studio?-1:1;}
+    bool canMove(int position,bool right) const noexcept {return juce::isPositiveAndBelow(position+step(right),capacity);}
     bool displayed(int position) const noexcept {return studio || (position>=pageStart && position<pageStart+pageSize);}
     void followOwner(int owner,const spectralforge::PedalBoardState& state) {
         for(int i=0;i<capacity;++i)if(state.order[size_t(i)]==owner){pageStart=(i/pageSize)*pageSize;return;}
@@ -578,7 +582,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             if(studio)card.bypass.setVisible(visible && model!=0);
             if(studio && !model)for(auto* button:{&card.left,&card.right,&card.copy,&card.detail,&card.remove})button->setVisible(false);
             card.model.setEnabled(!reserved);
-            card.left.setEnabled(position>0);card.right.setEnabled(position+1<capacity);
+            card.left.setEnabled(canMove(position,false));card.right.setEnabled(canMove(position,true));
             card.copy.setEnabled(spectralforge::pedalStudio::copyTarget(state,model)>=0);
             card.detail.setEnabled(model!=0);
             // Compressor pedals keep their knobs on the card; DETAIL adds the spectrum.
@@ -661,7 +665,7 @@ public:
         compressorStatus.setColour(juce::Label::textColourId,juce::Colour(0xffc4b28e));
         serial.setComponentID("boardSerial");parallel.setComponentID("boardParallel");
         addChildComponent(serial);addChildComponent(parallel);
-        serial.setTooltip("Feed slots 1 through 10 into the rig in order.");
+        serial.setTooltip("Feed slots 1 through 10 into the rig in order. In Studio each row runs from right to left, like a pedalboard.");
         parallel.setTooltip("Split the input into two independent chains, A (1-5) and B (6-10), then blend before the rigs.");
         serial.onClick=[this]{processor.setPedalParallel(false);refresh();};
         parallel.onClick=[this]{processor.setPedalParallel(true);refresh();};
@@ -714,8 +718,8 @@ public:
             card.left.setComponentID("boardLeftAt"+juce::String(position));
             card.right.setComponentID("boardRightAt"+juce::String(position));
             card.model.onChange=[this,position]{auto& c=cards[(size_t)position];c.model.acceptSelection();if(!syncing&&c.owner>=0)replaceModel(position,c.model.getSelectedId()-1);};
-            card.left.onClick=[this,position]{move(cards[size_t(position)].owner,-1);};
-            card.right.onClick=[this,position]{move(cards[size_t(position)].owner,1);};
+            card.left.onClick=[this,position]{move(cards[size_t(position)].owner,step(false));};
+            card.right.onClick=[this,position]{move(cards[size_t(position)].owner,step(true));};
             card.copy.onClick=[this,position]{duplicate(cards[(size_t)position].owner);};
             card.remove.onClick=[this,position]{processor.setPedalModel(cards[(size_t)position].owner,0);refresh();};
             card.detail.onClick=[this,position]{showDetails(cards[(size_t)position].owner);};
@@ -1060,6 +1064,7 @@ private:
     void routes(juce::Graphics& g) const {
         using namespace spectralforge::pedalStudio;
         const juce::Colour gold(0xffe8bd76),blue(0xff81d4f0);
+        constexpr int inlet=1150,outlet=29; // each row runs right to left
         const auto line=[&](juce::Path path,juce::Colour ink) {
             path=path.createPathWithRoundedCorners(8.f);
             for(int w:{7,4,2}) {
@@ -1075,8 +1080,8 @@ private:
         };
         g.setFont(juce::FontOptions(13.f,juce::Font::bold));
         g.setColour(gold);
-        g.drawText(parallelMode?"IN    /    SPLIT      A   01-05      +      B   06-10      /    BLEND    /    RIG"
-                               :"IN      /      01-05      /      06-10      /      RIG",471,9,500,37,juce::Justification::centred);
+        g.drawText(parallelMode?"RIG    <    BLEND    <    A   05-01      +      B   10-06    <    SPLIT    <    IN"
+                               :"RIG      <      10-06      <      05-01      <      IN",471,9,500,37,juce::Justification::centred);
         for(int row=0;row<2;++row) {
             const auto ink=row && parallelMode?blue:gold;
             const int y=shell(row*pageSize).getCentreY();
@@ -1084,13 +1089,13 @@ private:
             line(rail,ink);
             for(int col=0;col<pageSize;++col) {
                 const auto face=studioFaceBounds(row*pageSize+col);
-                if(!face.isEmpty())arrow(face.getX()-6,y,1,ink);
+                if(!face.isEmpty())arrow(face.getRight()+6,y,-1,ink);
             }
-            arrow(1129,y,1,ink);
+            arrow(50,y,-1,ink);
             for(int x:{29,1150}) {
                 g.setColour(juce::Colour(0xff151311));g.fillEllipse(float(x-14),float(y-14),28,28);
                 g.setColour(ink);g.drawEllipse(float(x-14),float(y-14),28,28,1.5f);
-                const auto* text=parallelMode?(row?"B":"A"):x==29?(row?"6":"IN"):(row?"RIG":"5");
+                const auto* text=parallelMode?(row?"B":"A"):x==inlet?(row?"6":"IN"):(row?"RIG":"5");
                 g.drawText(text,x-14,y-11,28,22,juce::Justification::centred);
             }
         }
@@ -1104,14 +1109,14 @@ private:
                 }
                 g.setColour(juce::Colour(0xff141619));g.fillRoundedRectangle(float(x-24),307,48,44,5);
                 g.setColour(juce::Colour(0xffeee4d4));
-                g.drawText(x==29?"IN":"MIX",x-26,309,52,20,juce::Justification::centred);
-                g.setColour(gold);g.drawText(x==29?"SPLIT":"RIG",x-26,329,52,19,juce::Justification::centred);
+                g.drawText(x==inlet?"IN":"MIX",x-26,309,52,20,juce::Justification::centred);
+                g.setColour(gold);g.drawText(x==inlet?"SPLIT":"RIG",x-26,329,52,19,juce::Justification::centred);
             }
         } else {
             juce::Path link;
-            link.startNewSubPath(1150,200);link.lineTo(1150,348);link.lineTo(29,348);link.lineTo(29,458);
+            link.startNewSubPath(outlet,200);link.lineTo(outlet,348);link.lineTo(inlet,348);link.lineTo(inlet,458);
             line(link,gold);
-            for(int x:{268,590,913})arrow(x,348,-1,gold);
+            for(int x:{266,589,911})arrow(x,348,1,gold);
         }
     }
     void paintStudio(juce::Graphics& g) {

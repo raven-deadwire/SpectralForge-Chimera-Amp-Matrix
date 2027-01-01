@@ -531,7 +531,7 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     lowAmpMix.setTooltip("Blend compressed LOW DI with the selected head/cab. 0% = DI; 100% = amp/cab. Head drive is fixed at 0 in Matrix LOW. IR capture phase is retained.");
     style(diVoice,10);diVoice.setText("DI / AMP",juce::dontSendNotification);add(diVoice);
     style(diNote,12);diNote.setText("HEAD DRIVE: 0 / COMP BEFORE BLEND",juce::dontSendNotification);add(diNote);
-    style(routingHelp); add(routingHelp); style(x1Label,11.f); style(x2Label,11.f);
+    style(routingHelp); add(routingHelp);routingHelp.setComponentID("pageHeading"); style(x1Label,11.f); style(x2Label,11.f);
     x1Label.setText("LOW / MID",juce::dontSendNotification); x2Label.setText("MID / HIGH",juce::dontSendNotification);
     add(x1Label); add(x2Label); setupSlider(x1,"LOW / MID"," Hz"); setupSlider(x2,"MID / HIGH"," Hz"); add(x1); add(x2);
     auto& state=p.parameters(); ma=std::make_unique<CA>(state,"mode",mode); syncOversamplingChoice();
@@ -1143,11 +1143,14 @@ void ChimeraEditor::updateModeUI()
         lane.header.setText(matrix ? (i==0 ? "01 / LOW" : i==1 ? "02 / MID" : "03 / HIGH") : "RIG "+juce::String(i+1),juce::dontSendNotification);
         if(!matrix) lane.range.setText("Full-range input",juce::dontSendNotification);
     }
-    mode.setVisible(true);routingHelp.setVisible(page!=4 && page!=5);dualType.setVisible(lastMode==1);dualLabel.setVisible(lastMode==1 && page==0);
+    mode.setVisible(true);routingHelp.setVisible(tunerViewOpen || (page!=4 && page!=5));dualType.setVisible(lastMode==1);dualLabel.setVisible(lastMode==1 && page==0);
     dualBlend.setVisible(lastMode==1 && !lastDualCross && page==0);dualFrequency.setVisible(lastMode==1 && lastDualCross && page==0);
     dualLabel.setText(lastDualCross ? "LOW / HIGH CROSSOVER" : "RIG 1 : RIG 2",juce::dontSendNotification);
     tunerOn.setVisible(false);tunerMute.setVisible(false);globalSliders[5].setVisible(false);
-    if(page!=2)routingHelp.setText(page==5 ? "CREATIVE / FOUR SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? (showingDynamics?"DYNAMICS":selectedEQBank==0?"TONE EQ / BEFORE POST":"FINAL EQ / AFTER POST") : page==1 ? "PEDALBOARD / SHARED INPUT" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
+    // The tuner covers every page, so the heading names it. POST writes its own
+    // rack position in showRackRows() while the tuner is closed.
+    if(tunerViewOpen)routingHelp.setText("TUNER",juce::dontSendNotification);
+    else if(page!=2)routingHelp.setText(page==5 ? "CREATIVE / FOUR SLOTS, FOUR PLACEMENTS" : page==4 ? "SYNTH / GUITAR + MIDI" : page==3 ? (showingDynamics?"DYNAMICS":selectedEQBank==0?"TONE EQ / BEFORE POST":"FINAL EQ / AFTER POST") : page==1 ? "PEDALBOARD / SHARED INPUT" : matrix ? "LR4 / 24 dB per octave" : lastMode==0 ? "ONE FULL-RANGE RIG" : lastDualCross ? "LR4 / 24 dB per octave" : "FULL-RANGE BLEND",juce::dontSendNotification);
     precisionTuner->setVisible(tunerViewOpen);if(tunerViewOpen)precisionTuner->toFront(false);
     tunerOpen.setToggleState(tunerViewOpen,juce::dontSendNotification);
     tunerOpen.getProperties().set("utilityActive",tunerViewOpen);

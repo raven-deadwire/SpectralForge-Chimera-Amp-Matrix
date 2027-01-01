@@ -81,8 +81,10 @@ and pedal order.
 
 ## Routing and editing
 
-- **SERIAL** is the default. The signal runs left to right across the top row
-  (1–5), then from slot 5 to slot 6 and left to right across the bottom row (6–10).
+- **SERIAL** is the default. In Studio the signal runs right to left, as
+  on a real pedalboard: IN is at the top right, 1–5 cross the top row, then 5
+  returns to 6 on the right and 6–10 cross the bottom row to RIG. The compact
+  layout lists the slots left to right.
   Moving a pedal inserts it at the destination and shifts the intervening pedals.
 - **PARALLEL** sends the same PRE input to two fixed chains. A runs through 1–5
   and B through 6–10. Dragging within a row inserts the pedal at the destination.

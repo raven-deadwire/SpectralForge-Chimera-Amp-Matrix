@@ -377,8 +377,11 @@ inline Layout layout(int model,bool compact=false) {
     return l;
 }
 
+// As on a real pedalboard, and as printed on the cases (INPUT on the right,
+// OUTPUT on the left), each row runs from right to left. Slot 1 is at the top
+// right. Only the drawing is mirrored: positions and processing order are not.
 inline Bounds shell(int position) noexcept {
-    return {60+215*(position%5),64+288*(position/5),200,242};
+    return {60+215*(pedalParallelSplit-1-position%pedalParallelSplit),64+288*(position/pedalParallelSplit),200,242};
 }
 
 // Never create a sixth column. A free cell on the opposite rail is
@@ -399,14 +402,16 @@ inline Bays arrange(const std::array<int,pedalBoardCapacity>& models) {
     const int gap=count?12:15;
     constexpr int deckWidths[]{0,wideDeckWidth,256,226,210,202};
     const int deck=deckWidths[count];
-    int x=shell(0).getX(),remaining=pedalParallelSplit-count;
-    int available=shell(pedalParallelSplit-1).getRight()-x-gap*(pedalParallelSplit-1)-count*deck;
-    for(int col=0;col<pedalParallelSplit;++col) {
+    int x=shell(pedalParallelSplit-1).getX(),remaining=pedalParallelSplit-count;
+    int available=shell(0).getRight()-x-gap*(pedalParallelSplit-1)-count*deck;
+    // Place the columns from the left edge, which holds the last slot of a row.
+    for(int place=0;place<pedalParallelSplit;++place) {
+        const int col=pedalParallelSplit-1-place;
         int w=deck;
         if(!wide[size_t(col)]) {
             w=available/remaining;available-=w;--remaining;
         } else if(count==pedalParallelSplit) {
-            w=deck+(col<available?1:0);
+            w=deck+(place<available?1:0);
         }
         for(int i:{col,across(col)}) {
             const int here=models[size_t(i)],other=models[size_t(across(i))];

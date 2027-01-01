@@ -70,6 +70,7 @@ AMP 12개, PRE 27개, POST 14개의 이름이 바뀌었습니다. 이름만 바�
 ### PRE 페달보드
 
 - **5슬롯에서 10슬롯으로** 늘었습니다. SERIAL은 1–10번을 차례로 지나고, PARALLEL은 같은 입력을 A(1–5)와 B(6–10)에 보내 지연을 맞춘 뒤 A / B 비율로 섞습니다. 비율은 자동화할 수 있습니다.
+- Studio 화면의 보드는 실제 페달보드처럼 **오른쪽에서 왼쪽으로** 흐릅니다. IN은 오른쪽 위, RIG는 왼쪽 아래입니다. 슬롯 번호와 처리 순서는 그대로입니다. 컴팩트 화면은 왼쪽부터 1번입니다.
 - 페달 51종이 각각의 케이스와 조작부를 갖습니다. REPLACE로 모델을 바꾸고, 그림을 끌어 옮기고, 노브를 더블클릭해 숫자를 입력합니다.
 - Manual Wah, Power Wah, Q 535, Red Arc는 위아래 두 칸을 씁니다.
 - Matrix LOW 탭은 0–10 어느 위치에서나 고를 수 있습니다. PARALLEL에서는 1–5가 A, 6–9가 B, 10이 합친 신호입니다.
@@ -93,6 +94,7 @@ AMP 12개, PRE 27개, POST 14개의 이름이 바뀌었습니다. 이름만 바�
 - CREATIVE에 팩토리 프리셋 19개가 생겼고 슬롯별로 파일 저장, 불러오기, 되돌리기를 할 수 있습니다.
 - SYNTH에 EASY 화면이 생겼습니다.
 - ROOM + SPACE에서 룸 크기를 프리셋으로 고를 수 있습니다.
+- 튜너를 열면 어느 화면에서든 위쪽 작은 제목이 TUNER로 나옵니다. 전에는 다른 화면의 제목이 나오거나 제목이 숨겨졌습니다.
 - SYNTH REC: 오디오 처리가 녹음 버퍼를 쓰는 동안 그 버퍼가 해제될 수 있던 문제를 고쳤습니다([기록](SYNTH_INPUT_CAPTURE.md)).
 
 기록: [PEDAL_BOARD_DSP.md](PEDAL_BOARD_DSP.md), [POST_FOUR_SLOTS.md](POST_FOUR_SLOTS.md), [CREATIVE_PAGE.md](CREATIVE_PAGE.md), [SYNTH_PAGE.md](SYNTH_PAGE.md), [CAB_LAYOUT_V3.md](CAB_LAYOUT_V3.md).

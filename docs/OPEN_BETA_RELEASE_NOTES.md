@@ -19,7 +19,8 @@ generated tones up to 5 kHz; not checked by ear or in a DAW.
 
 **New Studio layout:** eight tabs cover PRE, HEAD, CAB, DYNAMICS, POST,
 FINAL EQ, CREATIVE and SYNTH. PRE has ten slots, in series or as two
-parallel paths of five. POST adds two parallel rack cases, and MIXER opens
+parallel paths of five. Its Studio board runs right to left like a real pedalboard,
+with IN at the top right. POST adds two parallel rack cases, and MIXER opens
 a console with rig faders, limiter and loudness readings. Bass 8×10, 19
 CREATIVE presets and a SYNTH Easy view are new.
 
@@ -36,6 +37,9 @@ layout and routing were not checked by ear or in a DAW.
 **POST reverb key:** a key taken from MIDI now tracks held notes per channel,
 and the automatic key hears the lowest bass octave (from A0). Projects that
 use either can settle on a different key than before.
+
+**Tuner heading:** the small heading above the page now reads TUNER while the
+tuner is open. It used to name another page or was hidden.
 
 Known limits:
 
