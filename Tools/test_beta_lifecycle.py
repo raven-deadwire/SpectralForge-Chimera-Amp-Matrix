@@ -148,12 +148,12 @@ class BetaLifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unset"):
             beta_lifecycle.validate_metadata(pending, self.root, SHA, publication=True, now=self.now)
 
-    def test_committed_1_7_0_beta1_approval_is_distinct_from_earlier_betas(self):
+    def test_committed_1_8_0_beta1_approval_is_distinct_from_earlier_betas(self):
         source = Path(__file__).resolve().parents[1]
         policy = json.loads((source / beta_lifecycle.POLICY_PATH).read_text())
-        self.assertEqual((source / "VERSION").read_text().strip(), "1.7.0")
+        self.assertEqual((source / "VERSION").read_text().strip(), "1.8.0")
         self.assertEqual((source / "RELEASE_CHANNEL").read_text().strip(), "beta.1")
-        self.assertEqual(policy["version"], "1.7.0-beta.1")
+        self.assertEqual(policy["version"], "1.8.0-beta.1")
         self.assertEqual(policy["expires_at_utc"], "2027-12-31T14:59:00Z")
         self.assertIs(policy["expiry_approved"], True)
         metadata = beta_lifecycle.configure_metadata(source, SHA, now=self.now)
@@ -169,10 +169,10 @@ class BetaLifecycleTests(unittest.TestCase):
         old = beta_lifecycle.build_metadata(source, SHA, "2027-08-31T14:59:00Z", self.now)
         with self.assertRaises(ValueError):
             beta_lifecycle.validate_metadata({**metadata, **old}, source, SHA, now=self.now)
-        # The published 1.6.0-beta.1 policy cannot configure the 1.7.0-beta.1 source.
-        (self.root / "VERSION").write_text("1.7.0\n", encoding="utf-8")
+        # The published 1.7.0-beta.1 policy cannot configure the 1.8.0-beta.1 source.
+        (self.root / "VERSION").write_text("1.8.0\n", encoding="utf-8")
         (self.root / "RELEASE_CHANNEL").write_text("beta.1\n", encoding="utf-8")
-        self.policy(version="1.6.0-beta.1", expires_at_utc="2027-08-31T14:59:00Z", expiry_approved=True)
+        self.policy(version="1.7.0-beta.1", expires_at_utc="2027-08-31T14:59:00Z", expiry_approved=True)
         with self.assertRaisesRegex(ValueError, "version differs"):
             beta_lifecycle.configure_metadata(self.root, SHA, now=self.now)
 

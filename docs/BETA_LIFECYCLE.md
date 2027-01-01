@@ -1,14 +1,30 @@
 # Beta lifecycle — published policy and SETTINGS development
 
-## Studio preview on this branch (2026-12-31 KST)
+## Approved next version: 1.8.0-beta.1 (2027-01-01 KST)
 
-The approved preview deadline is **2027-12-31 23:59:00 KST**,
-`2027-12-31T14:59:00Z` (Unix `1830265140`, inclusive). The 14-day warning
-starts on 2027-12-17 at 23:59 KST. Running instances retain audio until
-closed. Newly opened expired instances preserve state with output muted.
-The installed build ID distinguishes this preview from the published
-1.7.0-beta.1 binaries, which retain their August deadline. The extension
-applies to new builds of this branch. Publication requires a separate decision.
+Asked for the expiry of the next version, the owner chose **2027-12-31 23:59
+KST** for 1.8.0-beta.1. `VERSION` (1.8.0) and
+`Validation/beta-lifecycle-policy.json` now name 1.8.0-beta.1;
+`RELEASE_CHANNEL` stays beta.1. The tester secret is unchanged, so issued
+tester codes keep lifting the expiry.
+
+| Policy field | Approved 1.8.0-beta.1 value |
+| --- | --- |
+| Product / package version | `1.8.0` / `1.8.0-beta.1` |
+| UTC expiry (inclusive) | `2027-12-31T14:59:00Z` |
+| Korea expiry | `2027-12-31 23:59:00 KST (UTC+09:00)` |
+| Unix expiry | `1830265140` |
+| Approval | `expiry_approved: true` |
+| Advance warning | `1209600` seconds (14 days), from 2027-12-17 23:59 KST |
+
+The date is approved for this version only, and is not a release approval.
+Publication requires a separate decision. The lifecycle P0 checks
+(running-instance expiry, relaunch, update from 1.7.0-beta.1 with
+projects/IRs) and every existing release gate still apply to the exact
+1.8.0-beta.1 source and packages ([candidate](RELEASE_1_8_0_CANDIDATE.md)).
+Test builds made from main between the two versions are labelled 1.7.0-beta.1
+and carry the same December date; their build ID tells them apart from the
+published 1.7.0-beta.1, which keeps 2027-08-31 23:59 KST.
 
 ## Historical public baseline (2026-10-18 KST)
 

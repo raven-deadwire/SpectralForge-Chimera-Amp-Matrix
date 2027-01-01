@@ -1,7 +1,7 @@
 # SpectralForge Chimera | Installation
 
-The Studio preview on this branch expires **2027-12-31 23:59:00 KST**
-(2027-12-31T14:59:00Z). Warnings begin 14 days earlier. Check the build ID
+This source is **1.8.0-beta.1**, not yet published. It expires
+**2027-12-31 23:59:00 KST** (2027-12-31T14:59:00Z). Warnings begin 14 days earlier. Check the build ID
 in SETTINGS to identify your installation.
 
 The [published 1.7.0-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.7.0-beta.1)
@@ -9,7 +9,7 @@ retains its original **2027-08-31 23:59:00 KST** deadline. Install the new
 build to use the extended deadline. Back up your sessions before updating.
 
 Read the matching `BETA_LIFECYCLE.txt` before installation; SETTINGS shows the
-installed build identity and expiry. The approved preview deadline applies to this branch only.
+installed build identity and expiry. The approved deadline applies to 1.8.0-beta.1 only.
 At/after expiry new instances are muted; active instances keep processing until
 closed. Projects, presets, automation and personal/embedded IR state remain
 loadable/saveable. Close the DAW to update, then reopen the preserved project.
@@ -44,7 +44,7 @@ The platform/architecture requirements below are release-supported values. CPU a
 
 ## Windows 10/11 · x64
 
-For the Studio preview run `SpectralForge-Chimera-update-<build-id>-win64-Setup.exe`.
+For the test build run `SpectralForge-Chimera-update-<build-id>-win64-Setup.exe`.
 For the public build run `SpectralForge-Chimera-1.7.0-beta.1-win64-Setup.exe`.
 Select VST3, standalone and optional reference tools. Setup requires administrator privileges for the standard VST3 folder.
 

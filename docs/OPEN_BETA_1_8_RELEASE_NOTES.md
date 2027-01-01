@@ -1,10 +1,10 @@
-# 다음 공개 베타 릴리스 노트 — 초안
+# SpectralForge Chimera — Open Beta 1.8
 
-**아직 공개되지 않은 변경을 모아 두는 초안입니다.** 공개된 1.7.0-beta.1(2026-12-05)의 노트([OPEN_BETA_1_7_RELEASE_NOTES.md](OPEN_BETA_1_7_RELEASE_NOTES.md), [OPEN_BETA_RELEASE_NOTES.md](OPEN_BETA_RELEASE_NOTES.md))는 그 릴리스를 설명하므로 고치지 않습니다. 다음 버전의 번호, 만료일, 공개 여부는 정해지지 않았고 이 문서가 정하지 않습니다. 다음 버전의 노트를 쓸 때 아래 항목을 옮기고 이 파일을 지웁니다.
+**Version 1.8.0-beta.1 · Windows / macOS / Linux · 공개 준비 중**
 
-여기에는 1.7.0-beta.1 이후 main에 들어간 변경 가운데 이 문서에 적어 달라고 요청된 것만 있습니다. 그 뒤의 모든 변경을 모은 목록이 아닙니다.
+공개된 1.7.0-beta.1(2026-12-06 KST) 이후 main에 통합된 작업을 묶은 베타입니다. 만료일은 **2027-12-31 23:59 KST**입니다. 아직 공개되지 않았습니다. 이 소스 그대로의 Windows·macOS·Linux 자동 검증을 통과하고, 아래 알려진 한계를 공개한 상태로 소유자가 공개를 승인해야 공개됩니다([후보 기록](RELEASE_1_8_0_CANDIDATE.md)).
 
-캐비넷 파일 IR 항목을 뺀 나머지는 [PR 429](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/pull/429)의 내용입니다. 이 문서는 그 PR이 main에 머지된 뒤에 유효합니다.
+선택 가능 모델은 1.7.0-beta.1과 같은 138개입니다(AMP 36, PRE 51, POST 39, CREATIVE 9, SYNTH 3). 새 파라미터는 모두 기존 파라미터 뒤에 추가되어 기존 파라미터의 ID·순서·기본값은 그대로입니다. 자동 시험은 실제 악기 DI·DAW·청음 검증을 대신하지 않습니다.
 
 ## 기존 프로젝트에 영향이 있는 변경
 
@@ -47,6 +47,13 @@ AMP 12개, PRE 27개, POST 14개의 이름이 바뀌었습니다. 이름만 바�
 | POST 모듈레이션 | Classic Chorus → Azure Chorus, Throb Vibe → Lunar Vibe, Ring Bell → Ring Forge |
 | POST 딜레이 / 리버브 | Precision Delay → Vector 229, Tape Echo → Orbit 201, Analog Echo → Memory Trail, Studio Plate → Steel 140, Concert Hall → Hall 224 |
 
+### POST 리버브의 자동 KEY
+
+저장된 값은 그대로지만, 리버브의 KEY를 MIDI나 연주에서 찾도록 켠 프로젝트는 잡히는 키가 달라질 수 있습니다.
+
+- **MIDI에서:** 누르고 있는 음을 채널별로 구분합니다. 여러 채널에서 같은 음을 누를 때 한 채널의 노트 오프가 다른 채널의 음을 놓지 않습니다([기록](POST_REVERB_KEY_MIDI.md)).
+- **연주에서(AUTO):** 가장 낮은 음을 A1(55 Hz)이 아니라 A0(27.5 Hz)부터 듣습니다. 베이스의 낮은 E와 5현의 낮은 B가 기음으로 잡힙니다([기록](POST_REVERB_KEY_AUTO.md)).
+
 ### 이전 프로젝트와 되돌리기
 
 - 5슬롯 PRE 보드를 쓰던 프로젝트는 6–10번이 빈 SERIAL로 열리고 순서와 지연이 그대로입니다. 보드 도입 전 프로젝트는 보드를 켜거나 편집할 때까지 예전 PRE로 동작합니다.
@@ -86,51 +93,22 @@ AMP 12개, PRE 27개, POST 14개의 이름이 바뀌었습니다. 이름만 바�
 - CREATIVE에 팩토리 프리셋 19개가 생겼고 슬롯별로 파일 저장, 불러오기, 되돌리기를 할 수 있습니다.
 - SYNTH에 EASY 화면이 생겼습니다.
 - ROOM + SPACE에서 룸 크기를 프리셋으로 고를 수 있습니다.
+- SYNTH REC: 오디오 처리가 녹음 버퍼를 쓰는 동안 그 버퍼가 해제될 수 있던 문제를 고쳤습니다([기록](SYNTH_INPUT_CAPTURE.md)).
 
 기록: [PEDAL_BOARD_DSP.md](PEDAL_BOARD_DSP.md), [POST_FOUR_SLOTS.md](POST_FOUR_SLOTS.md), [CREATIVE_PAGE.md](CREATIVE_PAGE.md), [SYNTH_PAGE.md](SYNTH_PAGE.md), [CAB_LAYOUT_V3.md](CAB_LAYOUT_V3.md).
 
-## 알려진 한계에 더할 것
+## 알려진 한계
 
-- 위 레벨 변경은 생성한 신호(110 Hz–5 kHz 정현파 5개)로 쟀습니다. 44.1, 88.2, 96, 192 kHz에서 48 kHz 대비 0.15 dB 이내입니다. 실제 DAW에서 두 샘플레이트로 세션을 열어 듣는 확인은 하지 않았습니다.
+- 실제 기타·베이스 DI 청음과 실제 DAW·오디오 장치 수용 시험은 하지 않았습니다.
+- 퍼블리셔 서명과 macOS 공증은 없습니다. 공개 조건은 아직 정해지지 않았습니다.
+- 파일 IR의 레벨 변경은 생성한 신호(110 Hz–5 kHz 정현파 5개)로 쟀습니다. 44.1, 88.2, 96, 192 kHz에서 48 kHz 대비 0.15 dB 이내입니다. 실제 DAW에서 두 샘플레이트로 세션을 열어 듣는 확인은 하지 않았습니다.
 - 5 kHz 위에서는 샘플레이트에 따른 음색 차이가 조금 남아 있습니다. 레벨만 맞췄습니다.
 - 176.4와 384 kHz는 재지 않았습니다.
 - **PARALLEL PRE에서 모델, 순서, 라우팅을 바꾸면 소리가 잠깐 끊깁니다.** 클릭을 막으려고 5 ms 동안 줄였다가 새 지연이 찬 뒤 다시 올립니다. 공백은 보드 지연에 10 ms를 더한 길이입니다. 48 kHz에서 일반 페달은 약 11 ms, 지연이 긴 옥타버가 있으면 약 53 ms입니다. SERIAL에서 바꿀 때는 이 페이드가 없어 클릭이 날 수 있습니다. 연주 중에는 바꾸지 않는 것이 좋습니다.
 - PRE와 POST에는 분기와 합류가 하나씩만 있습니다. 자유 배선이나 피드백 연결은 없습니다.
 - 새 화면과 병렬 라우팅은 자동 시험과 생성한 신호로만 확인했습니다. Studio One 등 실제 DAW, 오디오 장치, 청음 확인은 하지 않았습니다.
-- 매뉴얼의 화면 캡처 일부는 이전 화면입니다.
+- 네 슬롯을 모두 쓰는 POST는 CPU를 많이 씁니다. 공유 Linux 시험 기기 한 대에서 48 kHz / 64 샘플은 코어 하나의 약 84 %였고, 96 kHz / 128 샘플은 181–197 %로 실시간 처리를 넘었습니다.
+- 매뉴얼의 화면 캡처 일부는 이전 화면입니다. 새 독일어·한국어 문구의 원어민 검토가 남아 있습니다.
+- 1.7.0-beta.1 노트에 적힌 한계는 그대로입니다.
 
-## 다음 버전을 정할 때 확인할 것
-
-- PR 429는 `Validation/beta-lifecycle-policy.json`의 만료일을 2027-08-31에서 **2027-12-31 23:59 KST**로 바꾸지만 버전은 1.7.0-beta.1 그대로입니다. 공개된 1.7.0-beta.1의 만료일은 2027-08-31이므로, 다음 공개에는 새 버전 번호와 그 버전의 만료일 결정이 필요합니다.
-
-## 패키지에 들어가는 영문 노트(`OPEN_BETA_RELEASE_NOTES.md`)에 넣을 문단
-
-> **Changes the level of some saved projects:** a rig that plays a cabinet
-> file IR (the two factory IRs, or an IR you loaded) now plays at the same
-> level at every session sample rate. Until 1.7.0-beta.1 it was about 3 dB
-> louder at 96 kHz and about 0.5 dB quieter at 44.1 kHz than at 48 kHz. A
-> 48 kHz session is unchanged. A session at another rate changes level when
-> opened with this version: about -3.0 dB at 96 kHz, -2.6 dB at 88.2 kHz,
-> -6.0 dB at 192 kHz, and +0.5 to +0.6 dB at 44.1 kHz (up to 1 dB with some
-> loaded IRs). Saved values are not changed; OUTPUT LEVEL or the cabinet's
-> mic level restores the earlier loudness. Modelled cabinets, "Filters
-> only" and re-loaded cabinet exports are not affected. Measured with
-> generated tones up to 5 kHz; not checked by ear or in a DAW.
-
-> **New Studio layout:** eight tabs cover PRE, HEAD, CAB, DYNAMICS, POST,
-> FINAL EQ, CREATIVE and SYNTH. PRE has ten slots, in series or as two
-> parallel paths of five. POST adds two parallel rack cases, and MIXER opens
-> a console with rig faders, limiter and loudness readings. Bass 8×10, 19
-> CREATIVE presets and a SYNTH Easy view are new.
->
-> **Renamed models:** 12 amps, 27 PRE pedals and 14 POST units have new
-> display names. Saved model indices, parameter IDs and factory preset titles
-> are unchanged.
->
-> **Before you update:** back up your projects. Earlier projects open in
-> series with their original PRE order. A project saved in this version does
-> not keep its new routing when opened in 1.7.0-beta.1. Changing a model,
-> the order or the routing in parallel PRE briefly mutes the sound. The new
-> layout and routing were not checked by ear or in a DAW.
-
-이 문단들을 넣을 때, 현재 영문 노트의 "No change alters the sound of a saved project."와 한국어 노트의 "저장된 프로젝트의 소리를 바꾸는 변경은 없습니다."는 다음 버전에서는 사실이 아니므로 함께 고쳐야 합니다.
+실행하지 않은 검사는 통과로 보고하지 않습니다.
