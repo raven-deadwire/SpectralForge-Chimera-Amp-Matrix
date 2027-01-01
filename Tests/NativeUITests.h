@@ -1,10 +1,12 @@
 #include "EditorSurface.h"
 #pragma once
+#include "AmpDisplayNames.h"
 #include "GateUITests.h"
 #include "PluginEditor.h"
 #include "RigViewTestHelpers.h"
 #include "AmpNativeParameters.h"
 #include "PostNativeCatalog.h"
+#include "PostRackSurface.h"
 #include "RackEffectDetailPanel.h"
 #include "NativeMessageLoop.h"
 #include "PublicNameTests.h"
@@ -197,18 +199,258 @@ inline void lowOverview(ChimeraProcessor& processor,ChimeraEditor& editor,juce::
     }
     editor.setSize(1180,780);settle();
 }
+// Check the faceplate plans independently of the viewport and active slot.
+// The two ALL editor types have different canvases, each with fixed mounts.
+inline void checkPostLogoInk() {
+    using namespace spectralforge;
+    struct Sample { int section,model; juce::uint32 compact,expanded; };
+    constexpr Sample samples[] {
+        {0,0,0xff183c62,0xff244365}, // Console VCA
+        {1,3,0xfff2ac62,0xffe89659}, // Discrete Lift
+        {2,0,0xffe3e0d7,0xffe0dfd6}  // Console Four
+    };
+    for(const auto& s:samples) {
+        const auto face=outboard::layout(s.section,s.model);
+        const auto name=juce::String::fromUTF8(postNativeModel(s.section,s.model).name);
+        for(bool expanded:{false,true}) {
+            const auto area=(expanded?face.title:postHardware::stripFor(s.section+7,s.model).title).withZeroOrigin();
+            const auto bounds=area.toFloat();
+            juce::Image actual(juce::Image::ARGB,area.getWidth(),area.getHeight(),true);
+            auto expected=actual.createCopy();
+            {
+                juce::Graphics g(actual),reference(expected);
+                if(expanded)outboard::nameplate({g,bounds,name,face.ink},face.meterType);
+                else postHardware::silkscreen::logo(g,s.section+7,s.model,bounds,face.ink);
+                const juce::Colour ink(expanded?s.expanded:s.compact);
+                require(effectLettering::draw(reference,bounds.reduced(3,1),name,ink),"POST logo outline missing");
+            }
+            // The panel must show through every gap, including the counters inside letters.
+            for(int y=0;y<area.getHeight();++y)for(int x=0;x<area.getWidth();++x)
+                require(actual.getPixelAt(x,y)==expected.getPixelAt(x,y),"POST logo ink or transparency changed");
+        }
+    }
+}
+
+inline void checkPostRackGeometry() {
+    checkPostLogoInk();
+    using namespace spectralforge;
+    using Rect=juce::Rectangle<int>;
+    const auto check=[](const juce::String& name,Rect body,const std::vector<Rect>& parts) {
+        if(body.isEmpty() || body.getWidth()<2*body.getHeight())
+            throw std::runtime_error(name.toStdString()+" needs a horizontal rack face");
+        for(size_t i=0;i<parts.size();++i) {
+            const auto area=parts[i];
+            if(area.isEmpty() || !body.contains(area))
+                throw std::runtime_error(name.toStdString()+" has a missing or clipped rack control or readout");
+            for(size_t j=0;j<i;++j)if(area.intersects(parts[j]))
+                throw std::runtime_error(name.toStdString()+" has overlapping rack controls or readouts at "
+                                         +area.toString().toStdString()+" and "+parts[j].toString().toStdString());
+        }
+    };
+    static_assert(postHardware::holesPerRail==4);
+    const auto rackArea=[](Rect r) {
+        const auto area=r.toFloat();
+        const auto rail=postHardware::railWidth(area);
+        auto bottom=area.getY();
+        for(int index=0;index<postHardware::holesPerRail;++index) {
+            const auto y=postHardware::mountingY(area,index);
+            const auto radius=rail*.31f;
+            require(y-radius>bottom && y+radius<area.getBottom(),"Rack fasteners collide or exceed the rail");
+            bottom=y+radius;
+        }
+        return r.reduced(juce::roundToInt(std::ceil(rail)),0);
+    };
+    std::vector<std::array<Rect,5>> arrangements;
+    const auto overview=[&](int family,int model,const char* name) {
+        const auto strip=postHardware::stripFor(family,model);
+        require((postHardware::outboardFamily(family)?(strip.count==4 || strip.count==5):strip.count==3)
+                && strip.meter.contains(strip.readout()),"Rack controls or readout missing");
+        const auto& positions=strip.cells;
+        require(std::find(arrangements.begin(),arrangements.end(),positions)==arrangements.end(),
+                "Two POST models share the same set of front control positions");
+        arrangements.push_back(positions);
+        std::vector<Rect> parts{strip.title,strip.meter};
+        if(family==1)parts.push_back(strip.sync());
+        for(int i=0;i<strip.count;++i)parts.push_back(positions[size_t(i)]);
+        check(name,rackArea({0,0,864,postHardware::stripHeight}),parts);
+        const auto pixels=[&](float value) {
+            juce::Image image(juce::Image::ARGB,864,postHardware::stripHeight,true);
+            juce::Graphics g(image);
+            postHardware::rack(g,{0,0,864,postHardware::stripHeight},family,model,value);
+            return image;
+        };
+        const auto lo=pixels(0.f),hi=pixels(1.f);
+        int changed=0;
+        for(int y=0;y<postHardware::stripHeight;++y)for(int x=0;x<864;++x)
+            if(lo.getPixelAt(x,y)!=hi.getPixelAt(x,y)) {
+                require(strip.meter.contains(x,y),"Meter activity leaked into panel artwork or controls");
+                ++changed;
+            }
+        require(changed>10,"Changing the live meter signal did not change the display");
+    };
+    const auto reference=outboard::layout(0,0);
+    for(int section=0;section<postNativeSectionCount;++section) {
+        for(int model=0;model<postNativeModelsPerSection;++model) {
+            const auto face=outboard::layout(section,model);
+            const auto& spec=postNativeModel(section,model);
+            require(face.body==reference.body,"Changing outboard models moved the rack ears");
+            overview(section+7,model,spec.name);
+            std::vector<Rect> parts{face.title,face.meter};
+            if(!face.vu.isEmpty())parts.push_back(face.vu);
+            for(int i=0;i<spec.controlCount;++i)parts.push_back(face.controls[size_t(i)]);
+            check(spec.name,rackArea(face.body),parts);
+        }
+    }
+    const auto motion=postMotion::plan(10,0);
+    for(int family:{10,1,2})for(int model=0;model<effectSelectableCount(family);++model) {
+        const auto face=postMotion::plan(family,model);
+        require(face.body==motion.body,"Changing modulation, delay or reverb models moved the rack ears");
+        overview(family,model,effectFamilyMenuName(family,model));
+        std::vector<Rect> parts{face.title,face.power,face.lamp,face.meter};
+        if(!face.display.isEmpty())parts.push_back(face.display);
+        for(int i=0;i<face.count();++i)parts.push_back(face.cells[size_t(i)]);
+        check(effectFamilyMenuName(family,model),rackArea(face.body),parts);
+    }
+}
+
+inline void checkPostSurface(juce::Component& panel) {
+    std::vector<NativeControlView*> controls;views(panel,controls);
+    for(auto* a:controls)if(a->isVisible()) {
+        const auto r=a->getBounds();
+        require(!r.isEmpty() && a->getParentComponent()->getLocalBounds().contains(r),"POST control outside its hardware");
+        for(auto* b:controls)if(a!=b && b->isVisible() && a->getParentComponent()==b->getParentComponent())
+            require(!r.intersects(b->getBounds()),"Overlapping POST controls");
+    }
+}
+
+inline void stepPostRack(juce::Component& canvas,int delta) {
+    auto* button=find<juce::TextButton>(canvas,delta<0?"postRackUp":"postRackDown");
+    require(button && button->isVisible() && button->isEnabled(),"POST row navigation disabled");
+    button->triggerClick();settle(120);
+}
+inline void checkPostRoutingControls(ChimeraProcessor& processor,juce::Component& canvas) {
+    auto* serial=find<juce::TextButton>(canvas,"postSerial");
+    auto* parallel=find<juce::TextButton>(canvas,"postParallel");
+    auto* caseA=find<juce::TextButton>(canvas,"postCaseA");
+    auto* caseB=find<juce::TextButton>(canvas,"postCaseB");
+    auto* kind=find<juce::ComboBox>(canvas,"postType0");
+    auto* blend=find<juce::Slider>(canvas,"postBlend");
+    auto* jump=find<juce::ComboBox>(canvas,"postJump");
+    require(serial && parallel && caseA && caseB && kind && blend && jump && !find(canvas,"postSplit"),"Global POST controls missing");
+    const auto value=[&](const char* id){return processor.parameters().getRawParameterValue(id)->load();};
+    auto* rail=find<juce::ScrollBar>(canvas,"postRackScroll");
+    require(rail && rail->isVisible() && rail->isVertical() && rail->getCurrentRangeSize()==4 && rail->getMaximumRangeLimit()==6,
+            "POST needs a four-row vertical scrollbar");
+    rail->setCurrentRangeStart(2,juce::sendNotificationSync);
+    require(find(canvas,"postExpand5")->isVisible() && !find(canvas,"postNativePanel0")->isVisible(),
+            "Scrollbar did not reveal the last row");
+    stepPostRack(canvas,-1);require(rail->getCurrentRangeStart()==1,"Rack arrow left the scrollbar behind");
+    rail->setCurrentRangeStart(0,juce::sendNotificationSync);
+    const float initialBlend=value("postBlend");
+    const auto initialOrder=processor.requestedOrder();
+    const auto original=processor.requestedPostChains();
+    const auto resetWord=[&](const char* id,float valueToSet){
+        auto* param=processor.parameters().getParameter(id);
+        param->setValueNotifyingHost(param->convertTo0to1(valueToSet));
+    };
+    const float lo=value("postChainLo"),hi=value("postChainHi");
+    using namespace spectralforge;
+    const auto shown=[&](int block){
+        auto* type=find<juce::ComboBox>(canvas,"postType"+juce::String(block));
+        if(!type || !canvas.isParentOf(type))return false;
+        for(juce::Component* c=type;c!=&canvas;c=c->getParentComponent())if(!c->isVisible())return false;
+        return true;
+    };
+    require(serial->getToggleState() && !blend->isVisible() && !caseA->isVisible() && !caseB->isVisible(),
+            "A fresh rack must be serial");
+    parallel->triggerClick();
+    waitForNativeSpectrum([&]{return parallel->getToggleState() && caseA->isVisible() && caseB->isVisible() && blend->isVisible();},
+                          "POST parallel controls did not open");
+    require(value("postParallel")==1 && caseA->getToggleState() && !caseB->getToggleState()
+            && jump->getNumItems()==4 && jump->indexOfItemId(postDelayModule+1)<0 && !rail->isEnabled(),
+            "Parallel POST should open the four racks in case A");
+    for(int block:postRack::rowModules){
+        require(shown(block)==(block<4),"POST rack shows a panel from another case");
+        require(!find(canvas,"postChainA"+juce::String(block)) && !find(canvas,"postChainB"+juce::String(block)),
+                "Per-panel A/B switches remain in the rack");
+    }
+    blend->setValue(.375,juce::sendNotificationSync);
+    const int delay=postBlock(postDelayModule,1);
+    const bool power=processor.postBlockOn(0);
+    require(kind->getNumItems()==7 && kind->indexOfItemId(delay+1)>=0 && kind->indexOfItemId(1000)>=0,
+            "Rack type menu must include all six families and the move command");
+    kind->setSelectedId(delay+1,juce::sendNotificationSync);
+    auto* replacement=find<juce::ComboBox>(canvas,"postType"+juce::String(delay));
+    require(replacement && shown(delay) && !processor.postBlockShown(0)
+            && processor.postBlockOn(delay)==power && !processor.requestedPostChains().isB(delay)
+            && processor.requestedOrder().post.position(delay)==0 && jump->indexOfItemId(delay+1)>=0,
+            "Changing a rack type lost its place, bypass or case");
+    replacement->setSelectedId(1,juce::sendNotificationSync);
+    require(processor.requestedOrder()==initialOrder && processor.postBlockOn(0)==power && !processor.postBlockShown(delay)
+            && shown(0) && !processor.requestedPostChains().isB(0),"Rack replacement could not return to its previous type");
+    {
+        struct Navigation final:juce::AudioProcessorListener {
+            ChimeraProcessor& owner;int writes{};
+            explicit Navigation(ChimeraProcessor& p):owner(p){owner.addListener(this);}
+            ~Navigation() override {owner.removeListener(this);}
+            void audioProcessorParameterChanged(juce::AudioProcessor*,int,float) override {++writes;}
+            void audioProcessorChanged(juce::AudioProcessor*,const juce::AudioProcessorListener::ChangeDetails&) override {}
+            void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*,int) override {++writes;}
+            void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*,int) override {++writes;}
+        } navigation(processor);
+        const auto chains=processor.requestedPostChains();
+        caseB->triggerClick();
+        waitForNativeSpectrum([&]{return caseB->getToggleState() && !caseA->getToggleState() && shown(postDelayModule);},
+                              "POST case B did not open");
+        require(jump->getNumItems()==2 && jump->indexOfItemId(postDelayModule+1)>=0 && jump->indexOfItemId(postReverbModule+1)>=0
+                && jump->indexOfItemId(postCreativeModule+1)<0 && !find(canvas,"creativeStrip")
+                && !shown(0) && shown(postReverbModule) && !rail->isEnabled(),"POST case B should show only Delay and Reverb");
+        jump->setSelectedId(postReverbModule+1,juce::sendNotificationSync);
+        require(caseB->getToggleState() && shown(postReverbModule) && rail->getCurrentRangeStart()==0,
+                "Jumping to Reverb left POST case B");
+        caseA->triggerClick();
+        waitForNativeSpectrum([&]{return caseA->getToggleState() && !caseB->getToggleState() && shown(0);},
+                              "POST case A did not reopen");
+        require(navigation.writes==0 && processor.requestedOrder()==initialOrder && processor.requestedPostChains()==chains
+                && std::abs(value("postBlend")-.375f)<.001f && std::abs(blend->getValue()-.375)<.001,
+                "Browsing POST cases wrote parameters or changed the blend, assignment or rack order");
+    }
+    blend->setValue(initialBlend,juce::sendNotificationSync);
+    serial->triggerClick();
+    waitForNativeSpectrum([&]{return serial->getToggleState() && !blend->isVisible() && !caseA->isVisible() && !caseB->isVisible();},
+                          "POST did not return to series");
+    require(rail->isEnabled() && rail->getCurrentRangeStart()==0 && rail->getMaximumRangeLimit()==6
+            && jump->getNumItems()==6 && processor.requestedPostChains()==original,"Serial POST did not restore the full rack");
+    resetWord("postChainLo",lo);resetWord("postChainHi",hi);
+    require(processor.requestedPostChains()==original,"POST serial restore failed");
+}
 inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Component& canvas,const juce::File& directory) {
+    checkPostRackGeometry();
     tab(canvas,"POST");int cases=0;
+    checkPostRoutingControls(processor,canvas);
     for(int scale=0;scale<2;++scale) {
         editor.setSize(scale?885:1180,scale?585:780);settle();
-        for(int section=0;section<6;++section) {
-            require(find(canvas,"postModule"+juce::String(section))==nullptr,"Obsolete POST module rail remains in the rack overview");
-            auto* expand=find<juce::TextButton>(canvas,"postExpand"+juce::String(section));require(expand && expand->isVisible(),"A POST rack row has no ALL button");inside(editor,*expand,"Rack ALL button exceeds scaled editor bounds");
+        for(int first=0;first<=spectralforge::postRack::lastFirst;++first) {
+            if(first)stepPostRack(canvas,1);
+            int visible=0;
+            for(int section=0;section<6;++section) {
+                require(find(canvas,"postModule"+juce::String(section))==nullptr,"Obsolete POST module rail remains in the rack overview");
+                auto* expand=find<juce::TextButton>(canvas,"postExpand"+juce::String(section));
+                require(expand && canvas.isParentOf(expand),"POST row has no ALL button on the editor canvas");
+                // Native rows hide their whole panel. The editor need not have a desktop peer here.
+                bool shown=true;
+                for(juce::Component* c=expand;c!=&canvas;c=c->getParentComponent())shown=shown && c->isVisible();
+                require(shown==spectralforge::postRack::inWindow(section,first),"POST row outside selected window");
+                if(shown){++visible;inside(editor,*expand,"Rack ALL button exceeds scaled editor bounds");}
+            }
+            require(visible==4,"POST must show four full-size rack faces");
         }
+        snapshot(editor,directory,scale?"Native-Post-Rack-Lower-75pct":"Native-Post-Rack-Lower");
+        for(int i=0;i<spectralforge::postRack::lastFirst;++i)stepPostRack(canvas,-1);
         snapshot(editor,directory,scale?"Native-Post-Rack-75pct":"Native-Post-Rack");
         for(int section=0;section<3;++section) {
             auto* compact=find<PostNativePanel>(canvas,"postNativePanel"+juce::String(section));require(compact && compact->isVisible(),"POST rack does not show all three native modules together");
-            require(compact->getHeight()==64,"POST rack row no longer matches the compact hardware layout");inside(editor,*compact,"Compact POST module exceeds scaled editor bounds");
+            require(compact->getHeight()==spectralforge::postHardware::stripHeight,"POST rack row no longer matches the compact hardware layout");inside(editor,*compact,"Compact POST module exceeds scaled editor bounds");
             auto* compactModel=find<juce::ComboBox>(*compact,spectralforge::postNativeModelID(section));require(compactModel!=nullptr,"Compact POST model selector missing");
             for(int model=0;model<spectralforge::postNativeModelsPerSection;++model) {
                 compactModel->setSelectedId(model+1,juce::sendNotificationSync);settle();const auto& spec=spectralforge::postNativeModel(section,model);
@@ -218,7 +460,7 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                             processor.parameters().getRawParameterValue(spectralforge::postNativeModelExtensionID(section))->load())==model,"POST model did not reach audio state");
                 std::vector<NativeControlView*> overview;views(*compact,overview);int shown=0;
                 for(auto* view:overview)if(view->isVisible()){++shown;inside(*compact,*view,"Compact POST control is clipped");inside(editor,*view,"Compact POST control exceeds scaled editor bounds");}
-                require(shown>=4 && shown<=5,"POST rows must retain their primary controls");
+                require(shown==spectralforge::postHardware::stripFor(section+7,model).count,"Rack control count differs from the active bank");
                 auto window=open(*compact,"postExpand"+juce::String(section),compact->getComponentID());auto* panel=dynamic_cast<PostNativePanel*>(spectralforge::ui::dialogContent(*window));
                 require(panel && &panel->getLookAndFeel()==&editor.getLookAndFeel(),"Expanded POST lost its original control panel/style");
                 if(section==0) {
@@ -230,8 +472,28 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 }
                 auto* modelBox=find<juce::ComboBox>(*panel,spectralforge::postNativeModelID(section));require(modelBox && modelBox->getSelectedId()==model+1,"POST ALL opened the wrong model");
                 postModelPresentation(*panel,section,model);
+                checkPostSurface(*compact);checkPostSurface(*panel);
+                const auto face=spectralforge::outboard::layout(section,model);
+                if(section==0 && model==1) {
+                    auto* plate=find<spectralforge::outboard::Surface>(*panel,"postNativeControls0");
+                    require(plate,"Missing outboard surface");
+                    const auto glass=plate->box(face.vu).reduced(12);
+                    const auto image=plate->createComponentSnapshot(glass);
+                    const auto lit=image.getPixelAt(image.getWidth()/4,image.getHeight()*3/4);
+                    require(lit.getBrightness()>.45f,"The shadow opacity has darkened the VU panel");
+                }
                 std::vector<NativeControlView*> all;views(*panel,all);require((int)all.size()==spec.controlCount+2,"POST ALL omitted original controls or software trim/level");
-                for(auto* view:all){require(view->isVisible(),"POST ALL contains a hidden original control");inside(*panel,*view,"POST ALL control exceeds the expanded panel");}
+                // A small display shortens the window; each control must then
+                // scroll completely into view.
+                auto* rack=find<juce::Viewport>(*panel,"postNativeViewport"+juce::String(section));require(rack,"POST ALL lost its control viewport");
+                inside(*panel,*rack,"POST ALL viewport exceeds the expanded panel");
+                const auto scrolled=rack->getViewPosition();
+                for(auto* view:all){
+                    require(view->isVisible(),"POST ALL contains a hidden original control");
+                    rack->setViewPosition(rack->getViewedComponent()->getLocalArea(view,view->getLocalBounds()).getPosition());
+                    inside(*rack,*view,"POST ALL control exceeds the expanded panel");
+                }
+                rack->setViewPosition(scrolled);
                 for(int c=0;c<spec.controlCount;++c) {
                     const auto id=spectralforge::postNativeControlID(section,model,c);auto* view=find<NativeControlView>(*panel,id+"_control");
                     require(view && view->isVisible(),"POST original control missing from ALL");require(view->label.getText()==juce::String::fromUTF8(spec.controls[(size_t)c].label),"POST control label has invalid UTF-8 decoding");
@@ -260,6 +522,7 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 close(window);
             }
         }
+        for(int i=0;i<spectralforge::postRack::lastFirst;++i)stepPostRack(canvas,1);
         for(int section=3;section<6;++section) {
             const int family=section==3?10:section==4?1:2;
             if(family==1)set(processor,"delaysync",0);
@@ -270,6 +533,13 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 model->setSelectedId(choice+1,juce::sendNotificationSync);settle(35);
                 require(model->getText()==spectralforge::effectFamilyMenuName(family,choice),"Time/modulation ALL model list exposes a hardware name");
                 publicNameTests::componentText(panel,"time/modulation detail panel");
+                checkPostSurface(panel);
+                std::array<bool,3> occupied{};
+                for(int i=0;i<3;++i) {
+                    const int column=spectralforge::postMotion::compactPosition(family,choice,i);
+                    require(juce::isPositiveAndBelow(column,3) && !occupied[size_t(column)],"Invalid or overlapping POST overview column");
+                    occupied[size_t(column)]=true;
+                }
                 require(spectralforge::effectSelectedModel(family,processor.parameters().getRawParameterValue(spectralforge::modelFamilies[(size_t)family].parameter)->load(),
                             processor.parameters().getRawParameterValue(spectralforge::effectExtensionID(family))->load())==choice,"Time/modulation ALL model callback is disconnected");
             }
@@ -431,13 +701,14 @@ inline int postPanels(ChimeraProcessor& processor,ChimeraEditor& editor,juce::Co
                 if(keyAuto){keyAuto->setValueNotifyingHost(0.f);settle(120);}}
             if(scale==0)snapshot(panel,directory,section==3?"Native-Post-Modulation-ALL":section==4?"Native-Post-Delay-ALL":"Native-Post-Reverb-ALL");close(window);
         }
+        for(int i=0;i<spectralforge::postRack::lastFirst;++i)stepPostRack(canvas,-1);
     }
     editor.setSize(1180,780);settle();return cases;
 }
 inline void dialogTeardown() {
     auto processor=std::make_unique<ChimeraProcessor>();auto editor=std::make_unique<ChimeraEditor>(*processor);auto* canvas=editorSurface(*editor);tab(*canvas,"POST");
     std::vector<juce::Component::SafePointer<juce::DialogWindow>> windows;
-    for(int section=0;section<6;++section){const int family=section==3?10:section==4?1:2;windows.push_back(open(*canvas,"postExpand"+juce::String(section),section<3?"postNativePanel"+juce::String(section):"postEffectDetail"+juce::String(family)));}
+    for(int section=0;section<6;++section){if(section>=spectralforge::postRack::visibleRows)stepPostRack(*canvas,1);const int family=section==3?10:section==4?1:2;windows.push_back(open(*canvas,"postExpand"+juce::String(section),section<3?"postNativePanel"+juce::String(section):"postEffectDetail"+juce::String(family)));}
     editor.reset();settle();for(auto window:windows)require(window==nullptr,"Editor destruction left an ALL window or live parameter attachment");
 }
 inline void dynamicsEditors(const juce::File& directory,bool queueStress=false) {
@@ -529,7 +800,7 @@ inline void dynamicsEditors(const juce::File& directory,bool queueStress=false) 
         auto* preStatus=find<juce::Label>(*board,"boardCompressorStatus");
         require(!inactivePre->analyzerHasData() && preStatus && preStatus->isShowing() && preStatus->getText().contains("INACTIVE"),
                 "Inactive native PRE compressor displayed the legacy path's audio or omitted its inactive state");
-        navigate([&]{require(!board->openCompressorDetails(5),"Invalid PRE compressor owner was accepted");});
+        navigate([&]{require(!board->openCompressorDetails(pedalBoardCapacity),"Invalid PRE compressor owner was accepted");});
         require(processor.dynamicsAnalysis().preOwner.load()==1,"Invalid owner navigation changed the displayed compressor");
         for(int owner=0;owner<5;++owner) {
             navigate([&]{require(board->openCompressorDetails(owner),"Existing PRE compressor editor is inaccessible");});
@@ -696,6 +967,14 @@ inline void dynamicsEditors(const juce::File& directory,bool queueStress=false) 
     std::cout<<"PASS native dynamics: 5 PRE compressor models with stable reordered owners / "<<preCases
              <<" control cases, 3 POST models / "<<postCases<<" original control cases plus trim/level, Matrix LOW compression/blend, real IN/OUT spectra, inactive native/legacy isolation, scrollable controls, frozen source invalidation, navigation without parameter writes or gestures, and 75/100/125/150 percent layouts\n";
 }
+inline void runPost(const juce::File& directory) {
+    auto processor=std::make_unique<ChimeraProcessor>();
+    auto editor=std::make_unique<ChimeraEditor>(*processor);
+    editor->setEasyMode(false);
+    auto* canvas=editorSurface(*editor);require(canvas,"POST canvas missing");
+    const int cases=postPanels(*processor,*editor,*canvas,directory);
+    std::cout<<"PASS POST rack: 18 outboard models / "<<cases<<" control checks plus 21 modulation, delay and reverb models at 100/75%\n";
+}
 inline void run(const juce::File& directory){
     auto storage=std::make_unique<ChimeraProcessor>();auto& processor=*storage;
     auto editorStorage=std::make_unique<ChimeraEditor>(processor);auto& editor=*editorStorage;
@@ -734,7 +1013,7 @@ inline void run(const juce::File& directory){
             require(channel && channel->isVisible()==(spec.channels.size()>1),"Native UI single-channel selector not hidden");
             auto* reference=find<juce::Label>(*canvas,"ampreference1");require(reference && reference->isVisible() && reference->getText()==juce::String::fromUTF8(spectralforge::ampInfo(model).character),"Native amp caption must describe the selected sound");
             publicNameTests::safeText(reference->getText(),"selected AMP caption");
-            require(selector->getText()==juce::String::fromUTF8(spectralforge::ampInfo(model).name),"Native amp list exposes original reference name");
+            require(selector->getText()==juce::String::fromUTF8(spectralforge::ampDisplayName(model)),"Native amp list exposes original reference name");
             require(canvas->getLocalBounds().contains(panel->getBounds()),"Native amp panel exceeds editor bounds");
             for(int ch=0;ch<(int)spec.channels.size();++ch){
                 channel->setSelectedId(ch+1,juce::sendNotificationSync);settle(45);require(processor.selectedAmpChannel(0)==ch,"Original amplifier channel callback not connected");++channelCases;

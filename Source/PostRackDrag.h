@@ -1,41 +1,48 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "SignalOrder.h"
+#include "PostStripLayout.h"
 #include <functional>
 
-// POST rack page drag-to-reorder (docs/SIGNAL_ORDER_1_4.md, "Drag on the POST
-// page"). The rack rows follow the POST order of their slot 1 blocks; CREATIVE
-// keeps its strip above the rows. Each row (and the strip) shows slot 1 or
-// slot 2 of its section (docs/POST_SECOND_SLOTS.md); dragging moves the block
-// that is shown, and dropping takes the place of the block shown there. Each row's left strip (and the CREATIVE strip's left edge) is a
-// grip. Dragging a grip more than 6 pixels highlights the block under the
-// pointer; releasing there is one placement command (the ROUTING graph's
-// command, so one undo step and the same 5 ms order crossfade). Hovering writes
-// nothing. Escape, releasing over the own block or outside every block cancels.
+// Visible instances follow the saved block order. A drag places the block
+// under one undoable routing edit; hovering and paging never change the order.
 namespace spectralforge::postRack {
-inline constexpr int rowCount = 6;
+inline constexpr int rowCount = postModuleCount - 1;
+inline constexpr int visibleRows=4, lastFirst=rowCount-visibleRows;
+inline constexpr int rackTop=330, rowHeight=postHardware::stripHeight, pitch=rowHeight+6;
+inline constexpr int rackBottom=rackTop+(visibleRows-1)*pitch+rowHeight;
+static_assert(rackBottom==740);
+inline bool inWindow(int slot,int first) noexcept {return slot>=first && slot<first+visibleRows;}
+inline int rowY(int slot,int first=0) noexcept {return rackTop+(slot-first)*pitch;}
+inline juce::Rectangle<int> rowBounds(int slot,int first=0) noexcept {return {20,rowY(slot,first),1140,rowHeight};}
 // Rack row r shows this POST module.
 inline constexpr std::array<int, rowCount> rowModules{postDynamicsModule, postPreampModule, postEQModule, postModulationModule, postDelayModule, postReverbModule};
 inline int rowOfModule(int module) noexcept { for (int r = 0; r < rowCount; ++r) if (rowModules[size_t(r)] == module) return r; return -1; }
-// Display slot (0-5) of each row: the rows keep the POST order among themselves.
-inline std::array<int, rowCount> rowSlots(const PostOrder& order) noexcept {
-    std::array<int, rowCount> slots{};
-    for (int r = 0; r < rowCount; ++r) {
-        const int p = order.position(rowModules[size_t(r)]);int s = 0;
-        for (int k = 0; k < rowCount; ++k) if (order.position(rowModules[size_t(k)]) < p) ++s;
-        slots[size_t(r)] = s;
+// Component IDs are stable even when earlier instances are hidden.
+struct Rows {
+    std::array<int,postBlockCount> position{};
+    // One visible case at a time. Keep local indices for swap destinations
+    // in the other case, without including those panels in the viewport.
+    std::array<int,postBlockCount> other{};
+    int count{},otherCount{};
+    bool parallel{},sideB{};
+    int last() const noexcept {return juce::jmax(0,count-visibleRows);}
+    bool operator==(const Rows&) const = default;
+    static Rows read(const ChimeraProcessor& processor,const PostOrder& order,bool caseB=false) {
+        Rows result;
+        const auto chains=processor.requestedPostChains();
+        result.parallel=chains.parallel;
+        result.sideB=chains.parallel && caseB;
+        result.position.fill(-1);result.other.fill(-1);
+        for(int block:order.slots){
+            if(postBlockSection(block)==postCreativeModule || !processor.postBlockShown(block))continue;
+            if(chains.parallel && chains.isB(block)!=caseB)result.other[size_t(block)]=result.otherCount++;
+            else result.position[size_t(block)]=result.count++;
+        }
+        return result;
     }
-    return slots;
-}
+};
 inline juce::String blockCaption(int block) { return moduleName(OrderRegion::post, juce::jlimit(0, postBlockCount - 1, block)).toUpperCase(); }
-// "AFTER DELAY / BEFORE REVERB" for the released order (CREATIVE in `slot`).
-inline juce::String creativePlacement(const PostOrder& order, int slot = 0) {
-    const int p = order.position(postBlock(postCreativeModule, slot));
-    if (p <= 0) return "FIRST IN POST / BEFORE " + blockCaption(order.slots[1]);
-    if (p >= postBlockCount - 1) return "AFTER " + blockCaption(order.slots[size_t(p - 1)]) + " / LAST IN POST";
-    return "AFTER " + blockCaption(order.slots[size_t(p - 1)]) + " / BEFORE " + blockCaption(order.slots[size_t(p + 1)]);
-}
-
 // A row's drag handle: grip dots, hand cursor, Escape cancels.
 class Grip final : public juce::Component, public juce::SettableTooltipClient {
 public:
@@ -62,24 +69,133 @@ public:
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
 };
 
-// Owns the grips and paints the drop feedback above the rack. Coordinates are
-// the parent's (the editor canvas). Only the grips take clicks.
-class Overlay final : public juce::Component {
+// Positions are rack rows. Keep the four full-height units aligned with the
+// grip overlay even when the native thumb is in between two positions.
+class RowScroll final : public juce::ScrollBar,private juce::ScrollBar::Listener {
+public:
+    RowScroll():juce::ScrollBar(true) {
+        setComponentID("postRackScroll");setName("POST rack rows");setTitle("Scroll the POST rack");
+        setAutoHide(false);setSingleStepSize(1);setWantsKeyboardFocus(true);
+        setColour(thumbColourId,juce::Colour(0xffe4bd82));setColour(backgroundColourId,juce::Colour(0xff171719));
+        addListener(this);
+    }
+    ~RowScroll() override {removeListener(this);}
+    std::function<bool(int)> moveRows;
+    void sync(int count,int first) {
+        row=first;
+        setEnabled(count>visibleRows);
+        setRangeLimits(0,juce::jmax(count,visibleRows),juce::dontSendNotification);
+        setCurrentRange(row,visibleRows,juce::dontSendNotification);
+    }
+    void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails& wheel) override {
+        if(moveRows && wheel.deltaY!=0.f)moveRows(wheel.deltaY>0?-1:1);
+    }
+private:
+    int row{};
+    void scrollBarMoved(juce::ScrollBar*,double start) override {
+        const int delta=juce::roundToInt(start)-row;
+        if(delta && moveRows)moveRows(delta);
+        setCurrentRangeStart(row,juce::dontSendNotification);
+    }
+};
+
+// The menu entries identify instances, not screen positions. When a family
+// is full the user must explicitly pick a swap partner. No live unit is evicted.
+class RackChoice final : public juce::Component {
+public:
+    RackChoice(ChimeraProcessor& owner,int blockId):processor(owner),block(blockId) {
+        const auto suffix=juce::String(block);
+        family.setComponentID("postType"+suffix);family.setName("Rack effect type");
+        family.setTooltip("Change the effect type here. For a full bank, choose which rack to swap.");
+        addAndMakeVisible(family);
+        family.onChange=[this]{
+            const int id=family.getSelectedId();
+            if(id<=0)return;
+            family.setSelectedId(block+1,juce::dontSendNotification);
+            if(id==1000){
+                if(processor.requestedPostChains().parallel && processor.movePostRackToChain(block,!snapshot.sideB) && refresh)refresh();
+                return;
+            }
+            const bool swap=id>postBlockCount;
+            const int target=(id-1)%postBlockCount;
+            if(processor.changePostRack(block,target,swap) && refresh)refresh();
+        };
+        family.setBounds(0,0,182,25);
+    }
+    std::function<void()> refresh;
+    void sync(const Rows& rows) {
+        if(rows==snapshot)return;
+        snapshot=rows;
+        family.clear(juce::dontSendNotification);
+        const auto names=postModuleNames();
+        for(int section:rowModules){
+            const auto name=names[section].toUpperCase().replace("POST ","");
+            if(section==postBlockSection(block)){
+                family.addItem(name+postSlotNumber(postBlockSlot(block)),block+1);
+                continue;
+            }
+            const int available=processor.freePostBlock(section);
+            if(available>=0)family.addItem(name,available+1);
+            else {
+                juce::PopupMenu swaps;
+                for(int slot=0;slot<postSlotCount;++slot){
+                    const int other=postBlock(section,slot);
+                    const int here=rows.position[size_t(other)];
+                    const bool second=here>=0?rows.sideB:!rows.sideB;
+                    const auto where=rows.parallel?(second?"Case B / ":"Case A / "):"";
+                    swaps.addItem(postBlockCount+other+1,juce::String("Swap with ")+where+"rack "
+                                  +juce::String(1+(here>=0?here:rows.other[size_t(other)])));
+                }
+                family.getRootMenu()->addSubMenu(name+"   /   SWAP",swaps);
+            }
+        }
+        if(rows.parallel){
+            family.addSeparator();
+            family.addItem(rows.sideB?"Move to Case A":"Move to Case B",1000);
+        }
+        family.setSelectedId(block+1,juce::dontSendNotification);
+    }
+private:
+    ChimeraProcessor& processor;
+    int block;
+    juce::ComboBox family;
+    Rows snapshot{};
+};
+
+// Own the grip targets and the right-hand rail, leaving the rack faces clickable.
+class Overlay final : public juce::Component, private juce::Timer {
 public:
     explicit Overlay(ChimeraProcessor& owner) : processor(owner) {
         setComponentID("postRackDrag");setInterceptsMouseClicks(false, true);
+        vacancy.setComponentID("postCaseAdd");
+        vacancy.onClick=[this]{if(addEffect)addEffect();};
+        addChildComponent(vacancy);
+        addAndMakeVisible(rail);rail.moveRows=[this](int delta){return scroll && scroll(delta);};
         for (int m = 0; m < postBlockCount; ++m) {
             auto& grip = *grips.emplace_back(std::make_unique<Grip>(m));addChildComponent(grip);
+            if(postBlockSection(m)!=postCreativeModule){
+                choices[size_t(m)]=std::make_unique<RackChoice>(owner,m);
+                auto& choice=*choices[size_t(m)];
+                choice.refresh=[this]{if(changed)changed();};
+                addChildComponent(choice);
+            }
             grip.down = [this, m](const juce::MouseEvent& e) { begin(m, e); };
             grip.drag = [this](const juce::MouseEvent& e) { move(e); };
             grip.up = [this](const juce::MouseEvent& e) { finish(e); };
             grip.escape = [this] { return cancel(); };
         }
     }
-    // The block (whole row or strip) and its grip, in parent coordinates.
+    void updateRail(int count,int first) {
+        rail.setBounds(1142,rackTop-getY(),16,rackBottom-rackTop);rail.sync(count,first);
+    }
+    // The rack and its grip, in parent coordinates.
     void setBlock(int module, juce::Rectangle<int> block, juce::Rectangle<int> grip, juce::Point<int> dots = {14, 40}) {
         blocks[size_t(module)] = block;
-        auto& g = *grips[size_t(module)];g.setBounds(grip - getPosition());g.dots = dots;g.setVisible(!block.isEmpty());
+        auto& g = *grips[size_t(module)];
+        // A grip being dragged must keep mouse capture even after it scrolls out.
+        const bool carried=dragging && source==module && block.isEmpty();
+        g.setBounds(carried?juce::Rectangle<int>(-36,0,26,rowHeight):grip-getPosition());
+        g.dots=dots;g.setVisible(carried || !block.isEmpty());
     }
     Grip& grip(int module) noexcept { return *grips[size_t(module)]; }
     bool isDragging() const noexcept { return dragging; }
@@ -96,10 +212,47 @@ public:
     }
     juce::String lastMessage;   // "Moved ...", "Move cancelled."
     std::function<void()> changed;   // after a drop moved the order
+    std::function<bool(int)> scroll;
 
+    std::function<void()> addEffect;
+    void showCase(const Rows& rows) {
+        occupied=juce::jmin(visibleRows,rows.count);
+        secondCase=rows.sideB;
+        vacancy.setVisible(occupied<visibleRows);
+        if(occupied<visibleRows){
+            vacancy.setBounds(456,rowY(occupied)-getY()+33,228,32);
+            vacancy.setButtonText(secondCase?"+  ADD TO CASE B":"+  ADD TO CASE A");
+        }
+        for(int block=0;block<postBlockCount;++block){
+            auto* choice=choices[size_t(block)].get();if(!choice)continue;
+            const auto box=blocks[size_t(block)];
+            choice->setVisible(!box.isEmpty());
+            if(!box.isEmpty()){
+                choice->setBounds(box.getX()-getX()+28,box.getY()-getY()+5,182,25);
+                choice->sync(rows);
+            }
+        }
+        repaint();
+    }
     void paint(juce::Graphics& g) override {
+        for(int row=occupied;row<visibleRows;++row){
+            const auto box=(rowBounds(row)-getPosition()).toFloat().reduced(1.f);
+            g.setColour(juce::Colour(0xff0e1011));g.fillRoundedRectangle(box,4);
+            g.setColour(juce::Colour(0xff383a39));g.drawRoundedRectangle(box,4,1);
+            for(float x:{box.getX()+14,box.getRight()-14})
+                for(float y:{box.getY()+14,box.getBottom()-14}){
+                    g.setColour(juce::Colour(0xff444341));g.fillEllipse(x-4,y-4,8,8);
+                    g.setColour(juce::Colours::black);g.fillEllipse(x-3,y-3,6,6);
+                }
+            g.setFont(juce::FontOptions(16.f,juce::Font::bold));
+            g.setColour(juce::Colour(secondCase?0xff83dacf:0xffedc184).withAlpha(.55f));
+            g.drawText(juce::String(secondCase?"B  /  0":"A  /  0")+juce::String(row+1),
+                       box.toNearestInt().reduced(38,0),juce::Justification::centredLeft);
+        }
+    }
+    void paintOverChildren(juce::Graphics& g) override {
+        const auto origin=getPosition();
         if (!dragging) return;
-        const auto origin = getPosition();
         for (int m = 0; m < postBlockCount; ++m) {
             const auto box = (blocks[size_t(m)] - origin).toFloat().reduced(1.f);
             if (box.isEmpty()) continue;
@@ -121,51 +274,66 @@ public:
 
 private:
     ChimeraProcessor& processor;
+    RowScroll rail;
+    juce::TextButton vacancy;
+    int occupied{visibleRows};bool secondCase{};
     std::vector<std::unique_ptr<Grip>> grips;
     std::array<juce::Rectangle<int>, postBlockCount> blocks{};
+    std::array<std::unique_ptr<RackChoice>,postBlockCount> choices;
     bool pressed{}, dragging{};int source{-1}, target{-1};juce::Point<int> point;
-    juce::Point<int> inParent(const juce::MouseEvent& e) const { return getParentComponent() != nullptr ? e.getEventRelativeTo(getParentComponent()).getPosition() : e.getEventRelativeTo(const_cast<Overlay*>(this)).getPosition() + getPosition(); }
+    int edgeDirection{};
+    void armScroll(int direction) {
+        if(edgeDirection==direction)return;
+        edgeDirection=direction;
+        if(direction)startTimer(380);else stopTimer();
+    }
+    void timerCallback() override {
+        if(!dragging || !isShowing() || !scroll || !scroll(edgeDirection)){armScroll(0);return;}
+        target=blockAt(point);repaint();
+    }
+    void releaseGrip() {
+        armScroll(0);
+        if(source>=0 && blocks[size_t(source)].isEmpty())grips[size_t(source)]->setVisible(false);
+        pressed=dragging=false;source=target=-1;repaint();
+    }
+    juce::Point<int> inParent(const juce::MouseEvent& e) const { return e.getEventRelativeTo(const_cast<Overlay*>(this)).getPosition() + getPosition(); }
     int blockAt(juce::Point<int> p) const noexcept { for (int m = 0; m < postBlockCount; ++m) if (blocks[size_t(m)].contains(p)) return m; return -1; }
     void begin(int module, const juce::MouseEvent&) { pressed = true;dragging = false;source = module;target = module; }
     void move(const juce::MouseEvent& e) {
         if (!pressed) return;   // released, or cancelled with Escape
         if (!dragging && e.getDistanceFromDragStart() < 6) return;
         dragging = true;point = inParent(e);target = blockAt(point);repaint();
+        const bool inRack=point.x>=20 && point.x<1160 && point.y>=rackTop && point.y<rackBottom;
+        armScroll(!inRack?0:point.y<rackTop+20?-1:point.y>=rackBottom-20?1:0);
     }
     void finish(const juce::MouseEvent& e) {
         const bool wasDragging = dragging && pressed;
         if (wasDragging) { point = inParent(e);target = blockAt(point); }
         const int from = source, to = target;
-        pressed = dragging = false;source = target = -1;repaint();
+        releaseGrip();
         if (!wasDragging) return;   // a click: nothing moves
         if (to < 0 || to == from) { lastMessage = "Move cancelled.";return; }
         const int position = processor.requestedOrder().post.position(to);
-        if (processor.placeModule(OrderRegion::post, from, position)) {
+        const bool parallel=processor.requestedPostChains().parallel;
+        if (parallel?processor.movePostRackWithinChain(from,to):processor.placeModule(OrderRegion::post, from, position)) {
             lastMessage = "Moved " + blockCaption(from) + " to POST position " + juce::String(position + 1) + ".";
             if (changed) changed();
         }
     }
     bool cancel() {
         if (!pressed) return false;
-        const bool was = dragging;pressed = dragging = false;source = target = -1;
+        const bool was = dragging;releaseGrip();
         if (was) lastMessage = "Move cancelled.";
         repaint();return true;
     }
 };
-// The POST page geometry (editor canvas coordinates): rows of 64 pixels every
-// 69 from y 330 in display-slot order, CREATIVE's strip at y 302.
-inline int rowY(int slot) noexcept { return 330 + juce::jlimit(0, rowCount - 1, slot) * 69; }
-inline juce::Rectangle<int> rowBounds(int slot) noexcept { return {20, rowY(slot), 1140, 64}; }
-inline const juce::Rectangle<int> creativeStripBounds{310, 302, 850, 24};
-// `shown`: the slot (0-3) each section's row or strip shows; the other
-// slot's block has no grip and takes no drop on this page.
-inline void layout(Overlay& overlay, const std::array<int, rowCount>& slots, const std::array<int, postModuleCount>& shown = {}) {
-    overlay.setBounds(20, 298, 1140, 443);
-    for (int row = 0; row < rowCount; ++row) {
-        const int section = rowModules[size_t(row)];const auto box = rowBounds(slots[size_t(row)]);
-        for (int slot = 0; slot < postSlotCount; ++slot) overlay.setBlock(postBlock(section, slot), slot == shown[size_t(section)] ? box : juce::Rectangle<int>(), box.withWidth(26));
+inline void layout(Overlay& overlay,const Rows& rows,int first) {
+    overlay.setBounds(20,298,1158,443);
+    overlay.updateRail(rows.count,first);
+    for(int block=0;block<postBlockCount;++block){
+        const int position=rows.position[size_t(block)];
+        const auto box=rowBounds(position,first);
+        overlay.setBlock(block,inWindow(position,first)?box:juce::Rectangle<int>(),box.withWidth(26),{12,68});
     }
-    for (int slot = 0; slot < postSlotCount; ++slot)
-        overlay.setBlock(postBlock(postCreativeModule, slot), slot == shown[size_t(postCreativeModule)] ? creativeStripBounds.expanded(4, 3) : juce::Rectangle<int>(), creativeStripBounds.withWidth(14), {4, 7});
 }
 } // namespace spectralforge::postRack

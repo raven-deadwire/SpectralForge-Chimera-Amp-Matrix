@@ -57,8 +57,8 @@ inline void run(bool measureOnly) {
     PedalBoardState board;board.enabled=true;
     for(auto& p:board.instances)p=defaultPedalInstance(0);
     board.instances[0]=defaultPedalInstance(10); // Variable Mu: visible controls at noon, 0.6 s, COMPRESS
-    board.instances[1]=defaultPedalInstance(22); // Treble Lift 5.0
-    board.instances[2]=defaultPedalInstance(1);  // Green Drive 3.0 / 6.0 / 5.0
+    board.instances[1]=defaultPedalInstance(22); // Rangecrown 5.0
+    board.instances[2]=defaultPedalInstance(1);  // Green Howl 3.0 / 6.0 / 5.0
     board.instances[2].controls[0]=.30f;board.instances[2].controls[1]=.60f;board.instances[2].controls[2]=.50f;
     const auto floor=profile(reference,board);
     std::cout<<"GAIN_REFERENCE,"<<floor.harmonics<<","<<floor.saturation<<","<<floor.growth<<'\n';

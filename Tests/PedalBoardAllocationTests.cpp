@@ -35,9 +35,10 @@ int main(){
             buffer.setSize(channels,size,false,false,true);
             for(int model:{0,1,9,20,29,30,31,34,38,39}) {
                 for(auto& instance:state.instances)instance=defaultPedalInstance(model);
-                for(int k=0;k<5;++k) {
+                for(bool parallel:{false,true})for(int k=0;k<=pedalBoardCapacity;++k) {
                     for(int c=0;c<channels;++c)for(int n=0;n<size;++n)buffer.setSample(c,n,.1f*std::sin(float(n+k*size)*.075f));
                     state.lowTap=k;std::rotate(state.order.begin(),state.order.begin()+1,state.order.end());
+                    state.parallel=parallel;state.blend=float(k)/pedalBoardCapacity;
                     state.instances[0].bypass=k>2;
                     counting=true;board.process(buffer,state);counting=false;++callbacks;
                     for(int c=0;c<channels;++c)for(int n=0;n<size;++n)

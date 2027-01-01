@@ -8,14 +8,14 @@ namespace spectralforge::autoset {
 // low notes going into the amp's distortion smear the low end; a mid boost
 // with a bass cut in front of the amp tightens it. The pass captures the
 // signal entering the amp (Tap::amp, after the pedal board) and renders it
-// offline through the Green Drive pedal and a fresh copy of the native amp at
+// offline through the Green Howl pedal and a fresh copy of the native amp at
 // its current settings, with and without the pedal:
 // - Loose low end: the amp output's 80-200 Hz level relative to 400 Hz-
 //   2.5 kHz, above the style target's same difference.
 // - A pedal setting is used only when it tightens the low end clearly, without
 //   driving the amp far past the style's target. The amp pass that follows
 //   re-sets GAIN for the drive the pedal adds.
-inline constexpr int boostPedalModel=1; // Green Drive: OVER DRIVE, TONE, LEVEL; 180 Hz input high pass
+inline constexpr int boostPedalModel=1; // Green Howl: OVER DRIVE, TONE, LEVEL; 180 Hz input high pass
 struct BoostSetting {float drive{},tone{.5f},level{.5f};};
 struct BoostResult {
     bool playingDetected{},bass{},engaged{};
@@ -73,7 +73,7 @@ inline PedalInstanceState boostPedal(const BoostSetting& s) {
     auto pedal=defaultPedalInstance(boostPedalModel);
     pedal.controls[0]=s.drive;pedal.controls[1]=s.tone;pedal.controls[2]=s.level;return pedal;
 }
-// Renders the input through a fresh Green Drive (when a setting is given) and
+// Renders the input through a fresh Green Howl (when a setting is given) and
 // a fresh copy of the native amp as it is set now.
 inline BoostRenderer nativeBoostRenderer(const AmpNativeState& state,std::vector<float> input,double rate) {
     return [state,input=std::move(input),rate](const std::optional<BoostSetting>& setting) {

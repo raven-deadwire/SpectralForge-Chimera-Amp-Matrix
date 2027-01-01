@@ -20,6 +20,7 @@
 #include "CreativePanel.h"
 #include "CreativePage.h"
 #include "PostRackDrag.h"
+#include "PostRackRoute.h"
 #include "PostSlotRow.h"
 #include "SynthPage.h"
 
@@ -28,6 +29,7 @@ class CabRoomOverview;
 class ChimeraLookAndFeel : public juce::LookAndFeel_V4 {
 public:
     ChimeraLookAndFeel();
+    bool studio{};
     void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider::SliderStyle,juce::Slider&) override;
     void drawRotarySlider(juce::Graphics&,int,int,int,int,float,float,float,juce::Slider&) override;
     void drawButtonBackground(juce::Graphics&,juce::Button&,const juce::Colour&,bool,bool) override;
@@ -54,6 +56,8 @@ public:
     uint64_t metadataRefreshCount() const noexcept {return metadataReads;}
     // Presentation only: Easy view edits the same parameters as the full editor.
     void setEasyMode(bool easy,bool rememberChoice=false);
+    bool isStudio() const noexcept {return !compactLayout;}
+    void setStudioView(bool studio) {if(isStudio()!=studio){compactLayout=!studio;updateModeUI();}}
     bool easyModeActive() const noexcept {return easyMode;}
 #if CHIMERA_ROUTING_DIAGNOSTICS
     struct RoutingProbe { uint64_t ticks{}, skipped{}, refreshed{}; double entered{}, finished{}; bool visible{}, messageThread{}; };
@@ -118,7 +122,11 @@ private:
     ChimeraLookAndFeel look;
     struct Canvas : juce::Component {
         std::function<void(juce::Graphics&)> draw;
+        std::function<bool(juce::Point<int>,float)> wheel;
         void paint(juce::Graphics& g) override {if(draw)draw(g);}
+        void mouseWheelMove(const juce::MouseEvent& event,const juce::MouseWheelDetails& detail) override {
+            if(!wheel || !wheel(event.getPosition(),detail.deltaY))juce::Component::mouseWheelMove(event,detail);
+        }
     };
     // Non-owning hierarchy: viewport -> scrollContent -> transformed canvas.
     // Members are declared in parent-before-child order for safe teardown.
@@ -126,6 +134,16 @@ private:
     juce::Component scrollContent;
     Canvas canvas;
     float requestedScale{}; // Presentation only; 0 = automatic fit, never a parameter.
+    // Only the presentation changes. The two layouts share every host attachment.
+    bool compactLayout{};
+    juce::Component::SafePointer<juce::DialogWindow> mixerWindow;
+    static constexpr int studioLift=114;
+    juce::TextButton mixerButton{"MIXER"};
+    spectralforge::originalHead::Meter studioIn{true},studioOut{false};
+    std::vector<juce::Component::SafePointer<juce::Component>> folded;
+    void layoutChassis();
+    void paintChassis(juce::Graphics&);
+    bool isPedalStudio() const noexcept {return isStudio() && page==1 && !tunerViewOpen;}
     PedalBoardPanel boardPanel;
     juce::Label preEngineStatus;
     bool lastBoardEnabled{};
@@ -154,6 +172,7 @@ private:
     std::array<juce::Slider,8> globalSliders;
     std::array<std::unique_ptr<SA>,8> globalAttachments;
     int betaUiTicks{25};
+    juce::TextButton toneShortcut{"TONE EQ"};
     juce::TextButton pitchOn{"TRANSPOSE"},tunerOn{"TUNER"},tunerMute{"AUTO MUTE"},info{"INFO"};
     // Integrated loudness and true-peak max of the output; click to reset.
     juce::TextButton outputLoudness;
@@ -206,34 +225,34 @@ private:
         std::unique_ptr<BA> button;
     };
     std::array<std::unique_ptr<PostNativePanel>,3> postPanels;
-    std::unique_ptr<spectralforge::creativeUI::CreativeStrip> creativeStrip;
     std::unique_ptr<spectralforge::synthUI::SynthPage> synthPage;   // page 4
     std::unique_ptr<spectralforge::creativeUI::CreativePage> creativePage;   // page 5
     std::array<FXUI,11> effects; // drive, delay, reverb, comp, filter, fuzz, boost, bus, preamp, EQ, chorus
     std::array<int,5> pedalOrder{4,3,5,6,0};
     bool lastEnvelopeFirst{true},lastBoostAfterDrive{};
     static constexpr std::array<int,6> rackOrder{7,8,9,10,1,2};
-    // POST page rows follow the POST order (docs/SIGNAL_ORDER_1_4.md, "Drag on
-    // the POST page"): row r (rackOrder) sits in display slot rackSlots[r].
-    std::array<int,6> rackSlots{0,1,2,3,4,5};
+    spectralforge::postRack::Rows rackRows;
+    std::unique_ptr<spectralforge::postRack::RouteBar> rackRoute;
     spectralforge::PostOrder shownRackOrder=spectralforge::PostOrder::initial();
-    int rackRowY(int row) const noexcept {return spectralforge::postRack::rowY(rackSlots[(size_t)juce::jlimit(0,5,row)]);}
+    int firstRackRow{};
+    float rackWheelRemainder{};
+    juce::TextButton rackUp{"UP"},rackDown{"DOWN"};
+    bool scrollRack(int delta);
+    int rackPosition(int row,int slot=0) const noexcept {
+        const int block=spectralforge::postBlock(spectralforge::postRack::rowModules[size_t(row)],slot);
+        return rackRows.position[size_t(block)];
+    }
+    bool rackVisible(int row,int slot=0) const noexcept {return spectralforge::postRack::inWindow(rackPosition(row,slot),firstRackRow);}
+    int rackRowY(int row,int slot=0) const noexcept {return spectralforge::postRack::rowY(rackPosition(row,slot),firstRackRow);}
+    void showRackRows();
     std::unique_ptr<spectralforge::postRack::Overlay> rackDrag;
     void layoutRack();
-    // POST second slots (docs/POST_SECOND_SLOTS.md): each row and the CREATIVE
-    // strip show slot 1 or slot 2 of their section (presentation only).
-    // Slots 3 and 4 (docs/POST_FOUR_SLOTS.md) are two more sets: index 0-2 is slot 2-4.
+    // Keep the original parameter banks, one independently positioned row per instance.
     static constexpr int extraSlots=spectralforge::postSlotCount-1;
     std::array<std::array<std::unique_ptr<PostNativePanel>,3>,extraSlots> postPanelsExtra;
     std::array<std::array<std::unique_ptr<spectralforge::postSlotUI::EffectSlotRow>,3>,extraSlots> effectRowsExtra;   // rows 3-5
-    std::array<std::unique_ptr<spectralforge::creativeUI::CreativeStrip>,extraSlots> creativeStripsExtra;
     juce::TextButton postAdd{"+ ADD"};
     void showPostAddMenu();
-    std::array<std::unique_ptr<spectralforge::postSlotUI::SlotSelector>,spectralforge::postModuleCount> slotSelectors;
-    std::array<int,spectralforge::postModuleCount> shownSlot{};
-    // Rack row (0-5) to POST section, and whether a row shows its second slot.
-    static int rowSection(int row) noexcept {return spectralforge::postRack::rowModules[(size_t)juce::jlimit(0,5,row)];}
-    bool rowShowsSecond(int row) const noexcept {return shownSlot[(size_t)rowSection(row)]>0;}
     void showPostSlot(int section,int slot);
     void openRackEffect(int family,int slot);
     void openCreativePanel(int slot=0);

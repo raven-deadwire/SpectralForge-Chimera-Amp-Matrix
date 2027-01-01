@@ -1,24 +1,13 @@
-# POST: four slots per section, add an effect anywhere
+# POST rack and independent effect banks
 
-Status: implemented on the `claude/post-four-slots` branch, stacked on the
-CREATIVE page (`claude/creative-page`). Measured by `ChimeraSignalOrderTests`
-on Linux. Not heard through a real instrument yet, and not checked in a DAW.
+The POST page has six rack types — dynamics, preamp, EQ, modulation, delay
+and reverb. Each has **four slots**. Every slot has its own model, controls,
+ON switch and DSP state. Slots 2–4 start off.
 
-## Why
-
-The owner's brief for POST: a new effect can be inserted anywhere in the
-rack, and more than two of a kind can be stacked. The second slots
-(docs/POST_SECOND_SLOTS.md) gave two of each kind. The owner chose "up to four
-of each kind" for this step.
-
-## What it is
-
-Every POST section (POST dynamics, POST preamp, POST EQ, MODULATION, DELAY,
-CREATIVE, REVERB) now has **four slots**. Slots 3 and 4 work exactly like
-slot 2: their own model, controls, ON switch and DSP state, off by default.
-
-The POST rack therefore orders **28 blocks**. Block `b` is section `b % 7` in
-slot `b / 7`.
+The saved order still includes the four [CREATIVE](CREATIVE_PAGE.md) blocks
+for a total of **28 positions**. With zero-based indices, block `b` belongs
+to section `b % 7` in slot `b / 7`. ROUTING shows this order. CREATIVE
+uses its saved position only when its placement is POST rack.
 
 ## Adding an effect
 
@@ -27,22 +16,22 @@ slot `b / 7`.
   that kind and puts it at the end of the POST chain.
 - **Insert anywhere:** right-click a POST block and choose "Insert an effect
   after this block". The new block goes right after it.
-- **POST page:** `+ ADD` does the same as the graph's button and switches the
-  row to the new slot.
-- **Remove:** right-click a block of slot 2-4 and choose "Remove this block".
+- On the POST page, `+ ADD` appends a free instance of one of the six rack
+  types and brings its row into view. Add CREATIVE in ROUTING or enable a
+  slot on the dedicated CREATIVE page.
+- **Remove:** right-click an additional unpinned block and choose "Remove this block".
   This switches the slot off. Its settings stay, so adding it again brings
   them back.
 - **Limit:** four of each kind. The menu greys out a kind that is full.
 
-Adding is two ordinary edits: one order change (one undo step in the order
-history), then the slot's ON switch. The block is placed before it is switched
+Adding is one undo step: an order change, then the slot's ON switch. The block is placed before it is switched
 on, so it never sounds at its old position.
 
 ## ROUTING graph
 
-- Slot 1 blocks are always drawn. A block of slot 2-4 is drawn **only while it
-  is on**. This is a change from 1.5, where a bypassed "DELAY 2" was drawn.
-  The chain now shows what is in use.
+- All six persistent racks appear in ROUTING, including bypassed units.
+  Unpinned additional blocks appear while active. CREATIVE keeps its
+  dedicated slots and placement controls.
 - Drag, the placement menu and Alt + arrows work on the drawn blocks. Earlier /
   later step over unused slots, and the menu numbers positions by drawn block.
 - Up to 27 blocks in the lower area use nine 108-wide columns, as before. With
@@ -51,11 +40,54 @@ on, so it never sounds at its old position.
 
 ## POST page
 
-- The slot switch on every row and on the CREATIVE strip has four buttons,
-  `1 2 3 4`. A green light on a number: that slot is on.
-- The switch is 66 px wide (it was 42), so row titles are 116 px wide (they
-  were 140). Long titles are drawn slightly narrower.
-- The CREATIVE page has four slot tabs.
+The upper selector on every rack changes its family. The next selector
+chooses the actual model. All six families work at every position. A change
+uses the next available independent instance, keeping this position, power
+state and A/B lane. It recalls that instance's controls. The old settings
+remain in their own bank. If all four instances are in use, the family menu
+offers an explicit swap with a specific rack. This preserves both instances.
+One undo step restores the order together with the type, power, panel and
+A/B case that the edit changed. A separate bypass click is not in the history.
+
+The six persistent racks remain visible when bypassed. Additional instances
+appear while in use. Four 98 px rows fit at a time. Drag the scrollbar,
+use UP/DOWN or scroll over the background to see the remaining rows.
+The serial view and both parallel cases keep separate scroll positions.
+**GO TO RACK** reveals a specific instance. Drag the left grip to reorder.
+Holding it near either end scrolls the view. CREATIVE has a separate page.
+
+## POST routing
+
+**SERIAL** uses the saved rack order. **PARALLEL** feeds the same signal to
+two cases. **CASE A** and **CASE B** select the case to edit. The number on
+each button counts its visible racks, including bypassed persistent panels.
+Both cases continue processing while you switch the view. Each case plays
+its own equipment from top to bottom.
+
+Use **+ ADD** in the selected case. An empty bay also offers a direct add
+button. **GO TO RACK** and the scrollbar work within the selected case.
+Drag the left grip to reorder that case alone. To transfer a rack with
+its settings, choose **Move to Case A** or **Move to Case B** at the bottom
+of its type menu. It moves to the end of the destination. A case without
+active processing passes dry audio. The slider blends time-aligned outputs
+before Final EQ. Double-click for 50/50. Serial preserves case assignments.
+The separate CREATIVE page retains its existing placement and signal order.
+
+| Parameter | Default | Automation | Meaning |
+|---|---|---|---|
+| `postParallel` | Off | No | Select parallel or serial processing. |
+| `postSplit` | 4 | No | Legacy split in the 28-block order until the first assignment. |
+| `postBlend` | 0.5 | Yes | Fraction of B from 0 to 1, smoothed over 20 ms. |
+| `postChainLo`, `postChainHi` | −1, −1 | No | Two 14-bit masks indexed by block ID, with a set bit indicating B. |
+| `postPinnedLo`, `postPinnedHi` | 63, 0 | No | Two 12-bit masks identify persistent rows across four banks of six families. |
+
+Version 56 added the first three parameters. Version 59 appends the four
+masks after the mixer faders. Earlier parallel projects initially use their
+saved split, counting hidden blocks and CREATIVE. The first explicit A/B
+assignment records all 28 memberships. Older serial projects open in serial.
+On a live routing change, the rack fades over 5 ms and switches at silence.
+Each chain compensates for the other's preamp latency to preserve host
+latency and bypass timing.
 
 ## Parameters and compatibility
 
@@ -65,7 +97,7 @@ on, so it never sounds at its old position.
   2. For slot 3, then slot 4: the same copy of every POST parameter as slot 2,
      with the prefix `slot3_` / `slot4_`, followed by that slot's CREATIVE
      page parameters. 284 parameters per slot.
-- The plugin now has 7150 parameters.
+- The version 37 bank brought the total to 7150 parameters at that stage.
 - No released parameter ID was renamed, renumbered or removed.
 - **One range change:** `orderPost1`-`orderPost14` (not automatable) accept a
   block number 0-27 instead of 0-13. Stored values keep their meaning. A
@@ -88,8 +120,8 @@ on, so it never sounds at its old position.
 - **Latency:** each extra preamp adds its own latency only while it runs
   (tested: 42, 48, 54, 60 samples with 0-3 extra preamps at 48 kHz). The
   change happens at the same 5 ms silent switch as an order change.
-- **Sidechain key:** a keyed POST dynamics block hears the key delayed by
-  every preamp ahead of it (0 to 4).
+- A keyed POST dynamics block hears the key delayed by each preamp ahead of
+  it in the same chain (0 to 4).
 - **CPU:** a slot that is on costs about as much as its slot 1 counterpart,
   so fourteen more blocks all on is a real load. Measured by
   `ChimeraWholeProductTests` on a shared Linux machine whose speed varies
@@ -110,16 +142,12 @@ on, so it never sounds at its old position.
 
 ## Not done
 
-- The POST page still shows six rows, one slot per section at a time. It is
-  not a free list of blocks.
-- The CREATIVE strip's "AFTER … / BEFORE …" note names its neighbours in the
-  full 28-block order, so it can name a slot that is off.
 - Order presets order the sections; slots 2-4 follow in the same section
   order.
 - No factory preset uses slots 3 or 4.
 - DE / KO manual text is not written.
-- Not checked in a DAW: parameter-list length (7150), automation of the new
-  parameters, latency compensation when extra preamps switch.
+- DAW checks remain open for the parameter list, automation and latency
+  compensation when extra preamps switch.
 
 ## Measurements
 

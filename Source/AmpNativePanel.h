@@ -1,4 +1,5 @@
 #pragma once
+#include "AmpDisplayNames.h"
 #include "AccessibleViewport.h"
 #include "PluginProcessor.h"
 #include "AmpNativeParameters.h"
@@ -6,6 +7,7 @@
 #include "HardwareArtwork.h"
 #include "AmpSelector.h"
 #include "UIRefresh.h"
+#include "StudioSurface.h"
 #include "LowCompressorPanel.h"
 
 class AmpNativePanel final : public juce::Component {
@@ -19,7 +21,7 @@ public:
         channelLabel.setText("CHANNEL",juce::dontSendNotification);inputLabel.setText("INPUT",juce::dontSendNotification);
         viewport.setViewedComponent(&content,false);viewport.setScrollBarsShown(true,false);viewport.setScrollBarThickness(9);
         addAndMakeVisible(expand);expand.setButtonText("HEAD");expand.setComponentID("ampExpand"+juce::String(lane+1));expand.setTooltip("Open the full amplifier panel");expand.setVisible(!detailed);
-        expand.onClick=[this]{if(dialog){dialog->toFront(true);return;}auto* full=new AmpNativePanel(processor,lane,true);full->setLookAndFeel(&getLookAndFeel());full->setSize(920,480);full->refresh();juce::DialogWindow::LaunchOptions options;options.content.setOwned(full);options.dialogTitle="Chimera / "+juce::String::fromUTF8(spectralforge::ampInfo(model).name);options.dialogBackgroundColour=juce::Colour(0xff171b1b);options.useNativeTitleBar=true;options.escapeKeyTriggersCloseButton=true;options.resizable=false;options.componentToCentreAround=this;dialog=options.launchAsync();spectralforge::ui::fitScrollableDialog(dialog);};
+        expand.onClick=[this]{if(dialog){dialog->toFront(true);return;}auto* full=new AmpNativePanel(processor,lane,true);full->setLookAndFeel(&getLookAndFeel());full->setSize(920,480);full->refresh();juce::DialogWindow::LaunchOptions options;options.content.setOwned(full);options.dialogTitle="Chimera / "+juce::String::fromUTF8(spectralforge::ampDisplayName(model));options.dialogBackgroundColour=juce::Colour(0xff171b1b);options.useNativeTitleBar=true;options.escapeKeyTriggersCloseButton=true;options.resizable=false;options.componentToCentreAround=this;dialog=options.launchAsync();spectralforge::ui::fitScrollableDialog(dialog);};
         lowCompOpen.setButtonText("COMP SPECTRUM");lowCompOpen.setComponentID("matrixLowCompressor.open");
         lowCompOpen.setTooltip("Edit Matrix LOW compression while viewing its actual input/output spectrum.");
         lowCompOpen.onClick=[this]{openLowCompressor();};content.addChildComponent(lowCompOpen);
@@ -140,7 +142,11 @@ public:
         expand.setBounds(getWidth()-55,shown?14:0,52,24);
         const int header=shown?43:detailed?0:28;
         viewport.setBounds(0,header,getWidth(),juce::jmax(0,getHeight()-header));
-        const int available=juce::jmax(100,getWidth()-11),columns=lowOverview?3:model==spectralforge::niflheimrAmpModel && detailed?7:juce::jmax(2,available/110),cell=available/columns;
+        const bool studio=!detailed && spectralforge::studioSurface::enabled(*this);
+        const int available=juce::jmax(100,getWidth()-11);
+        const int columns=lowOverview?3:model==spectralforge::niflheimrAmpModel && detailed?7:
+                          juce::jmax(2,available/(studio?98:110));
+        const int cell=available/columns;
         int visible=0;
         std::vector<bool> placed(controls.size(),false);
         const auto place=[&](size_t index){if(placed[index])return;placed[index]=true;auto& control=controls[index];if(control->isVisible()){control->setBounds((visible%columns)*cell,(visible/columns)*103,cell-3,100);++visible;}};

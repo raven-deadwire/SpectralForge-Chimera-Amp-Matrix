@@ -24,7 +24,7 @@ public:
 // cancels. A drag writes nothing until the drop.
 class SignalPathButton final : public SignalPathNavigationButton {
 public:
-    bool compact{},active{};juce::String label,status;
+    bool studio{},compact{},active{};juce::String label,status;
     spectralforge::signalPath::Target target{};
     bool drag{},swallowRelease{},cancelled{};
     std::function<void()> onPlacementMenu;
@@ -58,24 +58,46 @@ public:
     }
     void finishDrag(bool commit){drag=false;setMouseCursor(juce::MouseCursor::NormalCursor);setState(juce::Button::buttonNormal);if(onDragEnd)onDragEnd(commit);}
     void paintButton(juce::Graphics& g,bool hover,bool down) override {
+        if(studio && compact) {
+            const bool lit=getToggleState() || hover || down;
+            const auto gold=juce::Colour(0xffffce82);
+            if(lit) {
+                g.setGradientFill(juce::ColourGradient(gold.withAlpha(.01f),0,0,gold.withAlpha(down?.24f:.115f),0,float(getHeight()),false));
+                g.fillRoundedRectangle(getLocalBounds().toFloat().reduced(2,3),4);
+            }
+            g.setColour(lit?gold:juce::Colour(0xffede7db));
+            auto font=juce::Font(juce::FontOptions(18.5f,juce::Font::bold));
+            font.setExtraKerningFactor(.025f);g.setFont(font);
+            g.drawFittedText(label,getLocalBounds().reduced(3,0),juce::Justification::centred,1,.80f);
+            if(getToggleState())g.fillRect(8,getHeight()-6,getWidth()-16,3);
+            if(hasKeyboardFocus(true))g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(2),4,1);
+            return;
+        }
         const auto area=getLocalBounds().toFloat().reduced(.5f);
         g.setColour(getToggleState()?juce::Colour(0xff416953):juce::Colour(hover||down?0xff2f4540:0xff222c30));g.fillRoundedRectangle(area,3);
         g.setColour(hasKeyboardFocus(true)?juce::Colours::white:juce::Colour(getToggleState()?0xff9bc0a8:0xff53675c));g.drawRoundedRectangle(area,3,1);
         g.setColour(active?juce::Colour(0xffe8e8dc):juce::Colour(0xffacb6b2));g.setFont(juce::FontOptions(compact?12.f:11.f,juce::Font::bold));
+        const bool condensed=!compact && getHeight()<46;
+        const int line=condensed?getHeight()/2:25;
         auto labelBounds=compact?getLocalBounds().reduced(6,2):getLocalBounds().reduced(4).withHeight(22);
+        if(condensed)labelBounds={4,1,getWidth()-8,line};
         if(compact){
             // Original vector pictograms remain crisp at every UI scale.
             juce::Graphics::ScopedSaveState saved(g);g.addTransform(juce::AffineTransform::translation(12.f,float(getHeight()-24)/2));
             using T=spectralforge::signalPath::Target;
             if(target==T::amp){g.drawRoundedRectangle(1,5,28,18,2,1.5f);g.drawLine(8,5,8,1,1.5f);g.drawLine(8,1,22,1,1.5f);g.drawLine(22,1,22,5,1.5f);for(int i=0;i<3;++i)g.drawEllipse(5.f+i*8,15,3,3,1.2f);}
             else if(target==T::cab){g.drawRoundedRectangle(4,0,22,24,2,1.5f);g.drawEllipse(10,3,10,8,1.5f);g.drawEllipse(10,13,10,8,1.5f);}
+            else if(target==T::dynamics) {
+                g.drawLine(2,2,2,22,1.5f);g.drawLine(2,22,29,22,1.5f);
+                g.drawLine(3,21,15,7,2.f);g.drawLine(15,7,29,3,2.f);g.fillEllipse(12.5f,4.5f,5,5);
+            }
             else if(target==T::toneEQ||target==T::finalEQ){for(int i=0;i<3;++i){const float x=5.f+i*10;g.drawLine(x,1,x,23,1.5f);g.fillRoundedRectangle(x-3,float(4+i*6),6,4,1);}}
             else if(target==T::pre){g.drawRoundedRectangle(6,0,18,24,3,1.5f);g.drawEllipse(11,3,8,8,1.5f);g.fillEllipse(13,17,4,4);}
             else {g.drawRoundedRectangle(0,1,30,22,2,1.5f);g.drawLine(1,12,29,12,1.5f);g.drawEllipse(4,5,3,3,1);g.drawEllipse(4,16,3,3,1);g.drawLine(13,7,25,7,1);g.drawLine(13,18,25,18,1);}
         }
         if(compact)labelBounds.removeFromLeft(43);
         g.drawFittedText(label,labelBounds,juce::Justification::centred,1);
-        if(!compact){g.setFont(juce::FontOptions(9.f));g.drawFittedText(status,4,25,getWidth()-8,17,juce::Justification::centred,1);}
+        if(!compact){g.setFont(juce::FontOptions(9.f));g.drawFittedText(status,4,line,getWidth()-8,condensed?getHeight()-line-1:17,juce::Justification::centred,1);}
     }
 };
 class SignalPathView final : public juce::Component,
@@ -87,7 +109,7 @@ public:
         setComponentID(compact?"signalPathStrip":"signalPathGraph");
         setName(compact?"Signal path editing stages":"Actual signal routing");
         setTitle(getName());
-        setDescription(compact?"PRE, amplifier heads, cabinets, Tone EQ, POST and Final EQ. Open Routing for the complete signal path, including global utilities.":"Complete signal path with utility positions, taps, parallel branches and rig summing. Select a block to open its controls.");
+        setDescription(compact?"PRE, amplifier heads, cabinets, Dynamics, POST, Final EQ, Creative and Synth. Tone EQ has its own shortcut. Open Routing for all processing stages.":"Complete signal path with utility positions, taps, parallel branches and rig summing. Select a block to open its controls.");
         setFocusContainerType(juce::Component::FocusContainerType::focusContainer);
         for(const auto* id:routingParameters)processor.parameters().addParameterListener(id,this);
         if(!compact){setSize(1140,700);startTimerHz(25);}refresh();
@@ -129,7 +151,7 @@ public:
         if(changed){refresh();if(auto* b=buttonFor(id))b->grabKeyboardFocus();}
         return changed;
     }
-    // Whether the graph draws a movable block (an unused POST slot 2-4 is hidden).
+    // Whether the graph draws a movable block (unused, unpinned POST blocks are hidden).
     bool drawn(spectralforge::OrderRegion region,int module) const {return region==spectralforge::OrderRegion::tone || processor.postBlockShown(module);}
     // The position of the nearest drawn block before (-1) or after (+1) this one, or -1.
     int neighbour(const Placement& place,int direction) const {
@@ -152,7 +174,7 @@ public:
     juce::PopupMenu addMenu() const {
         juce::PopupMenu menu;const auto names=spectralforge::postModuleNames();
         for(int section=0;section<spectralforge::postModuleCount;++section){
-            int used=1;for(int slot=1;slot<spectralforge::postSlotCount;++slot)if(processor.postBlockOn(spectralforge::postBlock(section,slot)))++used;
+            int used=0;for(int slot=0;slot<spectralforge::postSlotCount;++slot)if(processor.postBlockShown(spectralforge::postBlock(section,slot)))++used;
             menu.addItem(300+section,names[section]+"  ("+juce::String(used)+" of "+juce::String(spectralforge::postSlotCount)+" in use)",used<spectralforge::postSlotCount);
         }
         return menu;
@@ -219,6 +241,23 @@ public:
         ++refreshCalls; refreshTime=juce::Time::getMillisecondCounterHiRes();
 #endif
         auto next=spectralforge::signalPath::read(processor);
+        // Blend automation changes one percentage readout, never the button
+        // list or focus. The regular UI timer samples it at display rate.
+        if(next.postBlendIndex>=0 && next.postBlendIndex==current.postBlendIndex){
+            auto& mix=current.nodes[size_t(current.postBlendIndex)];
+            const auto& status=next.nodes[size_t(next.postBlendIndex)].status;
+            if(mix.status!=status){
+                mix.status=status;
+                if(!compact)if(auto* button=buttonFor(mix.id)){
+                    static_cast<SignalPathButton&>(*button).status=status;
+                    button->setButtonText(mix.label+"\n"+status);
+                    button->setName(mix.label+" / "+status+" / open editor");
+                    button->setTitle(button->getName());
+                    button->setTooltip(mix.label+" | "+status+"\n"+mix.detail);
+                    button->repaint();
+                }
+            }
+        }
         if(next==current)return;
         current=std::move(next);
         // Preserve existing buttons (and keyboard focus) across automation.
@@ -228,20 +267,26 @@ public:
             const auto add=[&](const juce::String& id){if(const auto* n=current.find(id))visible.push_back(*n);};
             // This strip is an editing workflow. The unabridged routing model
             // remains in current and is inspected in the separate graph.
-            bool preActive=false;for(const auto& n:current.nodes)if(n.id.startsWith("pre."))preActive|=n.active;
+            bool preActive=false;for(const auto& n:current.nodes)if(n.id.startsWith("pre.") && n.id!="pre.merge")preActive|=n.active;
             visible.push_back({"pre","PRE",preActive?"ACTIVE":"BYPASSED","Open the PRE pedalboard.",Target::pre,-1,-1,preActive});
             const juce::String modeName=current.mode==0?"CLASSIC":current.mode==1?(current.dualCross?"DUAL CROSSOVER":"DUAL BLEND"):"MATRIX";
             bool headActive=false,cabActive=false;
             for(const auto& n:current.nodes){if(n.id.startsWith("amp.context"))headActive|=n.active;if(n.target==Target::cab)cabActive|=n.active;}
             visible.push_back({"head","HEAD",modeName+" / "+juce::String(current.mode+1)+" HEAD"+(current.mode==0?"":"S"),"Open the amplifier controls for every active rig in the current mode.",Target::amp,-1,-1,headActive});
             visible.push_back({"cab","CAB",modeName+" / "+juce::String(current.mode+1)+" CAB"+(current.mode==0?"":"S"),"Open the cabinet room for every active rig in the current mode.",Target::cab,-1,-1,cabActive});
-            add("tone.eq");
-            bool postActive=false;for(const auto& n:current.nodes)if(n.target==Target::post)postActive|=n.active;
+            // A workspace shortcut, never a new stage in the audio graph.
+            const bool dynamicsActive=std::any_of(current.nodes.begin(),current.nodes.end(),[](const Node& n){
+                return n.active && (n.target==Target::gate || n.target==Target::dynamics);
+            });
+            visible.push_back({"dynamics","DYNAMICS",dynamicsActive?"ACTIVE":"BYPASSED",
+                               "Return to the last dynamics section, including both gate positions, compression and the limiter.",
+                               Target::dynamics,-1,-1,dynamicsActive});
+            bool postActive=false;for(const auto& n:current.nodes)if(n.target==Target::post && n.section>=0 && n.section!=creativeSection)postActive|=n.active;
             visible.push_back({"post","POST",postActive?"ACTIVE":"BYPASSED","Open the POST effects rack.",Target::post,-1,-1,postActive});
             add("final.eq");
-            {   // CREATIVE: its own page for both slots, wherever each is placed.
+            {   // CREATIVE: its own page for all four slots, wherever each is placed.
                 const auto& state=processor.parameters();juce::String status;bool active=false;
-                for(int slot=0;slot<2;++slot)if(const auto* on=state.getRawParameterValue(spectralforge::postSlotID(slot,"creativeOn")))if(on->load()>.5f){
+                for(int slot=0;slot<spectralforge::postSlotCount;++slot)if(const auto* on=state.getRawParameterValue(spectralforge::postSlotID(slot,"creativeOn")))if(on->load()>.5f){
                     const int model=juce::jlimit(0,spectralforge::creativeModelCount-1,int(state.getRawParameterValue(spectralforge::postSlotID(slot,"creativeModel"))->load()));
                     status<<(active?" + ":"")<<juce::String(spectralforge::creativeModels[size_t(model)].name).toUpperCase();active=true;
                 }
@@ -282,6 +327,7 @@ public:
             expandButton->setName("Routing / inspect complete signal path");
             expandButton->setTitle(expandButton->getName());
             expandButton->setDescription("Inspect Input, Gate, Transpose, Tuner tap, PRE order, amp and cabinet branches, EQ, POST, Doubler, Click and Output. Select a block to open its controls.");
+            expandButton->getProperties().set("primaryAction",true);
             expandButton->setTooltip("View the complete signal path, including global utilities and rig branches.");
             expandButton->setWantsKeyboardFocus(true);
             expandButton->onClick=[this]{if(expand)expand();};addAndMakeVisible(*expandButton);
@@ -296,12 +342,17 @@ public:
         if(expandButton)expandButton->setExplicitFocusOrder(int(buttons.size())+1);
         resized();updateSelection();repaint();
     }
+    void setStudio(bool active) {
+        if(studio==active)return;
+        studio=active;resized();repaint();
+    }
     void resized() override {
         if(compact){
-            const int routingWidth=88,gap=10;
+            const int routingWidth=88,gap=studio?0:10;
             const int available=juce::jmax(0,getWidth()-routingWidth-gap);
             const int count=juce::jmax(1,int(buttons.size()));
             for(size_t i=0;i<buttons.size();++i){
+                static_cast<SignalPathButton&>(*buttons[i]).studio=studio;
                 const int left=int(i)*available/count,right=(int(i)+1)*available/count;
                 buttons[i]->setBounds(left,0,juce::jmax(0,right-left-gap),getHeight());
             }
@@ -309,10 +360,11 @@ public:
         }
         else {
             for(auto& b:buttons)if(const auto* n=current.find(b->getComponentID().substring(5))){b->setBounds(n->bounds);b->setTransform(juce::AffineTransform::scale(graphScale()));}
-            if(addButton){addButton->setBounds(16,476,150,24);addButton->setTransform(juce::AffineTransform::scale(graphScale()));}
+            if(addButton){addButton->setBounds(current.postBlendIndex>=0?juce::Rectangle<int>(800,433,150,24):juce::Rectangle<int>(16,476,150,24));addButton->setTransform(juce::AffineTransform::scale(graphScale()));}
         }
     }
     void paint(juce::Graphics& g) override {
+        if(compact && studio){g.fillAll(juce::Colour(0xff0c0d0f));return;}
         g.fillAll(juce::Colour(0xff171e20));
         if(compact){g.setColour(juce::Colour(0xff8da99c));for(size_t i=0;i+1<buttons.size();++i){const auto r=buttons[i]->getBounds();g.drawText(">",r.getRight(),0,10,getHeight(),juce::Justification::centred);}return;}
         // Native window managers can constrain the dialog to a smaller display.
@@ -325,7 +377,43 @@ public:
             const auto* a=current.find(e.from);const auto* b=current.find(e.to);if(!a||!b)continue;
             const auto from=a->bounds.toFloat(),to=b->bounds.toFloat();juce::Path path;
             auto start=from.getCentre(),end=to.getCentre();
-            if(e.tap && e.to=="gate"){
+            const auto branchColour=e.branch==0?juce::Colour(0xffffca82):juce::Colour(0xff82cddd);
+            if(e.branch>=0){
+                const bool enters=e.from=="post.split",leaves=e.to=="post.merge";
+                const float laneY=float(current.postBranchY[size_t(e.branch)]);
+                start={from.getRight(),from.getCentreY()};end={to.getX(),to.getCentreY()};
+                path.startNewSubPath(start);
+                if(enters){
+                    path.lineTo(134.f,start.y);path.lineTo(134.f,laneY);
+                    g.setColour(branchColour);g.setFont(juce::FontOptions(12.f,juce::Font::bold));
+                    g.drawText(e.branch==0?"A":"B",138,int(laneY)-15,20,14,juce::Justification::centred);
+                    if(leaves)g.drawText("DRY",500,int(laneY)-17,120,16,juce::Justification::centred);
+                }
+                if(leaves){
+                    path.lineTo(1006.f,enters?laneY:start.y);path.lineTo(1006.f,end.y);
+                }else if(!enters && end.y>start.y){
+                    // Wrap within this branch only, using the gutter between rows.
+                    const auto y=(from.getBottom()+to.getY())*.5f;
+                    path.lineTo(start.x+6,start.y);path.lineTo(start.x+6,y);path.lineTo(end.x-7,y);path.lineTo(end.x-7,end.y);
+                }
+                path.lineTo(end);
+            }else if(e.to=="post.split" && e.from=="synth"){
+                start={from.getCentreX(),from.getBottom()};end={to.getX(),to.getCentreY()};
+                path.startNewSubPath(start);path.lineTo(start.x,437.f);path.lineTo(6.f,437.f);
+                path.lineTo(6.f,end.y);path.lineTo(end);
+            }else if(e.to=="post.split" || e.from=="post.merge"){
+                const bool entering=e.to=="post.split";
+                start={from.getCentreX(),entering?from.getBottom():from.getY()};
+                end={to.getCentreX(),entering?to.getY():to.getBottom()};
+                path.startNewSubPath(start);path.lineTo(start.x,552.f);path.lineTo(end.x,552.f);path.lineTo(end);
+            }else if(e.tap && e.to=="clean") {
+                // The dashed LOW feed uses the gap below the tapped row,
+                // then runs down the clear channel to the left of slot 6.
+                start={from.getCentreX(),from.getBottom()};end={to.getCentreX(),to.getY()};
+                const auto y=from.getY()<70.f?91.f:151.f;
+                path.startNewSubPath(start);path.lineTo(start.x,y);
+                path.lineTo(306.f,y);path.lineTo(306.f,151.f);path.lineTo(end.x,151.f);path.lineTo(end);
+            }else if(e.tap && e.to=="gate"){
                 start={from.getX(),from.getCentreY()};end={to.getX(),to.getCentreY()};
                 path.startNewSubPath(start);path.lineTo(2.f,start.y);path.lineTo(2.f,end.y);path.lineTo(end);
             }else if(e.from=="merge" && e.to=="gate"){
@@ -336,12 +424,15 @@ public:
                 path.startNewSubPath(start);path.lineTo(1110.f,start.y);path.lineTo(1110.f,end.y);path.lineTo(end);
             }else if(e.to=="split"){
                 start={from.getRight(),from.getCentreY()};end={to.getX(),to.getCentreY()};path.startNewSubPath(start);
-                path.lineTo(1128.f,start.y);path.lineTo(1128.f,280.f);path.lineTo(1116.f,280.f);path.startNewSubPath(1104.f,280.f);path.lineTo(6.f,280.f);path.lineTo(6.f,end.y);path.lineTo(end);
+                // Clear the single rig at y=270 or pass between the multi-rig rows.
+                const float y=current.mode==0?250.f:280.f;
+                path.lineTo(1128.f,start.y);path.lineTo(1128.f,y);path.lineTo(1116.f,y);
+                path.startNewSubPath(1104.f,y);path.lineTo(6.f,y);path.lineTo(6.f,end.y);path.lineTo(end);
             }else if(to.getY()==from.getY() && to.getX()<from.getX()){
                 start={from.getX(),from.getCentreY()};end={to.getRight(),to.getCentreY()};path.startNewSubPath(start);path.lineTo(end);
             }else if(to.getX()>from.getX()){start=juce::Point<float>(from.getRight(),from.getCentreY());end=juce::Point<float>(to.getX(),to.getCentreY());path.startNewSubPath(start);const float x=(start.x+end.x)*.5f;path.lineTo(x,start.y);path.lineTo(x,end.y);path.lineTo(end);}
             else {start=juce::Point<float>(from.getCentreX(),from.getBottom());end=juce::Point<float>(to.getCentreX(),to.getY());path.startNewSubPath(start);if(end.y<start.y)end={to.getCentreX(),to.getBottom()};const float y=end.y>start.y?(start.y+end.y)*.5f:juce::jmax(start.y,end.y)+13.f;path.lineTo(start.x,y);path.lineTo(end.x,y);path.lineTo(end);}
-            g.setColour(e.tap?juce::Colour(0xff86b5ce):juce::Colour(0xff789480));
+            g.setColour(e.branch>=0?branchColour:e.tap?juce::Colour(0xff86b5ce):juce::Colour(0xff789480));
             if(e.tap){juce::Path dashed;const float pattern[]{4,4};juce::PathStrokeType(1.4f).createDashedStroke(dashed,path,pattern,2);g.fillPath(dashed);}else g.strokePath(path,juce::PathStrokeType(1.4f));
             const auto before=path.getPointAlongPath(juce::jmax(0.f,path.getLength()-8));g.drawArrow({before,end},1.4f,6,6);
         }
@@ -384,7 +475,7 @@ private:
         menu.addSubMenu("Order presets",presets);
         if(place->region==spectralforge::OrderRegion::post){
             menu.addSubMenu("Insert an effect after this block",addMenu());
-            if(spectralforge::postBlockSlot(place->module)>0)menu.addItem(8,"Remove this block (switch it off)");
+            if(!processor.postBlockPinned(place->module))menu.addItem(8,"Remove this block (switch it off)");
         }
         menu.addSeparator();
         menu.addItem(5,"Undo order change",processor.canUndoOrder());menu.addItem(6,"Redo order change",processor.canRedoOrder());
@@ -394,7 +485,12 @@ private:
         menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target),[safe,id](int result){
             if(!safe||result==0)return;
             if(result>=300){safe->addPostBlock(result-300,id);return;}
-            if(result==8){if(const auto place=movable(id)){safe->processor.setPostBlockOn(place->module,false);safe->refresh();}return;}
+            if(result==8){
+                if(const auto block=movable(id);block && block->region==spectralforge::OrderRegion::post && !safe->processor.postBlockPinned(block->module)){
+                    safe->processor.setPostBlockOn(block->module,false);safe->refresh();
+                }
+                return;
+            }
             if(result>=200){safe->orderCommand(id,OrderCommand::preset,result-200);return;}
             if(result>=100){safe->orderCommand(id,OrderCommand::position,result-100);return;}
             static constexpr std::array<OrderCommand,7> commands{OrderCommand::earlier,OrderCommand::later,OrderCommand::first,OrderCommand::last,OrderCommand::undo,OrderCommand::redo,OrderCommand::reset};
@@ -410,7 +506,9 @@ private:
         // editor family until a new selection arrives, as the old strip did.
         if(compact){
             if(selected.startsWith("pre."))editingStage="pre";
-            else if(selected.startsWith("post."))editingStage="post";
+            else if(selected.endsWith(".creative"))editingStage="creative";
+            else if(selected.startsWith("post.") || selected.startsWith("post2.") || selected.startsWith("post3.") || selected.startsWith("post4."))editingStage="post";
+            else if(selected.startsWith("gate.extra."))editingStage="dynamics";
             else if(selected.startsWith("cab."))editingStage="cab";
             else if(selected=="rigs"||selected.startsWith("amp.")||selected.startsWith("low.")||selected.startsWith("tone.context")||selected.startsWith("level.context"))editingStage="head";
         }
@@ -420,22 +518,23 @@ private:
                 case Target::pre:editingStage="pre";break;
                 case Target::rigs:case Target::amp:case Target::low:editingStage="head";break;
                 case Target::cab:editingStage="cab";break;
-                case Target::post:editingStage="post";break;
+                case Target::post:editingStage=node->section==spectralforge::signalPath::creativeSection?"creative":"post";break;
                 case Target::synth:editingStage="synth";break;
-                case Target::dynamics:editingStage=selected=="output.limiter"?"final.eq":"tone.eq";break;
+                case Target::gate:case Target::dynamics:editingStage="dynamics";break;
                 default:break;
             }
         }
         for(auto& b:buttons){
             const auto id=b->getComponentID().substring(5);
-            const bool grouped=!compact&&((selected=="rigs"&&id=="split")||(selected=="head"&&id.startsWith("amp.context"))||(selected=="cab"&&id.startsWith("cab.context"))||(selected=="pre"&&id.startsWith("pre."))||(selected=="post"&&(id.startsWith("post.")||id.startsWith("post2."))));
+            const bool grouped=!compact&&((selected=="rigs"&&id=="split")||(selected=="head"&&id.startsWith("amp.context"))||(selected=="cab"&&id.startsWith("cab.context"))||(selected=="pre"&&id.startsWith("pre."))||(selected=="creative"&&id.endsWith(".creative"))||(selected=="post"&&!id.endsWith(".creative")&&(id.startsWith("post.")||id.startsWith("post2.")||id.startsWith("post3.")||id.startsWith("post4."))));
             b->setToggleState(id==(compact?editingStage:selected)||grouped,juce::dontSendNotification);
         }
     }
     // Restore/automation notifications must refresh topology even before the
     // editor timer or ComboBox attachments deliver their presentation update.
-    static constexpr std::array<const char*,4> routingParameters{{"gateAfterRig","expAfterRig","mode","dualtype"}};
-    ChimeraProcessor& processor;bool compact;juce::String selected;
+    static constexpr std::array<const char*,12> routingParameters{{"gateAfterRig","expAfterRig","mode","dualtype","boardParallel","boardEnabled",
+        "postParallel","postSplit","postChainLo","postChainHi","postPinnedLo","postPinnedHi"}};
+    ChimeraProcessor& processor;bool compact,studio{};juce::String selected;
     juce::String dragId;juce::Point<int> dragPoint;int dropSlot{-1};
     spectralforge::signalPath::Snapshot current;
     std::vector<std::unique_ptr<juce::TextButton>> buttons;

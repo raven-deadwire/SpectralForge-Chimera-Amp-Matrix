@@ -1,10 +1,17 @@
 #pragma once
 #include "AccessibleViewport.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <stdexcept>
 inline juce::Component* editorSurface(juce::Component& root) {
     if(root.getComponentID()=="surface")return &root;
     for(auto* child:root.getChildren())if(auto* surface=editorSurface(*child))return surface;
     return nullptr;
+}
+// The optional compact layout lives in Settings. MIXER never changes it.
+template<class Editor> inline void selectStudioView(Editor& editor,bool studio) {
+    if(editor.isStudio()==studio)return;
+    editor.setStudioView(studio);
+    if(editor.isStudio()!=studio)throw std::runtime_error("Settings did not switch presentation");
 }
 // A viewport may intentionally show only part of a readable canvas. Require
 // both ends of the target to be reachable, including after a window manager

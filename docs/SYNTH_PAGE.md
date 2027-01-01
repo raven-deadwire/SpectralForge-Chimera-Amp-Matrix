@@ -11,6 +11,23 @@ patches. Covered by `ChimeraSynthTests` and the signal-path UI tests.
 > direct wave picking. The parameter count there is 100. The two-oscillator
 > layout described below is superseded.
 
+## Easy and full editing
+
+The **EASY** button in the SYNTH header opens a compact synth editor.
+Choose a factory or user sound in the browser. **UNDO LOAD** returns to
+the previous sound. Loading a sound keeps the current power, source,
+routing and level. Turn on **SYNTH ON** to hear it.
+
+Drag the filter curve or amp envelope, or use the larger knobs below
+them. The lower strip contains the tracking scope, octave, sensitivity
+threshold, glide, width and level. **FULL** brings back the previous
+editor, including its selected modulation tab, effect rack or browser.
+Use FULL to edit oscillator, sample, matrix and FX settings or save user
+presets. Finish any active sample recording before switching to EASY.
+
+The layout selection lasts for the open editor. Changing views writes
+no sound parameters and leaves the global Easy View setting alone.
+
 ## Owner's decisions (2026-10-29)
 
 - **Page:** a dedicated SYNTH page in the editor's stage tabs, in the manner of

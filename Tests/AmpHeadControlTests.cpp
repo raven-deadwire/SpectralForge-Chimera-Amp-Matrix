@@ -7,6 +7,7 @@
 #include <iostream>
 #include <set>
 #include <stdexcept>
+#include <utility>
 using namespace spectralforge;
 namespace {
 std::string testContext;
@@ -118,7 +119,23 @@ std::vector<NativeControlView*> faceControls(juce::Component& root) {
     };
     visit(visit,root);return result;
 }
+void checkStudioChrome(AmpHeadWorkspace& view,bool expected) {
+    check(view.isStudioView()==expected,"Studio view active on the wrong head or panel");
+    juce::Rectangle<int> previous;
+    for(const auto* id:{"ampHeadInputMeter","ampHeadOutputMeter"}) {
+        auto* meter=find<juce::Component>(view,id);
+        // An offscreen software preview has no native peer, so isShowing() is always false there.
+        const bool visible=meter && (view.getPeer()?meter->isShowing():meter->isVisible());
+        check(visible==expected,"Studio meter visibility disagrees with the workspace");
+        if(!expected)continue;
+        const auto area=view.getLocalArea(meter,meter->getLocalBounds());
+        check(!area.isEmpty() && view.getLocalBounds().contains(area) && !area.intersects(previous),"Clipped or overlapping studio meters");
+        check(!meter->getWantsKeyboardFocus() && !meter->getComponentAt(meter->getLocalBounds().getCentre()),"Read-only meter intercepts input");
+        previous=area;
+    }
+}
 void checkFaceLayout(AmpHeadWorkspace& view,int model,int channel=0) {
+    checkStudioChrome(view,model==firstOriginalAmpModel || model==niflheimrAmpModel);
     auto* head=find<AmpHeadControlView>(view,"ampHead1");check(head,"Missing layout head");
     const auto shellLayout=cabHead::geometry(head->headBounds(),model);
     const auto plate=chimeraTest::reviewedHeadPlate(model).transformedBy(shellLayout.sourceToView);
@@ -431,6 +448,53 @@ void checkQueuedChannelRebind(ChimeraProcessor& p,Host& all) {
     check(p.selectedAmpModel(0)==3 && p.selectedAmpChannel(0)==0,"Queued old channel changed the new model bank");
     check(all.writes==writes && all.begins==begins && all.ends==ends && all.open==0,"Queued old channel wrote after model rebind");
 }
+void checkStudioTransitions(ChimeraProcessor& p,Host& host) {
+    // Keep the same second-rig workspace alive across model and routing changes.
+    set(p,"mode",1);p.setAmpModel(1,firstOriginalAmpModel);
+    AmpHeadWorkspace view(p,1);view.addToDesktop(juce::ComponentPeer::windowIsTemporary);view.setVisible(true);
+    auto* head=find<AmpHeadControlView>(view,"ampHead2");
+    auto* details=find<::AmpNativePanel>(view,"ampNativePanel2");
+    auto* toggle=find<juce::TextButton>(view,"ampHeadDetails");
+    check(head && details && toggle,"Studio workspace navigation missing");
+    awaitUI([&]{return head->isShowing();},"Second-rig workspace did not open");
+    for(const int model:{firstOriginalAmpModel,niflheimrAmpModel,int(AmpModel::britEdge),firstOriginalAmpModel}) {
+        testContext="studio transition to model "+std::to_string(model);
+        p.setAmpModel(1,model);p.setAmpChannel(1,0);
+        const auto before=host.writes,begins=host.begins;
+        view.refresh();
+        check(head->isShowing() && head->displayedModel()==model && head->displayedContext()==ampNativeContext(1,1),"Workspace rebound to the wrong rig");
+        const bool original=model!=int(AmpModel::britEdge);
+        checkStudioChrome(view,original);
+        toggle->triggerClick();
+        awaitUI([&]{return details->isShowing() && !head->isShowing();},"DETAILS did not replace the head");
+        checkStudioChrome(view,false);
+        toggle->triggerClick();
+        awaitUI([&]{return head->isShowing() && !details->isShowing();},"HEAD did not restore the faceplate");
+        checkStudioChrome(view,original);
+        check(host.writes==before && host.begins==begins && host.open==0,"Visual workspace changes wrote to the host");
+        if(!original)continue;
+        // Buttons are replaced during rebinding. Resolve them again after each click.
+        for(const auto& [id,selected]:{std::pair{"ampHeadChannel2_4",4},std::pair{"ampHeadNamedChannel2_1",1}}) {
+            auto* button=find<juce::TextButton>(view,id);
+            check(button && button->isShowing() && view.getComponentAt(view.getLocalPoint(button,button->getLocalBounds().getCentre()))==button,
+                  "Studio channel button obscured");
+            button->triggerClick();
+            awaitUI([&]{
+                if(p.selectedAmpChannel(1)!=selected || head->displayedChannel()!=selected)return false;
+                for(int c=0;c<5;++c)for(const auto* prefix:{"ampHeadChannel2_","ampHeadNamedChannel2_"}) {
+                    auto* current=find<juce::TextButton>(view,prefix+juce::String(c));
+                    if(!current || !current->isShowing() || current->getToggleState()!=(c==selected))return false;
+                }
+                return true;
+            },"Physical and named channel selectors lost sync");
+        }
+    }
+    set(p,"mode",0);view.refresh();checkStudioChrome(view,false);
+    set(p,"mode",1);view.refresh();checkStudioChrome(view,true);
+    check(p.selectedAmpChannel(1)==1 && head->displayedChannel()==1,"Reactivating the rig lost its channel");
+    testContext.clear();
+    std::cout<<"ORIGINAL STUDIO: two heads, standard fallback, read-only meters, synchronized channels, details and rig reactivation\n";
+}
 void checkAllModels(ChimeraProcessor& p,Host& all,const juce::File& directory) {
     set(p,"mode",0);int channels=0,bindings=0,knobs=0,choices=0,toggles=0,routes=0;
     for(int model=0;model<ampModelCount;++model) {
@@ -504,8 +568,11 @@ void checkAllModels(ChimeraProcessor& p,Host& all,const juce::File& directory) {
 }
 int main(int argc,char** argv){try {
     juce::ScopedJuceInitialiser_GUI init;
-    chimeraTest::checkHeadAppearance();
-    std::cout<<"HEAD APPEARANCE: "<<ampModelCount<<" models; 3 sizes; complete RGBA shells, source pixel identity, single projection and corner continuity\n";
+    const bool originalsOnly=argc>1 && juce::String(argv[1])=="--software-originals";
+    if(!originalsOnly) {
+        chimeraTest::checkHeadAppearance();
+        std::cout<<"HEAD APPEARANCE: "<<ampModelCount<<" models; 3 sizes; complete RGBA shells, source pixel identity, single projection and corner continuity\n";
+    }
     const bool headsOnly=argc>1 && juce::String(argv[1])=="--software-heads";
     if(headsOnly) {
         const auto folder=juce::File::getCurrentWorkingDirectory().getChildFile("head-software-preview");folder.createDirectory();
@@ -513,17 +580,17 @@ int main(int argc,char** argv){try {
         std::cout<<"SOFTWARE HEAD RENDERERS ONLY: "<<ampModelCount<<" models; 2 sizes; no native peer or interaction validation\n";
         return 0;
     }
-    checkKnobHardwareProfiles();
-    checkRoomOverviewControls();
+    if(!originalsOnly) {checkKnobHardwareProfiles();checkRoomOverviewControls();}
     const bool layoutsOnly=argc>1 && juce::String(argv[1])=="--software-layouts";
-    if(layoutsOnly || (argc>1 && juce::String(argv[1])=="--software-preview")) {
+    if(layoutsOnly || originalsOnly || (argc>1 && juce::String(argv[1])=="--software-preview")) {
         const auto folder=juce::File::getCurrentWorkingDirectory().getChildFile("head-software-preview");if(!layoutsOnly)folder.createDirectory();
         auto preview=std::make_unique<ChimeraProcessor>();int channelsChecked=0,layoutsChecked=0;
         for(int model=0;model<ampModelCount;++model) {
+          if(originalsOnly && model!=firstOriginalAmpModel && model!=niflheimrAmpModel)continue;
           const auto& panel=ampNativePanel(model);const int first=layoutsOnly?0:panel.defaultChannel,last=layoutsOnly?int(panel.channels.size()):first+1;
           for(int channel=first;channel<last;++channel) {
             preview->setAmpModel(0,model);preview->setAmpChannel(0,channel);
-            if(model==niflheimrAmpModel) {
+            if(!originalsOnly && model==niflheimrAmpModel) {
                 set(*preview,ampNativeControlID(0,model,int(niflheimr::Control::midFrequency),channel),2500);
                 set(*preview,ampNativeControlID(0,model,int(niflheimr::Control::blend),channel),1);
             }
@@ -540,6 +607,7 @@ int main(int argc,char** argv){try {
                     continue;
                 }
                 screenshot(surface,folder,"model"+juce::String(model)+"-"+juce::String(size.x));
+                if(originalsOnly)continue;
                 const auto anchors=ampHead::knobs(model,channel);check(!anchors.empty(),"Software preview has no knobs");
                 const int index=model==niflheimrAmpModel?int(niflheimr::Control::midFrequency):ampHead::controlIndex(model,anchors.front().key);
                 auto* active=find<NativeControlSlider>(surface,ampNativeControlID(0,model,index,channel));check(active,"Software preview knob missing");
@@ -642,6 +710,7 @@ int main(int argc,char** argv){try {
             screenshot(*layout,directory,"named-channel-"+juce::String(channel));
         }
     }
+    checkStudioTransitions(*p,all);
     checkAllModels(*p,all,directory);
     // Context isolation and per-channel recall, then same-model A/B, project,
     // factory preset, interrupted gesture and head/detail bidirectional sync.

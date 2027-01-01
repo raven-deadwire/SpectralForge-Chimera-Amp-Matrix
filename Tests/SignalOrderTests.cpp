@@ -4,9 +4,13 @@
 // the signal-path display and its commands.
 #include <juce_dsp/juce_dsp.h>
 #include "PluginProcessor.h"
+#include "ParameterLayoutChecks.h"
+#include "PostParallelTests.h"
+#include "RigMixerTests.h"
 #include "SignalPath.h"
 #include "SignalPathView.h"
 #include "PluginEditor.h"
+#include "EditorSurface.h"
 #include "PostRackDrag.h"
 #include <algorithm>
 #include <cmath>
@@ -309,8 +313,48 @@ template<class T> T* findType(juce::Component& root){
     for(auto* child:root.getChildren())if(auto* found=findType<T>(*child))return found;
     return nullptr;
 }
+void shiftPostRack(juce::Component& editor,int steps){
+    auto* button=dynamic_cast<juce::TextButton*>(findID(editor,steps>0?"postRackDown":"postRackUp"));
+    for(int n=0;n<std::abs(steps);++n){
+        require(button && button->isVisible() && button->isEnabled(),"POST rack navigation unavailable");
+        button->triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(60);
+    }
+}
+// Compare the visible rows with the processor's block order, independently
+// skipping unused extra instances. A carried grip keeps capture offscreen.
+void checkRackWindow(ChimeraProcessor& processor,juce::Component& editor,int first){
+    auto* overlay=dynamic_cast<postRack::Overlay*>(findID(editor,"postRackDrag"));
+    require(overlay && overlay->isVisible(),"POST drag layer missing");
+    const auto order=processor.requestedOrder().post;
+    int position=0,visible=0;
+    for(const int block:order.slots){
+        const auto section=postBlockSection(block),slot=postBlockSlot(block);
+        if(slot==0)require(!findID(editor,"postSlot"+juce::String(section)),"POST still shows a numbered slot selector");
+        if(section==postCreativeModule){
+            auto* handle=findID(*overlay,"postGrip"+juce::String(block));
+            require(!findID(editor,"creativeStrip"+postSlotSuffix(slot)) && (!handle || !handle->isVisible()),"CREATIVE leaked into POST");
+            continue;
+        }
+        const bool included=processor.postBlockShown(block),shown=included && position>=first && position<first+4;
+        auto& grip=overlay->grip(block);
+        if(overlay->draggedModule()!=block)
+            require(grip.isVisible()==shown,"Grip visibility differs from the drawn POST order for "+postBlockName(block).toStdString());
+        if(shown){
+            const auto bounds=postRack::rowBounds(position,first);
+            require(bounds.contains(grip.getBounds()+overlay->getPosition()) && grip.getHeight()==98,"Grip outside its full rack row");
+            ++visible;
+        }
+        if(included)++position;
+    }
+    auto* up=findID(editor,"postRackUp");auto* down=findID(editor,"postRackDown");
+    require(visible==4 && up && down && up->isEnabled()==(first>0) && down->isEnabled()==(first+4<position),
+            "POST must show four consecutive rows and stop at the first and last visible block");
+}
 void postPageDrag() {
     auto p=make();auto editor=std::make_unique<ChimeraEditor>(*p);editor->setSize(1180,780);
+    // Edge scrolling runs only while the editor is actually on screen.
+    editor->addToDesktop(juce::ComponentPeer::windowIsTemporary);editor->setVisible(true);
     juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
     // Open the POST page through the compact signal path, as a user would.
     auto* path=findType<SignalPathView>(*editor);require(path!=nullptr && path->buttonFor("post")!=nullptr,"Compact signal path or its POST block missing");
@@ -330,26 +374,54 @@ void postPageDrag() {
         const auto local=grip.getLocalPoint(canvas,at).toFloat(),start=grip.getLocalPoint(canvas,downAt).toFloat();const auto now=juce::Time::getCurrentTime();
         return juce::MouseEvent(source,local,juce::ModifierKeys(down?juce::ModifierKeys::leftButtonModifier:0),1,0,0,0,0,&grip,&grip,now,start,now,1,local.getDistanceFrom(start)>6);};
     const auto gripCentre=[&](postRack::Grip& grip){return canvas->getLocalPoint(&grip,grip.getLocalBounds().getCentre());};
+    // Drop on a real transformed rack row before checking the released
+    // absolute mixer coordinates below. A shifted grip alone must not pass.
+    require(editor->isStudio(),"POST did not open in the studio");
+    auto& studioGrip=overlay->grip(postDynamicsModule);
+    const auto studioSource=gripCentre(studioGrip);
+    require(canvas->getLocalArea(dynamicsRow,dynamicsRow->getLocalBounds()).contains(studioSource),
+            "Studio drag grip is displaced from its row");
+    const auto studioTarget=canvas->getLocalPoint(eqRow,eqRow->getLocalBounds().getCentre());
+    studioGrip.mouseDown(event(studioGrip,studioSource,studioSource,true));
+    studioGrip.mouseDrag(event(studioGrip,studioTarget,studioSource,true));
+    require(overlay->dropModule()==postEQModule,"Studio hover did not target the displayed EQ row");
+    studioGrip.mouseUp(event(studioGrip,studioTarget,studioSource,false));
+    require(p->requestedOrder().post==PostOrder::initial().placed(postDynamicsModule,2) && p->undoOrder(),
+            "Studio POST drop did not commit one undoable move");
+    selectStudioView(*editor,false);
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+    require(dynamicsRow->getBoundsInParent()==postRack::rowBounds(0),"Mixer did not restore released POST geometry");
+    checkRackWindow(*p,*editor,0);
+    require(dynamicsRow->getHeight()==98 && eqRow->getY()-dynamicsRow->getY()==208,"POST rack was squeezed into more than four rows");
     // 1. Drag POST dynamics over the reverb row, then the delay row, and drop.
     auto& dynamics=overlay->grip(postDynamicsModule);const auto start=gripCentre(dynamics);
     require(postRack::rowBounds(0).contains(start),"The dynamics grip is not on its row");
     p->addListener(&writes);
     dynamics.mouseDown(event(dynamics,start,start,true));
-    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(5).getCentre(),start,true));
+    // Keep the drag live while the view follows the lower edge into rows 3–6.
+    const auto edge=postRack::rowBounds(3).withTop(postRack::rowBounds(3).getBottom()-10).getCentre();
+    dynamics.mouseDrag(event(dynamics,edge,start,true));
+    const auto deadline=juce::Time::getMillisecondCounterHiRes()+4000.;
+    while(!overlay->grip(postReverbModule).isVisible() && juce::Time::getMillisecondCounterHiRes()<deadline)
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+    checkRackWindow(*p,*editor,2);
+    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(5,2).getCentre(),start,true));
     const int hoverReverb=overlay->dropModule(),hoverReverbPosition=overlay->dropPosition();
-    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(4).getCentre(),start,true));
+    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(4,2).getCentre(),start,true));
     const int hoverDelay=overlay->dropModule();const auto caption=overlay->caption();const int writesWhileHovering=writes.changes;
     if(const char* dir=std::getenv("SIGNAL_ORDER_SNAPSHOT")){
         auto out=juce::File(dir).getChildFile("post_page_drag.png");out.deleteFile();auto stream=out.createOutputStream();
         require(stream && juce::PNGImageFormat().writeImageToStream(editor->createComponentSnapshot(editor->getLocalBounds(),true,1.f),*stream),"Cannot write the POST page drag snapshot");
     }
-    dynamics.mouseUp(event(dynamics,postRack::rowBounds(4).getCentre(),start,false));
+    dynamics.mouseUp(event(dynamics,postRack::rowBounds(4,2).getCentre(),start,false));
     p->removeListener(&writes);
     const auto moved=p->requestedOrder().post;
     require(hoverReverb==postReverbModule && hoverReverbPosition==6 && hoverDelay==postDelayModule && caption=="POST DYNAMICS > POSITION 5" && writesWhileHovering==0,"POST page hover preview wrong, or hovering wrote a parameter");
     require(moved==PostOrder::initial().placed(postDynamicsModule,4),"The drop did not place POST dynamics at position 5");
     // The rows follow the order: dynamics now sits below the delay row.
-    require(dynamicsRow->getY()==postRack::rowY(4) && eqRow->getY()==postRack::rowY(1),"Rack rows do not follow the new order");
+    require(dynamicsRow->isVisible() && dynamicsRow->getY()==postRack::rowY(4,2) && !eqRow->isVisible(),"Rack rows do not follow the new order");
+    shiftPostRack(*editor,-2);
+    require(eqRow->isVisible() && eqRow->getY()==postRack::rowY(1) && !dynamicsRow->isVisible(),"Moved EQ row is at the wrong POST position");
     require(p->undoOrder() && p->requestedOrder()==SignalOrder{} && !p->canUndoOrder(),"A POST page drop is not exactly one undo step");
     juce::MessageManager::getInstance()->runDispatchLoopUntil(150);   // the editor timer lays the rows out again
     require(dynamicsRow->getY()==postRack::rowY(0),"Rows did not return after undo");
@@ -358,24 +430,23 @@ void postPageDrag() {
     dynamics.mouseDown(event(dynamics,start,start,true));dynamics.mouseDrag(event(dynamics,postRack::rowBounds(3).getCentre(),start,true));
     const bool wasDragging=overlay->isDragging();
     require(wasDragging && dynamics.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)) && !overlay->isDragging(),"Escape did not cancel the POST page drag");
-    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(5).getCentre(),start,true));require(!overlay->isDragging(),"The drag restarted after Escape");
-    dynamics.mouseUp(event(dynamics,postRack::rowBounds(5).getCentre(),start,false));
+    dynamics.mouseDrag(event(dynamics,postRack::rowBounds(2).getCentre(),start,true));require(!overlay->isDragging(),"The drag restarted after Escape");
+    dynamics.mouseUp(event(dynamics,postRack::rowBounds(2).getCentre(),start,false));
     // 3. A click (2 pixels) does not reorder; nor does a release outside the rack or over the own row.
     dynamics.mouseDown(event(dynamics,start,start,true));dynamics.mouseUp(event(dynamics,start+juce::Point<int>(2,1),start,false));
     dynamics.mouseDown(event(dynamics,start,start,true));dynamics.mouseDrag(event(dynamics,{600,120},start,true));const int outside=overlay->dropModule();dynamics.mouseUp(event(dynamics,{600,120},start,false));
     dynamics.mouseDown(event(dynamics,start,start,true));dynamics.mouseDrag(event(dynamics,start+juce::Point<int>(300,10),start,true));dynamics.mouseUp(event(dynamics,start+juce::Point<int>(300,10),start,false));
     p->removeListener(&writes);
     require(outside==-1 && p->requestedOrder()==SignalOrder{} && writes.changes==0 && !p->canUndoOrder(),"A cancelled drag or a click changed the order");
-    // 4. CREATIVE's strip is a grip and a target too.
-    auto& creative=overlay->grip(postCreativeModule);const auto creativeStart=gripCentre(creative);
-    require(postRack::creativeStripBounds.contains(creativeStart),"The CREATIVE grip is not on its strip");
-    creative.mouseDown(event(creative,creativeStart,creativeStart,true));creative.mouseDrag(event(creative,postRack::rowBounds(3).getCentre(),creativeStart,true));creative.mouseUp(event(creative,postRack::rowBounds(3).getCentre(),creativeStart,false));
-    require(p->requestedOrder().post.position(postCreativeModule)==3 && postRack::creativePlacement(p->requestedOrder().post)=="AFTER POST EQ / BEFORE MODULATION","CREATIVE drop wrong");
-    auto& reverb=overlay->grip(postReverbModule);const auto reverbStart=gripCentre(reverb);
-    reverb.mouseDown(event(reverb,reverbStart,reverbStart,true));reverb.mouseDrag(event(reverb,postRack::creativeStripBounds.getCentre(),reverbStart,true));reverb.mouseUp(event(reverb,postRack::creativeStripBounds.getCentre(),reverbStart,false));
-    require(p->requestedOrder().post.position(postReverbModule)==3 && p->requestedOrder().post.position(postCreativeModule)==4,"Dropping on the CREATIVE strip did not take its position");
+    // A CREATIVE block may still move in ROUTING. It must not occupy a POST row.
+    shiftPostRack(*editor,2);checkRackWindow(*p,*editor,2);
+    require(p->placeModule(OrderRegion::post,postCreativeModule,0),"CREATIVE routing move failed");
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+    checkRackWindow(*p,*editor,2);
+    require(p->undoOrder() && p->requestedOrder()==SignalOrder{},"CREATIVE routing move did not undo");
+    editor->removeFromDesktop();
     std::cout<<"MEASURE POST page drag: hover over REVERB previews position "<<hoverReverbPosition+1<<", caption '"<<caption<<"', "<<writesWhileHovering<<" writes while hovering; dropped at position "<<moved.position(postDynamicsModule)+1<<"; outside target "<<outside<<"\n";
-    std::cout<<"PASS POST page drag: rows follow the order, one undoable command on drop, Escape / outside / own row / click change nothing, CREATIVE strip drags and takes drops\n";
+    std::cout<<"PASS POST page drag: rows follow the order, one undoable command on drop, Escape / outside / own row / click change nothing, CREATIVE routing stays separate\n";
 }
 
 // POST second slots (docs/POST_SECOND_SLOTS.md).
@@ -421,7 +492,7 @@ void secondSlotsBank() {
         if(!page)++copies;}
     require(copies+postSecondSlotOrderParameterCount==postSecondSlotParameterCount(),"Second-slot bank size");
     // Automation of released parameters still targets slot 1: same IDs, same indices.
-    auto* released=p->parameters().getParameter("delaytime");require(released!=nullptr && released->getParameterIndex()<(p->getParameters().size()-spectralforge::expansionAmpParameterCount())-postSecondSlotParameterCount()-creativePageTotalParameterCount-postExtraSlotParameterCount()-(synthOscCount*synthWavetableParametersPerOsc+synthFiltersParameterCount+synthSequencerParameterCount+(synthEffectsParameterCount+(synthTableImportParameterCount+postReverbControlsParameterCount+(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)))),"A released ID moved");
+    auto* released=p->parameters().getParameter("delaytime");require(released!=nullptr && released->getParameterIndex()<parameterLayoutTests::countThroughV53(*p)-postSecondSlotParameterCount()-creativePageTotalParameterCount-postExtraSlotParameterCount()-(synthOscCount*synthWavetableParametersPerOsc+synthFiltersParameterCount+synthSequencerParameterCount+(synthEffectsParameterCount+(synthTableImportParameterCount+postReverbControlsParameterCount+(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)))),"A released ID moved");
     std::cout<<"MEASURE second-slot bank: "<<postSecondSlotParameterCount()<<" parameters at version "<<postSecondSlotParameterVersion<<" ("<<copies<<" slot2_ copies + "<<postSecondSlotOrderParameterCount<<" order slots), all off by default\n";
     std::cout<<"PASS second slots: appended bank, slot 1 definitions, off by default, released IDs unchanged\n";
 }
@@ -577,7 +648,7 @@ void secondSlotsState() {
 // Slots 3 and 4 (docs/POST_FOUR_SLOTS.md).
 void extraSlotsBank() {
     auto p=make();int bank=0,order=0;std::array<int,postSlotCount> copies{};
-    const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();
+    const int total=parameterLayoutTests::countThroughV53(*p);
     for(auto* raw:p->getParameters())if(auto* r=dynamic_cast<juce::RangedAudioParameter*>(raw))if(r->getVersionHint()==postExtraSlotParameterVersion){
         require(r->getParameterIndex()>=total-postExtraSlotParameterCount()-(synthOscCount*synthWavetableParametersPerOsc+synthFiltersParameterCount+synthSequencerParameterCount+(synthEffectsParameterCount+(synthTableImportParameterCount+postReverbControlsParameterCount+(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)))),"A slot 3 / 4 parameter is not in the last bank");++bank;
         if(r->getParameterID().startsWith("orderPost")){++order;continue;}
@@ -674,84 +745,88 @@ void extraSlotsAdd() {
     std::cout<<"PASS add / remove: next free slot, placed after the chosen block, four per section, graph commands skip unused slots\n";
 }
 void secondSlotsPage() {
-    auto p=make();auto editor=std::make_unique<ChimeraEditor>(*p);editor->setSize(1180,780);
-    juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
-    findType<SignalPathView>(*editor)->buttonFor("post")->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
-    auto* selector=dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot4"));auto* row2=findID(*editor,"postSlotRow1_2");auto* delay1=findID(*editor,"delaymodel");
+    auto p=make();auto editor=std::make_unique<ChimeraEditor>(*p);editor->setEasyMode(false,false);editor->setSize(1180,780);
+    const auto pump=[]{juce::MessageManager::getInstance()->runDispatchLoopUntil(200);};pump();
+    findType<SignalPathView>(*editor)->buttonFor("post")->triggerClick();pump();
+    selectStudioView(*editor,false);
+    auto* row2=findID(*editor,"postSlotRow1_2");auto* delay1=findID(*editor,"delaymodel");
     auto* overlay=dynamic_cast<postRack::Overlay*>(findID(*editor,"postRackDrag"));
-    require(selector!=nullptr && row2!=nullptr && delay1!=nullptr && overlay!=nullptr,"Slot switch, DELAY 2 row or drag layer missing");
-    require(selector->isVisible() && !row2->isVisible() && delay1->isVisible() && delay1->getBounds()==juce::Rectangle<int>(48,postRack::rowY(4)+23,182,24),"Slot 1 not shown by default");
-    struct Writes final : juce::AudioProcessorListener {
-        int changes{};void audioProcessorParameterChanged(juce::AudioProcessor*,int,float) override {++changes;}
-        void audioProcessorChanged(juce::AudioProcessor*,const ChangeDetails&) override {}
-    } writes;p->addListener(&writes);
-    selector->button(1).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
-    p->removeListener(&writes);
-    require(writes.changes==0 && row2->isVisible() && !delay1->isVisible() && row2->getY()==postRack::rowY(4),"The slot switch wrote a parameter or did not show DELAY 2");
-    // Edit DELAY 2 from its row: its ON writes slot 2 only.
-    auto* on2=dynamic_cast<juce::Button*>(findID(*row2,s2("delayon")));require(on2!=nullptr,"DELAY 2 ON missing");
-    on2->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
-    require(get(*p,s2("delayon"))==1 && get(*p,"delayon")==0,"DELAY 2 ON did not write slot 2 only");
+    require(row2 && delay1 && overlay,"DELAY controls or drag layer missing");
+    checkRackWindow(*p,*editor,0);
+    require(!delay1->isVisible() && !row2->isVisible(),"Offscreen DELAY controls leaked into the first four rows");
+    const int extra=p->addPostBlock(postDelayModule,postDelayModule);pump();
+    require(extra==postBlock(postDelayModule,1),"Adding a second delay failed");
+    const auto beforeDrag=p->requestedOrder();
+    juce::MemoryBlock before,after;p->getStateInformation(before);
+    shiftPostRack(*editor,2);checkRackWindow(*p,*editor,2);
+    p->getStateInformation(after);require(before==after,"Paging the rack wrote project data");
+    require(delay1->isVisible() && postRack::rowBounds(4,2).contains(delay1->getBounds()) && row2->isVisible() && row2->getBounds()==postRack::rowBounds(5,2),
+            "Both DELAY rows must be shown in their signal positions");
     // Drag DELAY 2 by its grip onto the POST EQ row.
-    auto& grip=overlay->grip(postBlock(postDelayModule,1));require(grip.isVisible() && !overlay->grip(postDelayModule).isVisible(),"Grip does not follow the shown slot");
+    auto& grip=overlay->grip(postBlock(postDelayModule,1));require(grip.isVisible() && overlay->grip(postDelayModule).isVisible(),"The two DELAY grips must be available together");
     auto* canvas=overlay->getParentComponent();const auto source=juce::Desktop::getInstance().getMainMouseSource();
     const auto event=[&](juce::Point<int> at,juce::Point<int> downAt,bool down){const auto local=grip.getLocalPoint(canvas,at).toFloat(),start=grip.getLocalPoint(canvas,downAt).toFloat();const auto now=juce::Time::getCurrentTime();
         return juce::MouseEvent(source,local,juce::ModifierKeys(down?juce::ModifierKeys::leftButtonModifier:0),1,0,0,0,0,&grip,&grip,now,start,now,1,local.getDistanceFrom(start)>6);};
     const auto start=canvas->getLocalPoint(&grip,grip.getLocalBounds().getCentre());
-    grip.mouseDown(event(start,start,true));grip.mouseDrag(event(postRack::rowBounds(2).getCentre(),start,true));const auto caption=overlay->caption();
-    grip.mouseUp(event(postRack::rowBounds(2).getCentre(),start,false));
-    require(caption=="DELAY 2 > POSITION 3" && p->requestedOrder().post.slots[2]==postBlock(postDelayModule,1) && p->undoOrder() && p->requestedOrder()==SignalOrder{},"DELAY 2 drag on the POST page wrong");
-    // CREATIVE 2 and the native POST rows switch the same way.
-    dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot5"))->button(1).triggerClick();
-    dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot0"))->button(1).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
-    require(findID(*editor,"creativeStrip_2")->isVisible() && !findID(*editor,"creativeStrip")->isVisible() && findID(*editor,"postNativePanel0_2")->isVisible() && !findID(*editor,"postNativePanel0")->isVisible(),"CREATIVE 2 or POST dynamics 2 not shown");
-    // Navigation from the routing graph opens the second slot it names.
-    selector->button(0).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(20);require(!row2->isVisible(),"Back to slot 1 failed");
-    // The page at the tested editor scales: slot switches stay clear of the row controls.
-    const auto clear=[&](const juce::String& id){auto* c=findID(*editor,id);return c==nullptr || !c->isVisible() || !c->getBoundsInParent().intersects(selector->getBoundsInParent());};
+    grip.mouseDown(event(start,start,true));grip.mouseDrag(event(postRack::rowBounds(2,2).getCentre(),start,true));const auto caption=overlay->caption();
+    grip.mouseUp(event(postRack::rowBounds(2,2).getCentre(),start,false));
+    require(caption=="DELAY 2 > POSITION 3" && p->requestedOrder().post.slots[2]==postBlock(postDelayModule,1) && p->undoOrder() && p->requestedOrder()==beforeDrag,"DELAY 2 drag on the POST page wrong");
+    pump();checkRackWindow(*p,*editor,2);
     for(const float scale:{.75f,1.f,1.25f,1.5f}){
-        editor->setViewSize({int(1180*scale),int(780*scale)},scale);juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
-        for(int section=0;section<postModuleCount;++section){auto* sel=findID(*editor,"postSlot"+juce::String(section));require(sel!=nullptr && sel->isVisible() && sel->getWidth()>=40 && sel->getHeight()>=17,"Slot switch missing at scale");}
-        require(clear("delaymodel") && clear("delayon") && clear("postExpand4"),"Slot switch overlaps a row control");
-        selector->button(1).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(20);   // the snapshot shows DELAY 2
-        const auto clear2=[&](const juce::String& id){auto* c=findID(*row2,id);return c!=nullptr && c->isVisible() && !(c->getBoundsInParent()+row2->getPosition()).intersects(selector->getBoundsInParent());};
-        require(row2->isVisible() && clear2(s2("delaymodel")) && clear2(s2("delayon")) && clear2("postExpand4_2"),"Slot switch overlaps a DELAY 2 control");
+        editor->setViewSize({int(1180*scale),int(780*scale)},scale);pump();
+        shiftPostRack(*editor,-2);checkRackWindow(*p,*editor,0);
+        shiftPostRack(*editor,3);checkRackWindow(*p,*editor,3);
+        require(row2->isVisible() && delay1->isVisible() && row2->getBounds()==postRack::rowBounds(5,3),"DELAY 2 must scroll beside DELAY 1");
         if(const char* dir=std::getenv("SIGNAL_ORDER_SNAPSHOT")){
             auto out=juce::File(dir).getChildFile("post_second_slots_"+juce::String(juce::roundToInt(scale*100))+".png");out.deleteFile();auto stream=out.createOutputStream();
             require(stream && juce::PNGImageFormat().writeImageToStream(editor->createComponentSnapshot(editor->getLocalBounds(),true,1.f),*stream),"Cannot write the second-slot snapshot");
         }
-        selector->button(0).triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        shiftPostRack(*editor,-1);
     }
-    std::cout<<"PASS POST page: slot 1 / 2 switches show each second slot without writing, DELAY 2 edits slot 2, drags as DELAY 2, scales 75-150 %\n";
+    auto* on2=dynamic_cast<juce::Button*>(findID(*row2,s2("delayon")));require(on2,"DELAY 2 ON missing");
+    on2->triggerClick();pump();
+    require(!p->postBlockOn(extra) && get(*p,"delayon")==0 && !row2->isVisible() && delay1->isVisible(),"Bypassing DELAY 2 did not remove only its row");
+    checkRackWindow(*p,*editor,2);
+    std::cout<<"PASS POST page: independent DELAY rows, drag, bypass and non-mutating scroll at 75-150 %\n";
 }
 
-// The POST page with four slots. CHIMERA_POST_SNAPSHOTS=<dir> also writes the
-// page and the routing graph as PNG files (2x).
+// Active additional blocks appear as independent rows in processor order.
 void extraSlotsPage() {
     auto p=make();auto editor=std::make_unique<ChimeraEditor>(*p);editor->setEasyMode(false,false);editor->setSize(1180,780);
-    const auto pump=[]{juce::MessageManager::getInstance()->runDispatchLoopUntil(60);};pump();
+    const auto pump=[]{juce::MessageManager::getInstance()->runDispatchLoopUntil(200);};pump();
     findType<SignalPathView>(*editor)->buttonFor("post")->triggerClick();pump();
-    auto* selector=dynamic_cast<postSlotUI::SlotSelector*>(findID(*editor,"postSlot4"));auto* add=dynamic_cast<juce::Button*>(findID(*editor,"postAdd"));
-    require(selector!=nullptr && add!=nullptr && add->isVisible(),"Slot switch or + ADD missing");
-    for(int slot=0;slot<postSlotCount;++slot)require(selector->button(slot).isVisible() && selector->button(slot).getWidth()>=14,"Slot switch button "+std::to_string(slot+1)+" missing or too small");
-    // Each slot's rows exist and show when chosen; choosing writes nothing.
-    juce::MemoryBlock before,after;p->getStateInformation(before);
+    auto* add=dynamic_cast<juce::Button*>(findID(*editor,"postAdd"));
+    require(add && add->isVisible(),"+ ADD missing");
+    int anchor=postModulationModule;
     for(int slot=1;slot<postSlotCount;++slot){
-        selector->button(slot).triggerClick();pump();
-        auto* row=findID(*editor,"postSlotRow1"+postSlotSuffix(slot));
-        require(row!=nullptr && row->isVisible() && row->getY()==postRack::rowY(4),"DELAY "+std::to_string(slot+1)+" row not shown");
-        for(int other=1;other<postSlotCount;++other)if(other!=slot)require(!findID(*editor,"postSlotRow1"+postSlotSuffix(other))->isVisible(),"Two DELAY rows shown at once");
+        anchor=p->addPostBlock(postModulationModule,anchor);
+        require(anchor==postBlock(postModulationModule,slot),"Could not add MODULATION "+std::to_string(slot+1));
     }
-    for(int section=0;section<3;++section)for(int slot=1;slot<postSlotCount;++slot)require(findID(*editor,"postNativePanel"+juce::String(section)+postSlotSuffix(slot))!=nullptr,"A native POST panel of slot 2-4 is missing");
-    for(int slot=1;slot<postSlotCount;++slot)require(findID(*editor,"creativeStrip"+postSlotSuffix(slot))!=nullptr,"A CREATIVE strip of slot 2-4 is missing");
-    p->getStateInformation(after);require(before==after,"Choosing a slot changed the project");
-    // The switch lights the slots that are on.
-    set(*p,postSlotID(2,"delayon"),1);juce::MessageManager::getInstance()->runDispatchLoopUntil(250);
-    require(selector->slotShownActive(2) && !selector->slotShownActive(1) && !selector->slotShownActive(3),"The slot switch does not light slot 3 alone");
-    // The switch stays clear of the row's controls.
-    {auto* row=findID(*editor,"postSlotRow1_3");selector->button(2).triggerClick();pump();
-     const auto box=selector->getBounds();
-     for(auto* child:row->getChildren())if(child->isVisible() && dynamic_cast<juce::Label*>(child)==nullptr)require(!child->getBounds().translated(row->getX(),row->getY()).intersects(box),"Slot switch overlaps a DELAY 3 control: "+child->getComponentID().toStdString());}
+    pump();
+    juce::MemoryBlock before,after;p->getStateInformation(before);
+    shiftPostRack(*editor,3);checkRackWindow(*p,*editor,3);
+    auto* first=findID(*editor,"postExpand3");
+    require(first && first->isVisible(),"Missing first MODULATION instance");
+    for(int slot=1;slot<postSlotCount;++slot){
+        auto* row=findID(*editor,"postSlotRow10"+postSlotSuffix(slot));
+        require(row && row->isVisible() && row->getBounds()==postRack::rowBounds(3+slot,3) && findID(*row,"postExpand3"+postSlotSuffix(slot)),
+                "Four MODULATION units must be reachable together");
+    }
+    shiftPostRack(*editor,2);checkRackWindow(*p,*editor,5);
+    p->getStateInformation(after);require(before==after,"Scrolling across added units changed the project");
+    // No order change: the row count must also follow automated bypass.
+    p->setPostBlockOn(postBlock(postModulationModule,2),false);pump();checkRackWindow(*p,*editor,4);
+    require(!findID(*editor,"postSlotRow10_3")->isVisible() && findID(*editor,"postSlotRow10_4")->isVisible(),
+            "Bypassing MODULATION 3 hid the wrong unit");
+    for(int slot=1;slot<postSlotCount;++slot)p->setPostBlockOn(postBlock(postModulationModule,slot),false);
+    pump();checkRackWindow(*p,*editor,2);
+    for(int slot=1;slot<postSlotCount;++slot)
+        require(p->addPostBlock(postDelayModule)==postBlock(postDelayModule,slot),"Could not append DELAY row");
+    pump();shiftPostRack(*editor,3);checkRackWindow(*p,*editor,5);
+    for(int slot=1;slot<postSlotCount;++slot){
+        auto* row=findID(*editor,"postSlotRow1"+postSlotSuffix(slot));
+        require(row && row->isVisible() && row->getBounds()==postRack::rowBounds(5+slot,5),"DELAY extra rows did not follow the signal order");
+    }
     if(const auto directory=juce::SystemStats::getEnvironmentVariable("CHIMERA_POST_SNAPSHOTS",{});directory.isNotEmpty()){
         const auto save=[&](juce::Component& c,const juce::String& name){juce::MessageManager::getInstance()->runDispatchLoopUntil(300);const auto image=c.createComponentSnapshot(c.getLocalBounds(),true,2.f);
             juce::File file=juce::File(directory).getChildFile(name);file.getParentDirectory().createDirectory();file.deleteFile();juce::FileOutputStream out(file);juce::PNGImageFormat png;require(out.openedOk() && png.writeImageToStream(image,out),"Snapshot not written");};
@@ -762,11 +837,15 @@ void extraSlotsPage() {
         for(int block=postModuleCount;block<postBlockCount;++block)p->setPostBlockOn(block,true);
         graph.refresh();save(graph,"routing-all-28.png");
     }
-    std::cout<<"PASS POST page: four-slot switches, slot 2-4 rows, lights, + ADD; choosing a slot writes nothing\n";
+    for(int block=postModuleCount;block<postBlockCount;++block)p->setPostBlockOn(block,true);
+    pump();
+    constexpr int last=postBlockCount-postSlotCount-postRack::visibleRows;
+    shiftPostRack(*editor,last-5);checkRackWindow(*p,*editor,last);
+    std::cout<<"PASS POST page: four independent MODULATION rows, added DELAY rows, automated bypass and 24-row navigation\n";
 }
 // POST reverb controls (docs/POST_REVERB_CONTROLS.md): the bank, the audio of a slot, and state.
 void reverbControlsBank() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbControlsParameterVersion) {
         const int slot=count/postReverbControlsPerSlot,control=count%postReverbControlsPerSlot;const auto& spec=reverbControlSpecs[size_t(control)];
         require(with->getParameterIndex()==total-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)+count && with->paramID==reverbControlID(slot,control) && parameter->isAutomatable(),"A reverb control is not in the last bank, slot 1 first");
@@ -834,7 +913,7 @@ void reverbControlsState() {
 }
 // POST reverb tempo shape (docs/POST_REVERB_SHAPE.md): the bank, the audio through the processor, and state.
 void reverbShape() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShapeParameterVersion) {
         const int slot=count/postReverbShapePerSlot,control=count%postReverbShapePerSlot;
         require(with->getParameterIndex()==total-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount)+count && with->paramID==reverbShapeID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeNames[size_t(control)]),"A reverb shape parameter is not in the last bank, slot 1 first, under its name");++count;}
@@ -868,7 +947,7 @@ void reverbShape() {
 }
 // More of the reverb shape (docs/POST_REVERB_SHAPE_MORE.md): sixteen parameters at version 46, last; through the processor; saved and loaded.
 void reverbShapeMore() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShapeMoreParameterVersion) {
         const int slot=count/postReverbShapeMorePerSlot,control=count%postReverbShapeMorePerSlot;
         require(with->getParameterIndex()==total-postReverbShapeMoreParameterCount-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbShapeMoreID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShapeMoreNames[size_t(control)]),"One more reverb shape parameter is not in its bank after the decay, slot 1 first, under its name");++count;}
@@ -903,7 +982,7 @@ void reverbShapeMore() {
 }
 // The key found from the playing (docs/POST_REVERB_KEY_AUTO.md): four switches at version 53, last; through the processor; saved and loaded.
 void reverbKeyAuto() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyAutoParameterVersion) {
         require(with->getParameterIndex()==total-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyAutoID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb key auto"),"A key-auto switch is not in the last bank, slot 1 first, under its name");++count;}
     require(count==postReverbKeyAutoParameterCount && count==4,"The key auto is not one switch for each of four slots");
@@ -931,7 +1010,7 @@ void reverbKeyAuto() {
 }
 // The key from MIDI (docs/POST_REVERB_KEY_MIDI.md): four switches at version 52, after the drawn shape; the notes played reach the reverb; saved and loaded.
 void reverbKeyMidi() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyMidiParameterVersion) {
         require(with->getParameterIndex()==total-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyMidiID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb key from MIDI"),"A key-from-MIDI switch is not in its bank after the drawn shape, slot 1 first, under its name");++count;}
     require(count==postReverbKeyMidiParameterCount && count==4,"The key from MIDI is not one switch for each of four slots");
@@ -973,7 +1052,7 @@ void reverbKeyMidi() {
 }
 // A drawn shape (docs/POST_REVERB_DRAW.md): 68 parameters at version 51, after the SYNTH effect order; through the processor; saved and loaded.
 void reverbDraw() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbDrawParameterVersion) {
         const int slot=count/postReverbDrawPerSlot,control=count%postReverbDrawPerSlot;
         require(with->getParameterIndex()==total-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbDrawID(slot,control) && parameter->isAutomatable() && with->getName(64)==reverbDrawName(slot,control),"A drawn-shape parameter is not in its bank after the SYNTH effect order, slot 1 first, under its name");++count;}
@@ -1005,7 +1084,7 @@ void reverbDraw() {
 }
 // Key (docs/POST_REVERB_KEY.md): twenty parameters at version 49, after the shimmer; through the processor; saved and loaded.
 void reverbKey() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbKeyParameterVersion) {
         const int slot=count/postReverbKeyPerSlot,control=count%postReverbKeyPerSlot;
         require(with->getParameterIndex()==total-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbKeyID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbKeyNames[size_t(control)]),"A reverb key parameter is not in its bank after the shimmer, slot 1 first, under its name");++count;}
@@ -1033,7 +1112,7 @@ void reverbKey() {
 }
 // Shimmer (docs/POST_REVERB_SHIMMER.md): eight parameters at version 48, after the character; through the processor; saved and loaded.
 void reverbShimmer() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbShimmerParameterVersion) {
         const int slot=count/postReverbShimmerPerSlot,control=count%postReverbShimmerPerSlot;
         require(with->getParameterIndex()==total-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbShimmerID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbShimmerNames[size_t(control)]),"A reverb shimmer parameter is not in its bank after the character, slot 1 first, under its name");++count;}
@@ -1060,7 +1139,7 @@ void reverbShimmer() {
 }
 // Character (docs/POST_REVERB_CHARACTER.md): twelve parameters at version 47, after the shape; through the processor; saved and loaded.
 void reverbCharacter() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbCharacterParameterVersion) {
         const int slot=count/postReverbCharacterPerSlot,control=count%postReverbCharacterPerSlot;
         require(with->getParameterIndex()==total-postReverbCharacterParameterCount-postReverbShimmerParameterCount-postReverbKeyParameterCount-synthFxOrderParameterCount-postReverbDrawParameterCount-postReverbKeyMidiParameterCount-postReverbKeyAutoParameterCount+count && with->paramID==reverbCharacterID(slot,control) && parameter->isAutomatable() && with->getName(64)==postSlotName(slot,reverbCharacterNames[size_t(control)]),"A reverb character parameter is not in its bank after the added shape controls, slot 1 first, under its name");++count;}
@@ -1087,7 +1166,7 @@ void reverbCharacter() {
 }
 // DECAY (docs/POST_REVERB_DECAY.md): four parameters at version 45, after the shape; through the processor; saved and loaded.
 void reverbDecay() {
-    auto p=make();const int total=p->getParameters().size()-spectralforge::expansionAmpParameterCount();int count=0;
+    auto p=make();const int total=parameterLayoutTests::countThroughV53(*p);int count=0;
     for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==postReverbDecayParameterVersion) {
         require(with->getParameterIndex()==total-postReverbAfterShapeParameterCount+count && with->paramID==reverbDecayID(count) && parameter->isAutomatable() && with->getName(64)==postSlotName(count,"Reverb decay"),"A reverb decay parameter is not first after the reverb shape, slot 1 first, under its name");++count;}
     require(count==postReverbDecayParameterCount && count==4,"The reverb decay bank is not one parameter for each of four slots");
@@ -1117,7 +1196,7 @@ void reverbDecay() {
 }
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
-    try {model();toneRegion();postRegion();clickSafe();recallAndUndo();staleInput();pathAndCommands();dragging();postPageDrag();keyDelay();
+    try {model();postParallelTests::run();rigMixerTests::run();toneRegion();postRegion();clickSafe();recallAndUndo();staleInput();pathAndCommands();dragging();postPageDrag();keyDelay();
         secondSlotsBank();secondSlotsOldState();secondSlotsIndependent();secondSlotsBypass();secondSlotsLatency();secondSlotsOrder();secondSlotsState();secondSlotsPage();
         extraSlotsBank();extraSlotsAudio();extraSlotsOldState();extraSlotsAdd();extraSlotsPage();
         reverbControlsBank();reverbControlsAudio();reverbControlsState();reverbShape();reverbDecay();reverbShapeMore();reverbCharacter();reverbShimmer();reverbKey();reverbDraw();reverbKeyMidi();reverbKeyAuto();}

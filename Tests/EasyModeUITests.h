@@ -1,4 +1,5 @@
 #pragma once
+#include "AmpDisplayNames.h"
 #include "NativeUITests.h"
 #include "SignalPathUITests.h"
 #include "EasyMode.h"
@@ -57,7 +58,7 @@ inline void mapping() {
         for(int channel=0;channel<(int)panel.channels.size();++channel)
             for(int route=0;route<std::max(1,(int)panel.routes.size());++route) {
                 ++paths;
-                std::cout<<"EASY MAP "<<spectralforge::ampInfo(model).name<<" / "<<panel.channels[(size_t)channel];
+                std::cout<<"EASY MAP "<<spectralforge::ampDisplayName(model)<<" / "<<panel.channels[(size_t)channel];
                 if(panel.routes.size()>1)std::cout<<" / "<<panel.routes[(size_t)route];
                 auto state=spectralforge::defaultAmpNativeState(model);state.channel=channel;state.inputRoute=route;
                 for(int role=0;role<spectralforge::easy::roleCount;++role) {
@@ -68,7 +69,7 @@ inline void mapping() {
                         const double change=response(state,control);
                         if(change<1.e-3)
                             throw std::runtime_error((juce::String("Easy ")+spectralforge::easy::roleNames[(size_t)role]+" does not change the sound of "
-                                +spectralforge::ampInfo(model).name+" / "+panel.channels[(size_t)channel]
+                                +juce::String::fromUTF8(spectralforge::ampDisplayName(model))+" / "+panel.channels[(size_t)channel]
                                 +(panel.routes.size()>1?" / "+juce::String(panel.routes[(size_t)route]):juce::String{})).toStdString());
                         found[(size_t)role]=true;
                     }

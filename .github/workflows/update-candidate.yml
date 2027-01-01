@@ -343,6 +343,34 @@ jobs:
           compression-level: 0
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('installer-transfer/part-17/*') != ''
+        with:
+          name: Chimera-installer-part-17
+          path: installer-transfer/part-17/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('installer-transfer/part-18/*') != ''
+        with:
+          name: Chimera-installer-part-18
+          path: installer-transfer/part-18/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('installer-transfer/part-19/*') != ''
+        with:
+          name: Chimera-installer-part-19
+          path: installer-transfer/part-19/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('installer-transfer/part-20/*') != ''
+        with:
+          name: Chimera-installer-part-20
+          path: installer-transfer/part-20/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
         with:
           name: Chimera-installer-transfer-metadata
           path: installer-transfer/metadata/*
@@ -470,6 +498,34 @@ jobs:
         with:
           name: Chimera-candidate-part-16
           path: candidate-transfer/part-16/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('candidate-transfer/part-17/*') != ''
+        with:
+          name: Chimera-candidate-part-17
+          path: candidate-transfer/part-17/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('candidate-transfer/part-18/*') != ''
+        with:
+          name: Chimera-candidate-part-18
+          path: candidate-transfer/part-18/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('candidate-transfer/part-19/*') != ''
+        with:
+          name: Chimera-candidate-part-19
+          path: candidate-transfer/part-19/*
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('candidate-transfer/part-20/*') != ''
+        with:
+          name: Chimera-candidate-part-20
+          path: candidate-transfer/part-20/*
           compression-level: 0
           if-no-files-found: error
       - uses: actions/upload-artifact@v4

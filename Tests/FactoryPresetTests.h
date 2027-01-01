@@ -102,7 +102,7 @@ inline void run() {
         if(!isSignaturePreset(index)) require(values.size()==baseline.size(),"Factory preset modifies a parameter missing from its sound reset");
         else {
             require(values.size()>baseline.size(),"Signature preset did not add production structural state");
-            require(values.at("boardEnabled")>.5f,"Signature preset did not enable the five-slot PRE board");
+            require(values.at("boardEnabled")>.5f,"Signature preset did not enable the PRE board");
             require(values.at("mode")==2,"Deadwire signature preset must use Matrix routing");
             require(values.at("drive1")==0,"Signature Matrix LOW head drive must stay at zero");
             require(values.at("lowampmix")>=0 && values.at("lowampmix")<=1,"Signature LOW DI/amp blend is invalid");

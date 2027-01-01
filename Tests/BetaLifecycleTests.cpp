@@ -21,6 +21,19 @@ void require(bool condition, const char* message) {
 }
 
 int main() {
+    constexpr Metadata studio{"1.7.0-beta.1", source, 1830265140, 1209600, true};
+    // Original public deadline, then the new 14-day warning and inclusive KST cutoff.
+    static_assert(spectralforge::beta::evaluate(studio, 1819724340).status == Status::valid);
+    static_assert(spectralforge::beta::evaluate(studio, 1830265140 - 1209601).status == Status::valid);
+    static_assert(spectralforge::beta::evaluate(studio, 1830265140 - 1209600).status == Status::warning);
+    static_assert(spectralforge::beta::evaluate(studio, 1830265139).status == Status::warning);
+    static_assert(spectralforge::beta::evaluate(studio, 1830265140).status == Status::expired);
+    static_assert(spectralforge::beta::evaluate(studio, 1830265141).status == Status::expired);
+    InstanceLatch running(studio, 1830265139);
+    require(running.observe(1830265141).status == Status::expired && running.processingPermitted(),
+            "existing Studio instance lost audio at the new cutoff");
+    require(!InstanceLatch(studio, 1830265140).processingPermitted(),
+            "new Studio instance retained audio at the new cutoff");
     constexpr Metadata beta1{"1.3.2-beta.1", source, 1802357940, 1209600, true};
     constexpr Metadata beta2{"1.3.2-beta.2", source, 1806505140, 1209600, true};
     static_assert(spectralforge::beta::evaluate(beta1,1802357940).status==Status::expired);

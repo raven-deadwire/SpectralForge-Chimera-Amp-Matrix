@@ -1,8 +1,9 @@
 # CAB enclosure and array layouts v3
 
 The layout expansion was stacked on PR #33, source `10c7c030de20a6b663050cdaaad7672f67ae8c56`.
-Release 1.3 retains all 14 speaker, 20 microphone and three additional tweeter designs,
-and replaces the unshipped 8×10 modeled preview with a 2-column, 3-row **Bass 6×10**.
+Release 1.3 retained all 14 speaker, 20 microphone and three additional tweeter designs
+and replaced the unshipped 8×10 modeled preview with a 2-column, 3-row **Bass 6×10**.
+The CAB menu now offers **Bass 8×10** separately alongside that 6×10.
 These are independently authored **linear reduced-order** designs, not measured
 replicas, a trained model or a claim of hardware fidelity. `release_approved=false`.
 
@@ -27,7 +28,7 @@ in [head dimensions](CAB_HEAD_DIMENSIONS.md) and
 [microphone dimensions](CAB_MICROPHONE_DIMENSIONS.md). The room and focused view
 use the same geometry and cached speaker artwork. The original cabinet materials,
 trim and corner fittings are restored independently of the driver drawings.
-No audio parameters are added.
+The artwork itself adds no audio parameters.
 
 IR Loader shows enlarged cabinet and microphone artwork independently for A/B.
 Documented capture configurations determine driver counts and diameters. Unknown
@@ -42,7 +43,7 @@ comparison screenshots for visual review.
 
 ## Selectable enclosures
 
-The menu shows each of the following nine configurations once. Stored layout zero
+The menu shows each of the following ten configurations once. Stored layout zero
 is displayed through **Guitar 4x12** or **Bass 4x10** according to its Guitar/Bass
 category; merely opening the panel does not rewrite it to an explicit layout.
 The explicit selections use the following authored geometry. Product labels contain category, count and nominal diameter;
@@ -59,6 +60,7 @@ implementation generations are not exposed in the selectors.
 | Bass 6×10 | 2 × 3 | 0.63 × 0.94 × 0.40 | 178.5 |
 | Bass 1×12 | 1 × 1 | 0.49 × 0.52 × 0.39 | 72 |
 | Bass 2×12 | 2 × 1 | 0.77 × 0.49 × 0.40 | 118 |
+| Bass 8×10 | 2 × 4 | 0.63 × 1.22 × 0.40 | 238 |
 
 Each layout has a fixed instrument category, nominal diameter, enclosure size,
 spacing and volume. A 10-inch cabinet cannot load a 12- or 15-inch speaker. Choosing
@@ -108,6 +110,14 @@ the left/right column in the last remaining row. Stored values are untouched;
 the shared `effectiveUnit` resolver is used by DSP and display. Captured/User IR
 8×10 files keep their original audio and capture metadata.
 
+### Selecting Bass 8×10
+
+Enable a modeled Mic A or B, then choose **Bass 8×10** in the cabinet menu.
+The shared room and focused cabinet views show all four rows. Both microphones
+can target units 7 and 8 in the bottom row. The `b810-v3` response uses all
+eight sources and the taller enclosure geometry. Selecting **Bass 6×10**
+returns to three rows with the saved targets mapped as above.
+
 ### Shared model
 
 `Source/CabLayoutModel.h` owns both the physical geometry and request encoding.
@@ -151,6 +161,12 @@ Nine `lcab` parameters append at indices **4836–4844**, with AU version hint *
 normalized mappings stay unchanged. Existing `ocab` unit choices remain 0–3; the
 new unit bank is independently 0–7. Layout choices have a fixed 0–9 range. Future
 expansion must not enlarge those ranges and remap normalized automation.
+
+The 8×10 option appends one boolean per rig with AU version hint **57**,
+`lcab1_eightTen`, `lcab2_eightTen` and `lcab3_eightTen`. Each defaults to off.
+An enabled flag extends layout 7 to four rows. It has no effect on other layouts.
+Choosing any other cabinet from the menu clears the flag. Older sessions and
+factory presets keep their previous 6×10 response, including saved units 7 and 8.
 
 Zero layout retains exact v1/v2 key and generator dispatch for compatible
 same-family requests, regardless of dormant new unit values. Earlier mismatched

@@ -1,3 +1,4 @@
+#include "AmpDisplayNames.h"
 #include "PluginProcessor.h"
 #include "AutoSetController.h"
 #include "CommonDynamicsPanel.h"
@@ -503,7 +504,7 @@ void controllerIntegration() {
         check(near(get(*p,gainID),amp.proposed[ampGain].value,.011f*(amp.before[ampGain].maximum-amp.before[ampGain].minimum)),"Applied GAIN does not match the amp analysis");
         std::cout<<"MEASURE auto set channel (processBlock): "<<channelBefore<<" > "<<channel<<", target "<<moved.target<<", reach";
         for(const auto& r:moved.reach)std::cout<<" "<<r.low<<"-"<<r.high<<" (now "<<r.now<<")";std::cout<<'\n';
-        std::cout<<"MEASURE auto set amp (processBlock): "<<spectralforge::ampInfo(model).name<<" drive "<<amp.compressionBefore<<" > "<<amp.compressionAfter<<" (target "<<amp.compressionTarget
+        std::cout<<"MEASURE auto set amp (processBlock): "<<spectralforge::ampDisplayName(model)<<" drive "<<amp.compressionBefore<<" > "<<amp.compressionAfter<<" (target "<<amp.compressionTarget
                  <<"), tone error "<<amp.toneErrorBeforeDb<<" > "<<amp.toneErrorAfterDb<<" dB, "<<amp.changedKnobs()<<" knobs\n";
     }
     // Phase 9: the default cabinet plays a captured IR, which the pass keeps with the reason.
@@ -1053,7 +1054,7 @@ void ampNativeProbe() {
         const auto r=analyseAmp(di,render(v),48000,k,render,false,Style::rock);
         const double ms=juce::Time::getMillisecondCounterHiRes()-started;
         check(r.playingDetected && ms<15000,"Native amp analysis failed or took too long");
-        std::cout<<"MEASURE amp native "<<spectralforge::ampInfo(model).name<<": drive at GAIN 10% "<<cLow<<", max "<<cHigh<<"; rock analysis "<<r.compressionBefore<<" > "<<r.compressionAfter
+        std::cout<<"MEASURE amp native "<<spectralforge::ampDisplayName(model)<<": drive at GAIN 10% "<<cLow<<", max "<<cHigh<<"; rock analysis "<<r.compressionBefore<<" > "<<r.compressionAfter
                  <<", "<<r.changedKnobs()<<" knobs, "<<juce::roundToInt(ms)<<" ms\n";
     }
     std::cout<<"PASS auto set amp native probe: drive rises with GAIN on four heads, analysis time\n";
@@ -1308,7 +1309,7 @@ void boostRules() {
     // The pedal itself: a bass cut in front of the amp, unity at LEVEL 0.5.
     const auto dry=render(std::nullopt),boosted=render(BoostSetting{0,.5f,.5f});
     const auto dryLow=boostLowExcessDb(measureSpectrum(dry,48000,false),Style::rock),boostedLow=boostLowExcessDb(measureSpectrum(boosted,48000,false),Style::rock);
-    check(boostedLow<dryLow,"The Green Drive does not tighten the amp's low end");
+    check(boostedLow<dryLow,"The Green Howl does not tighten the amp's low end");
     // Metal on a loose low end: the boost goes in, tightens the low end and keeps the drive in reach.
     const auto metal=analyseBoost(di,48000,render,false,Style::metal);
     check(metal.playingDetected && !metal.bass && metal.lowExcessBeforeDb>boostLooseLowDb,"The driven head's low end is not loose with low notes");
@@ -1358,12 +1359,13 @@ void controllerBoost() {
     const Controller::Options boostOnly{1,false,Style::metal,false,false,false,1.f,Controller::lockInput|Controller::lockGate|Controller::lockCompressor,false,false,false,false,true,false,false,false,false,false,false,false,false,false,false,false,false,false,false};
     const auto full=runBoost(boostOnly);
     const auto& a=full.analysis;const auto* step=stepOf(full.status,P::boost);
-    check(full.status.phase==P::done && full.status.passes==std::vector<P>{P::boost} && step && step->changed && step->result.contains("Green Drive in slot 5"),"Boost pass did not run or report");
-    // The default board order puts owner 5 last, right before the amp.
+    check(full.status.phase==P::done && full.status.passes==std::vector<P>{P::boost} && step && step->changed && step->result.contains("Green Howl in slot 5"),"Boost pass did not run or report");
+    // The untouched board preserves the released boost position.
     const auto id=[](int c){return spectralforge::pedalControlID(4,boostPedalModel,c);};
     check(a.engaged && near(value(full.values,spectralforge::pedalModelID(4)),float(boostPedalModel),.01f) && value(full.values,spectralforge::pedalBypassID(4,boostPedalModel))<.5f
           && near(value(full.values,id(0)),a.setting.drive,.011f) && near(value(full.values,id(1)),a.setting.tone,.011f) && near(value(full.values,id(2)),a.setting.level,.011f),"Applied boost does not match the analysis");
-    for(int owner=0;owner<4;++owner)check(value(full.values,spectralforge::pedalModelID(owner))==value(full.before,spectralforge::pedalModelID(owner)),"Another board slot changed");
+    for(int owner=0;owner<spectralforge::pedalBoardCapacity;++owner)if(owner!=4)
+        check(value(full.values,spectralforge::pedalModelID(owner))==value(full.before,spectralforge::pedalModelID(owner)),"Another board slot changed");
     bool undone=true;for(size_t i=0;i<full.before.size();++i)undone&=near(full.undone[i],full.before[i],1e-6f);
     check(undone,"UNDO AUTO did not remove the boost");
     // Strength scales the drive and the level change in dB.
@@ -1383,12 +1385,27 @@ void controllerBoost() {
     const auto setter=[](juce::String id,float v){return [id,v](ChimeraProcessor& p){auto* q=p.parameters().getParameter(id);q->setValueNotifyingHost(q->convertTo0to1(v));};};
     const auto drive=runBoost(boostOnly,setter(spectralforge::pedalModelID(0),3));
     check(stepOf(drive.status,P::boost)->result.contains("already on the board") && drive.values==drive.before,"A boost was added next to a drive");
-    const auto chorus=runBoost(boostOnly,setter(spectralforge::pedalModelID(4),32)); // Classic Chorus
+    const auto chorus=runBoost(boostOnly,setter(spectralforge::pedalModelID(4),32)); // Azure Chorus
     check(stepOf(chorus.status,P::boost)->result.contains("no free board slot") && chorus.values==chorus.before,"A boost went before a later pedal");
+    const auto rocker=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalModel(4,30);p.setPedalModel(5,32);});
+    check(stepOf(rocker.status,P::boost) && stepOf(rocker.status,P::boost)->result.contains("no free board slot")
+          && rocker.values==rocker.before,"A boost occupied the second cell of the manual wah");
+    const auto extended=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalModel(9,32);p.movePedalTo(6,9);});
+    const auto* extendedStep=stepOf(extended.status,P::boost);
+    check(extendedStep && extendedStep->changed && extendedStep->result.contains("Green Howl in slot 10")
+          && value(extended.values,spectralforge::pedalModelID(6))==boostPedalModel
+          && value(extended.values,spectralforge::pedalModelID(9))==32,
+          "Extended PRE boost did not follow the owner at position ten");
+    const auto extraDrive=runBoost(boostOnly,setter(spectralforge::pedalModelID(8),3));
+    check(stepOf(extraDrive.status,P::boost) && stepOf(extraDrive.status,P::boost)->result.contains("already on the board")
+          && extraDrive.values==extraDrive.before,"Boost ignored a drive on the second PRE page");
+    const auto parallel=runBoost(boostOnly,[](ChimeraProcessor& p){p.setPedalParallel(true);});
+    check(stepOf(parallel.status,P::boost) && !stepOf(parallel.status,P::boost)->changed && parallel.values==parallel.before,
+          "Auto Set inserted a boost in a single branch of the parallel board");
     const auto dual=runBoost(boostOnly,setter("mode",1));
     check(stepOf(dual.status,P::boost)->result.contains("Dual and Matrix") && dual.values==dual.before,"Dual routing got a boost");
     std::cout<<"MEASURE auto set boost controller: "<<step->result<<'\n';
-    std::cout<<"PASS auto set boost controller: boost pass alone, Green Drive on the last free slot as analysed, strength, lock, clean, existing drive, occupied last slot and Dual kept, undo\n";
+    std::cout<<"PASS auto set boost controller: boost pass alone, Green Howl on the last free slot as analysed, strength, lock, clean, existing drive, occupied last slot and Dual kept, undo\n";
 }
 // Phase 11. Plucked notes at a fixed interval, as the input pass's 10 ms windows.
 std::vector<float> pluckedEvery(double intervalMs,double seconds,double rate=48000,double decayPerSecond=5) {
@@ -1870,6 +1887,7 @@ int main(int argc, char** argv) {
         if(argc==2 && std::string(argv[1])=="--lane-ir"){laneIRRules();controllerLaneIR();return 0;}
         if(argc==2 && std::string(argv[1])=="--lane-mic"){laneMicRules();controllerLaneMic();return 0;}
         if(argc==2 && std::string(argv[1])=="--lane-mics"){laneMicsRules();laneMicsCapture();controllerLaneMics();return 0;}
+        if(argc==2 && std::string(argv[1])=="--pre-boost"){controllerBoost();return 0;}
         if(argc==2 && std::string(argv[1])=="--dual-boost"){dualBoostRules();controllerDualBoost();return 0;}
         if(argc==2 && std::string(argv[1])=="--dual-amp"){dualAmpCapture();controllerDualAmp();return 0;}
         if(argc==2 && std::string(argv[1])=="--dual-power"){controllerDualPower();return 0;}

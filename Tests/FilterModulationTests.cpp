@@ -1,5 +1,6 @@
 // Measurements for the two-filter modulation processor (docs/FILTER_MODULATION_1_7.md).
 #include "PluginProcessor.h"
+#include "ParameterLayoutChecks.h"
 #include "FilterModulation.h"
 #include <algorithm>
 #include <atomic>
@@ -170,7 +171,7 @@ void realtimeAndParameters() {
     bool finite=true;for(float v:data)finite=finite&&std::isfinite(v);
     require(watchedAllocations==0 && finite,"Filter processing allocated or became non-finite");
     auto owner=std::make_unique<ChimeraProcessor>();auto& processor=*owner;int seen=0;   // heap: larger than a Windows stack
-   const int total=processor.getParameters().size()-spectralforge::expansionAmpParameterCount();
+   const int total=parameterLayoutTests::countThroughV53(processor);
     const int later=total-spectralforge::postExpansionParameterCount()-spectralforge::effectExtensionParameterCount-spectralforge::creativeParameterCount-(spectralforge::synthParameterCount+spectralforge::sidechainParameterCount+spectralforge::signalOrderParameterCount+spectralforge::filterModulationExtensionParameterCount+spectralforge::multibandSixBandParameterCount+spectralforge::truePeakLimiterParameterCount+spectralforge::oversamplingAutoParameterCount+spectralforge::metroCleanTT800ParameterCount()+(spectralforge::postSecondSlotParameterCount()+spectralforge::creativePageTotalParameterCount+spectralforge::postExtraSlotParameterCount()+(spectralforge::synthOscCount*spectralforge::synthWavetableParametersPerOsc+spectralforge::synthFiltersParameterCount+spectralforge::synthSequencerParameterCount+(spectralforge::synthEffectsParameterCount+(spectralforge::synthTableImportParameterCount+spectralforge::postReverbControlsParameterCount+(spectralforge::postReverbShapeParameterCount+spectralforge::postReverbAfterShapeParameterCount))))))-spectralforge::roomAdvancedParameterCount-spectralforge::roomSpaceParameterCount;   // banks appended after the filters
     int extension=0;
     for(auto* raw:processor.getParameters())if(auto* id=dynamic_cast<juce::AudioProcessorParameterWithID*>(raw);id && id->paramID.startsWith("flt")){

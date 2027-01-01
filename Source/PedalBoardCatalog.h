@@ -5,45 +5,45 @@
 #include <cmath>
 #include <juce_core/juce_core.h>
 namespace spectralforge {
-inline constexpr int pedalBoardCapacity=5, pedalMaxControls=12, pedalModelCount=52;
+inline constexpr int releasedPedalBoardCapacity=5, pedalBoardCapacity=10, pedalMaxControls=12, pedalModelCount=52;
 // Models below this keep their parameters in the released layout; later ones append (PedalBoardParameters.h).
 inline constexpr int releasedPedalModelCount=40;
 struct PedalControlSpec { const char* id; const char* label; float minimum, maximum, initial, interval; bool connected; const char* choices; };
 struct PedalModelSpec { const char* id; const char* name; const char* category; bool implemented; int controlCount; std::array<PedalControlSpec,pedalMaxControls> controls; };
 inline constexpr std::array<PedalModelSpec,pedalModelCount> pedalModels{{
  {"empty","Empty","EMPTY",true,0,{{}}},
- {"legacy.drive.0","Green Drive","DRIVE",true,3,{{{"hw.over_drive","OVER DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.tone","TONE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.drive.1","Gold Drive","DRIVE",true,3,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.treble","TREBLE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.drive.0","Green Howl","DRIVE",true,3,{{{"hw.over_drive","OVER DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.tone","TONE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.drive.1","Aurum","DRIVE",true,3,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.treble","TREBLE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,true,""}}}},
  {"legacy.drive.2","Rodent","DRIVE",true,3,{{{"hw.distortion","DISTORTION",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.filter","FILTER",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.drive.3","Bass DI","DRIVE",true,9,{{{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.blend","BLEND",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.treble","TREBLE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mid","MID",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.bass","BASS",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.presence","PRESENCE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.drive","DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mid_shift","MID SHIFT",0.0f,1.0f,0.0f,1.0f,true,"500 Hz|1 kHz"},{"hw.bass_shift","BASS SHIFT",0.0f,1.0f,0.0f,1.0f,true,"40 Hz|80 Hz"}}}},
- {"legacy.drive.4","Micro Bass","DRIVE",true,6,{{{"hw.blend","BLEND",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.tone","TONE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.drive","DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.grunt","GRUNT",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"},{"hw.mid_boost","MID BOOST",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
- {"legacy.comp.0","Studio VCA","COMP",true,5,{{{"hw.release","RELEASE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.ratio","RATIO",0.0f,3.0f,0.0f,1.0f,true,"4:1|8:1|12:1|20:1"},{"hw.input","INPUT",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.comp.1","Red OTA","COMP",true,2,{{{"hw.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.sensitivity","SENSITIVITY",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.drive.3","NoAmp DI","DRIVE",true,9,{{{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.blend","BLEND",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.treble","TREBLE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mid","MID",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.bass","BASS",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.presence","PRESENCE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.drive","DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mid_shift","MID SHIFT",0.0f,1.0f,0.0f,1.0f,true,"500 Hz|1 kHz"},{"hw.bass_shift","BASS SHIFT",0.0f,1.0f,0.0f,1.0f,true,"40 Hz|80 Hz"}}}},
+ {"legacy.drive.4","Onyx B3","DRIVE",true,6,{{{"hw.blend","BLEND",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.tone","TONE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.drive","DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.grunt","GRUNT",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"},{"hw.mid_boost","MID BOOST",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
+ {"legacy.comp.0","Clockwork 87","COMP",true,5,{{{"hw.release","RELEASE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.ratio","RATIO",0.0f,3.0f,0.0f,1.0f,true,"4:1|8:1|12:1|20:1"},{"hw.input","INPUT",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.comp.1","Red Squeeze","COMP",true,2,{{{"hw.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.sensitivity","SENSITIVITY",0.0f,1.0f,0.5f,0.01f,true,""}}}},
  {"legacy.comp.2","Optical","COMP",true,5,{{{"hw.comp","COMP",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.eq","EQ",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.vol","VOL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.eq_in","EQ IN",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"},{"hw.hi_cut","4.8 kHz HI-CUT",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
- {"legacy.comp.3","Studio FET","COMP",true,6,{{{"hw.in","IN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.out","OUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.dry","DRY",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.ratio","RATIO",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.release","RELEASE",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.comp.3","Falcon 76","COMP",true,6,{{{"hw.in","IN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.out","OUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.dry","DRY",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.ratio","RATIO",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.release","RELEASE",0.0f,1.0f,0.5f,0.01f,true,""}}}},
  {"legacy.comp.4","Variable Mu","COMP",true,12,{{{"hw.dual_input","DUAL INPUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.link","STEREO LINK",0.0f,1.0f,1.0f,1.0f,false,"SEP|LINK"},{"hw.l.threshold","THRESHOLD",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.l.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.l.recovery","RECOVERY",0.0f,4.0f,2.0f,1.0f,true,"8 s|4 s|0.6 s|0.4 s|0.2 s"},{"hw.l.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.l.mode","MODE",0.0f,1.0f,0.0f,1.0f,true,"COMPRESS|LIMIT"},{"hw.r.threshold","THRESHOLD",0.0f,1.0f,0.5f,0.01f,false,""},{"hw.r.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,false,""},{"hw.r.recovery","RECOVERY",0.0f,4.0f,2.0f,1.0f,false,"8 s|4 s|0.6 s|0.4 s|0.2 s"},{"hw.r.output","OUTPUT",0.0f,1.0f,0.5f,0.01f,false,""},{"hw.r.mode","MODE",0.0f,1.0f,0.0f,1.0f,false,"COMPRESS|LIMIT"}}}},
- {"legacy.filter.0","Q Sweep","FILTER",true,6,{{{"hw.mode","MODE",0.0f,3.0f,0.0f,1.0f,true,"LP|BP|HP|MIX"},{"hw.sweep","SWEEP",0.0f,1.0f,0.0f,1.0f,true,"UP|DOWN"},{"hw.range","RANGE",0.0f,1.0f,1.0f,1.0f,true,"HI|LO"},{"hw.peak","PEAK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.boost","BOOST",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
- {"legacy.filter.1","Band Sweep","FILTER",true,5,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.peak","PEAK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mode","MODE",0.0f,2.0f,1.0f,1.0f,true,"LP|BP|HP"},{"hw.range","RANGE",0.0f,1.0f,0.0f,1.0f,true,"LO|HI"},{"hw.drive","DRIVE",0.0f,1.0f,0.0f,1.0f,true,"UP|DOWN"}}}},
- {"legacy.filter.2","Reverse Sweep","FILTER",true,5,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.peak","PEAK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mode","MODE",0.0f,2.0f,0.0f,1.0f,true,"LP|BP|HP"},{"hw.range","RANGE",0.0f,1.0f,0.0f,1.0f,true,"LO|HI"},{"hw.drive","DRIVE",0.0f,1.0f,1.0f,1.0f,true,"UP|DOWN"}}}},
- {"legacy.filter.3","Bass Envelope","FILTER",true,5,{{{"hw.dry","DRY",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.fx","FX",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.decay","DECAY",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.q","Q",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.sens","SENS.",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.filter.0","Q Tide","FILTER",true,6,{{{"hw.mode","MODE",0.0f,3.0f,0.0f,1.0f,true,"LP|BP|HP|MIX"},{"hw.sweep","SWEEP",0.0f,1.0f,0.0f,1.0f,true,"UP|DOWN"},{"hw.range","RANGE",0.0f,1.0f,1.0f,1.0f,true,"HI|LO"},{"hw.peak","PEAK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.boost","BOOST",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
+ {"legacy.filter.1","Mu III","FILTER",true,5,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.peak","PEAK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mode","MODE",0.0f,2.0f,1.0f,1.0f,true,"LP|BP|HP"},{"hw.range","RANGE",0.0f,1.0f,0.0f,1.0f,true,"LO|HI"},{"hw.drive","DRIVE",0.0f,1.0f,0.0f,1.0f,true,"UP|DOWN"}}}},
+ {"legacy.filter.2","Mu III Down","FILTER",true,5,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.peak","PEAK",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mode","MODE",0.0f,2.0f,0.0f,1.0f,true,"LP|BP|HP"},{"hw.range","RANGE",0.0f,1.0f,0.0f,1.0f,true,"LO|HI"},{"hw.drive","DRIVE",0.0f,1.0f,1.0f,1.0f,true,"UP|DOWN"}}}},
+ {"legacy.filter.3","Deep 82","FILTER",true,5,{{{"hw.dry","DRY",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.fx","FX",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.decay","DECAY",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.q","Q",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.sens","SENS.",0.0f,1.0f,0.5f,0.01f,true,""}}}},
  {"legacy.filter.4","Dynamic Wah","FILTER",true,4,{{{"hw.decay","DECAY",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.manual","MANUAL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.sens","SENS",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.mode","MODE",0.0f,4.0f,0.0f,1.0f,false,"UP|DOWN|SHARP|HUMAN|TEMPO"}}}},
- {"legacy.fuzz.0","Big Sustain","FUZZ",true,3,{{{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.tone","TONE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.sustain","SUSTAIN",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.fuzz.1","Round Fuzz","FUZZ",true,2,{{{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.fuzz","FUZZ",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.fuzz.2","Vintage Fuzz","FUZZ",true,2,{{{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.fuzz.3","Wool Bass","FUZZ",true,4,{{{"hw.vol","VOL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.eq","EQ",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.pinch","PINCH",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.wool","WOOL",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.fuzz.4","Gated Fuzz","FUZZ",true,5,{{{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.gate","GATE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.comp","COMP",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.drive","DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.stab","STAB",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.fuzz.0","Blackwing Pi","FUZZ",true,3,{{{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.tone","TONE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.sustain","SUSTAIN",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.fuzz.1","Full Circle","FUZZ",true,2,{{{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.fuzz","FUZZ",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.fuzz.2","Bent II","FUZZ",true,2,{{{"hw.level","LEVEL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.attack","ATTACK",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.fuzz.3","Mammoth Wool","FUZZ",true,4,{{{"hw.vol","VOL",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.eq","EQ",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.pinch","PINCH",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.wool","WOOL",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.fuzz.4","Fuzz Foundry","FUZZ",true,5,{{{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.gate","GATE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.comp","COMP",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.drive","DRIVE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.stab","STAB",0.0f,1.0f,0.5f,0.01f,true,""}}}},
  {"legacy.boost.0","Clean Lift","BOOST",true,4,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.volume","VOLUME",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.treble","TREBLE",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.bass","BASS",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.boost.1","Treble Lift","BOOST",true,1,{{{"hw.set","SET",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.boost.2","Micro Lift","BOOST",true,1,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"legacy.boost.3","Echo Lift","BOOST",true,3,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.gain_dip","+3 dB GAIN",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"},{"hw.bright_dip","BRIGHT / FLAT EQ",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"}}}},
+ {"legacy.boost.1","Rangecrown","BOOST",true,1,{{{"hw.set","SET",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.boost.2","Micro 133","BOOST",true,1,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""}}}},
+ {"legacy.boost.3","Echo Pre","BOOST",true,3,{{{"hw.gain","GAIN",0.0f,1.0f,0.5f,0.01f,true,""},{"hw.gain_dip","+3 dB GAIN",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"},{"hw.bright_dip","BRIGHT / FLAT EQ",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"}}}},
  {"legacy.boost.4","Linear Power","BOOST",true,1,{{{"hw.boost","BOOST",0.0f,1.0f,0.5f,0.01f,true,""}}}},
- {"planned.sd1","Yellow Asym","DRIVE",true,3,{{{"drive","DRIVE",0.0f,1.0f,0.5f,0.001f,true,""},{"tone","TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"level","LEVEL",0.0f,1.0f,0.5f,0.001f,true,""}}}},
+ {"planned.sd1","Solar Drive","DRIVE",true,3,{{{"drive","DRIVE",0.0f,1.0f,0.5f,0.001f,true,""},{"tone","TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"level","LEVEL",0.0f,1.0f,0.5f,0.001f,true,""}}}},
  {"planned.ocd-v2","Obsession","DRIVE",true,4,{{{"volume","VOLUME",0.0f,1.0f,0.5f,0.001f,true,""},{"drive","DRIVE",0.0f,1.0f,0.5f,0.001f,true,""},{"tone","TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"peak","PEAK",0.0f,1.0f,0.0f,1.0f,true,"HP|LP"}}}},
- {"planned.distortion-plus","Plus Drive","DRIVE",true,2,{{{"distortion","DISTORTION",0.0f,1.0f,0.5f,0.001f,true,""},{"output","OUTPUT",0.0f,1.0f,0.5f,0.001f,true,""}}}},
- {"planned.jb2","Dual Circuit","DRIVE",true,8,{{{"boss.drive","A DRIVE",0.0f,1.0f,0.5f,0.001f,true,""},{"boss.tone","A TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"boss.level","A LEVEL",0.0f,1.0f,0.5f,0.001f,true,""},{"jhs.drive","B DRIVE",0.0f,1.0f,0.5f,0.001f,true,""},{"jhs.tone","B TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"jhs.level","B LEVEL",0.0f,1.0f,0.5f,0.001f,true,""},{"mode","MODE",0.0f,5.0f,0.0f,1.0f,true,"B|A|B / A toggle|B > A|A > B|PARALLEL"},{"toggle","CHIMERA FOOT SWITCH",0.0f,1.0f,0.0f,1.0f,true,"B|A"}}}},
+ {"planned.distortion-plus","Cross 104","DRIVE",true,2,{{{"distortion","DISTORTION",0.0f,1.0f,0.5f,0.001f,true,""},{"output","OUTPUT",0.0f,1.0f,0.5f,0.001f,true,""}}}},
+ {"planned.jb2","Angry Blue","DRIVE",true,8,{{{"boss.drive","A DRIVE",0.0f,1.0f,0.5f,0.001f,true,""},{"boss.tone","A TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"boss.level","A LEVEL",0.0f,1.0f,0.5f,0.001f,true,""},{"jhs.drive","B DRIVE",0.0f,1.0f,0.5f,0.001f,true,""},{"jhs.tone","B TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"jhs.level","B LEVEL",0.0f,1.0f,0.5f,0.001f,true,""},{"mode","MODE",0.0f,5.0f,0.0f,1.0f,true,"B|A|B / A toggle|B > A|A > B|PARALLEL"},{"toggle","CHIMERA FOOT SWITCH",0.0f,1.0f,0.0f,1.0f,true,"B|A"}}}},
  {"planned.wah","Manual Wah","WAH",true,3,{{{"position","POSITION",0.0f,1.0f,0.5f,0.001f,true,""},{"range","RANGE",0.0f,1.0f,0.5f,0.001f,true,""},{"q","Q",0.0f,1.0f,0.5f,0.001f,true,""}}}},
  {"planned.pre-eq","Graphic EQ","EQUALIZER",true,12,{{{"band.31.25","31.25 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.62.5","62.5 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.125","125 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.250","250 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.500","500 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.1000","1000 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.2000","2000 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.4000","4000 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.8000","8000 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"band.16000","16000 Hz",-12.0f,12.0f,0.0f,0.001f,true,""},{"input","INPUT",-12.0f,12.0f,0.0f,0.001f,true,""},{"output","OUTPUT",-12.0f,12.0f,0.0f,0.001f,true,""}}}},
- {"pre.mod.0","Classic Chorus","MODULATION",true,3,{{{"rate","RATE",0.05f,5.0f,0.7f,0.001f,true,""},{"depth","DEPTH",0.0f,1.0f,0.5f,0.001f,true,""},{"mix","MIX",0.0f,0.7f,0.25f,0.001f,true,""}}}},
+ {"pre.mod.0","Azure Chorus","MODULATION",true,3,{{{"rate","RATE",0.05f,5.0f,0.7f,0.001f,true,""},{"depth","DEPTH",0.0f,1.0f,0.5f,0.001f,true,""},{"mix","MIX",0.0f,0.7f,0.25f,0.001f,true,""}}}},
  {"pre.mod.1","Spatial Chorus","MODULATION",true,3,{{{"rate","RATE",0.05f,5.0f,0.7f,0.001f,true,""},{"depth","DEPTH",0.0f,1.0f,0.5f,0.001f,true,""},{"mix","MIX",0.0f,0.7f,0.25f,0.001f,true,""}}}},
  {"pre.mod.2","Stone Phase","MODULATION",true,3,{{{"rate","RATE",0.05f,5.0f,0.7f,0.001f,true,""},{"depth","DEPTH",0.0f,1.0f,0.5f,0.001f,true,""},{"mix","MIX",0.0f,0.7f,0.25f,0.001f,true,""}}}},
  {"pre.mod.3","Tidal Flange","MODULATION",true,3,{{{"rate","RATE",0.05f,5.0f,0.7f,0.001f,true,""},{"depth","DEPTH",0.0f,1.0f,0.5f,0.001f,true,""},{"mix","MIX",0.0f,0.7f,0.25f,0.001f,true,""}}}},
@@ -53,16 +53,16 @@ inline constexpr std::array<PedalModelSpec,pedalModelCount> pedalModels{{
  {"planned.octaver-poly","Spectral Octaver","PITCH",true,3,{{{"dry","DRY",0.0f,1.0f,1.0f,0.001f,true,""},{"down","DOWN",0.0f,1.0f,0.5f,0.001f,true,""},{"up","UP",0.0f,1.0f,0.0f,0.001f,true,""}}}},
  {"pre.paraeq","Para EQ","EQUALIZER",true,11,{{{"low.freq","LOW FREQ",0.0f,1.0f,0.5f,0.001f,true,""},{"low.gain","LOW GAIN",-15.0f,15.0f,0.0f,0.001f,true,""},{"low.q","LOW Q",0.0f,2.0f,1.0f,1.0f,true,"WIDE|MEDIUM|NARROW"},{"mid.freq","MID FREQ",0.0f,1.0f,0.5f,0.001f,true,""},{"mid.gain","MID GAIN",-15.0f,15.0f,0.0f,0.001f,true,""},{"mid.q","MID Q",0.0f,2.0f,1.0f,1.0f,true,"WIDE|MEDIUM|NARROW"},{"high.freq","HIGH FREQ",0.0f,1.0f,0.5f,0.001f,true,""},{"high.gain","HIGH GAIN",-15.0f,15.0f,0.0f,0.001f,true,""},{"high.q","HIGH Q",0.0f,2.0f,1.0f,1.0f,true,"WIDE|MEDIUM|NARROW"},{"boost","BOOST",0.0f,30.0f,10.0f,0.001f,true,""},{"boost.on","BOOST ON",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
  {"pre.multicomp","Multi Comp","COMP",true,5,{{{"comp","COMP",1.0f,5.0f,3.0f,0.001f,true,""},{"gain","GAIN",0.0f,15.0f,3.0f,0.001f,true,""},{"sens","SENS",-25.0f,6.0f,-18.0f,0.001f,true,""},{"mode","MODE",0.0f,2.0f,0.0f,1.0f,true,"NORMAL|MULTI-BAND|TUBESIM"},{"balance","BALANCE",-6.0f,6.0f,0.0f,0.001f,true,""}}}},
- {"pre.tightboost","Tight Boost","BOOST",true,1,{{{"boost","BOOST",0.0f,22.0f,11.0f,0.001f,true,""}}}},
+ {"pre.tightboost","XXXIII","BOOST",true,1,{{{"boost","BOOST",0.0f,22.0f,11.0f,0.001f,true,""}}}},
  {"pre.powerwah","Power Wah","WAH",true,4,{{{"position","POSITION",0.0f,1.0f,0.5f,0.001f,true,""},{"boost","BOOST",0.0f,40.0f,10.0f,0.001f,true,""},{"wah.on","WAH",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"},{"boost.on","BOOST ON",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
  {"pre.basssynth","Bass Synth","PITCH",true,8,{{{"mix","MIX",0.0f,1.0f,0.7f,0.001f,true,""},{"sub","SUB MIX",0.0f,1.0f,0.3f,0.001f,true,""},{"cutoff","CUTOFF",0.0f,1.0f,0.45f,0.001f,true,""},{"resonance","RESONANCE",0.0f,1.0f,0.3f,0.001f,true,""},{"envelope","ENVELOPE",0.0f,1.0f,0.4f,0.001f,true,""},{"mod","MOD",0.0f,1.0f,0.0f,0.001f,true,""},{"shape","SHAPE",0.0f,2.0f,1.0f,1.0f,true,"TRIANGLE|SAW|SQUARE"},{"voice","VOICE",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
  {"pre.dreadfulperil","Dreadful Peril","DRIVE",true,10,{{{"gain","GAIN",0.0f,1.0f,0.6f,0.001f,true,""},{"weight","WEIGHT",0.0f,1.0f,0.5f,0.001f,true,""},{"output","OUTPUT",-24.0f,6.0f,-12.0f,0.001f,true,""},{"low","LOW",-12.0f,12.0f,0.0f,0.001f,true,""},{"mid","MID",-12.0f,12.0f,0.0f,0.001f,true,""},{"high","HIGH",-12.0f,12.0f,0.0f,0.001f,true,""},{"gate.threshold","GATE THRESHOLD",-80.0f,-20.0f,-60.0f,0.001f,true,""},{"mid.freq","MID FREQ",0.0f,1.0f,0.5f,0.001f,true,""},{"mode","MODE",0.0f,2.0f,1.0f,1.0f,true,"LITE|HEAVY|HEAVIER"},{"gate.on","GATE",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"}}}},
- {"pre.seveneq","Seven EQ","EQUALIZER",true,8,{{{"band.100","100 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.200","200 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.400","400 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.800","800 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.1600","1.6 kHz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.3200","3.2 kHz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.6400","6.4 kHz",-15.0f,15.0f,0.0f,0.001f,true,""},{"level","LEVEL",-15.0f,15.0f,0.0f,0.001f,true,""}}}},
- {"pre.multiwah","Multi Wah","WAH",true,5,{{{"position","POSITION",0.0f,1.0f,0.5f,0.001f,true,""},{"range","RANGE",0.0f,5.0f,2.0f,1.0f,true,"1|2|3|4|5|6"},{"q","Q",0.0f,1.0f,0.5f,0.001f,true,""},{"boost","BOOST",0.0f,16.0f,8.0f,0.001f,true,""},{"boost.on","BOOST ON",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
+ {"pre.seveneq","7th One","EQUALIZER",true,8,{{{"band.100","100 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.200","200 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.400","400 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.800","800 Hz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.1600","1.6 kHz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.3200","3.2 kHz",-15.0f,15.0f,0.0f,0.001f,true,""},{"band.6400","6.4 kHz",-15.0f,15.0f,0.0f,0.001f,true,""},{"level","LEVEL",-15.0f,15.0f,0.0f,0.001f,true,""}}}},
+ {"pre.multiwah","Q 535","WAH",true,5,{{{"position","POSITION",0.0f,1.0f,0.5f,0.001f,true,""},{"range","RANGE",0.0f,5.0f,2.0f,1.0f,true,"1|2|3|4|5|6"},{"q","Q",0.0f,1.0f,0.5f,0.001f,true,""},{"boost","BOOST",0.0f,16.0f,8.0f,0.001f,true,""},{"boost.on","BOOST ON",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"}}}},
  {"pre.octavefuzz","Octave Fuzz","FUZZ",true,9,{{{"volume","VOLUME",-60.0f,1.6f,-6.0f,0.001f,true,""},{"fuzz","FUZZ",0.0f,1.0f,0.6f,0.001f,true,""},{"tone","TONE",0.0f,1.0f,0.5f,0.001f,true,""},{"sub","SUB OCTAVE",0.0f,1.0f,0.5f,0.001f,true,""},{"up","OCTAVE UP",0.0f,1.0f,0.5f,0.001f,true,""},{"sub.fuzz","SUB INTO FUZZ",0.0f,1.0f,1.0f,1.0f,true,"OFF|ON"},{"up.on","OCTAVE UP ON",0.0f,1.0f,0.0f,1.0f,true,"OFF|ON"},{"up.gain","UP GAIN",0.0f,20.0f,10.0f,0.001f,true,""},{"up.tone","UP TONE",0.0f,1.0f,0.5f,0.001f,true,""}}}},
  {"pre.violetrage","Violet Rage","DRIVE",true,6,{{{"volume","VOLUME",-24.0f,6.0f,-12.0f,0.001f,true,""},{"gain","GAIN",0.0f,1.0f,0.5f,0.001f,true,""},{"bass","BASS",-12.0f,12.0f,0.0f,0.001f,true,""},{"middle","MIDDLE",-12.0f,12.0f,0.0f,0.001f,true,""},{"treble","TREBLE",-12.0f,12.0f,0.0f,0.001f,true,""},{"aggression","AGGRESSION",0.0f,2.0f,1.0f,1.0f,true,"OFF|RED|BLUE"}}}},
  {"pre.firedrake","Fire Drake","DRIVE",true,6,{{{"volume","VOLUME",-24.0f,6.0f,-12.0f,0.001f,true,""},{"gain","GAIN",0.0f,1.0f,0.6f,0.001f,true,""},{"bass","BASS",-12.0f,12.0f,0.0f,0.001f,true,""},{"mids","MIDS",-12.0f,12.0f,0.0f,0.001f,true,""},{"treble","TREBLE",-12.0f,12.0f,0.0f,0.001f,true,""},{"mode","MODE",0.0f,1.0f,0.0f,1.0f,true,"OPEN|TIGHT"}}}},
- {"pre.pitchbend","Pitch Bend","PITCH",true,3,{{{"position","TREADLE",0.0f,1.0f,0.0f,0.001f,true,""},{"setting","SETTING",0.0f,20.0f,1.0f,1.0f,true,"2 OCT UP|OCT UP|5TH UP|4TH UP|2ND DN|4TH DN|5TH DN|OCT DN|2 OCT DN|DIVE BOMB|2ND UP-3RD UP|b3 UP-3RD UP|3RD UP-4TH UP|4TH UP-5TH UP|5TH UP-6TH UP|5TH UP-7TH UP|4TH DN-3RD DN|5TH DN-4TH DN|OCT DN-OCT UP|DETUNE SHALLOW|DETUNE DEEP"},{"mode","MODE",0.0f,1.0f,0.0f,1.0f,true,"CLASSIC|CHORDS"}}}},
+ {"pre.pitchbend","Red Arc","PITCH",true,3,{{{"position","TREADLE",0.0f,1.0f,0.0f,0.001f,true,""},{"setting","SETTING",0.0f,20.0f,1.0f,1.0f,true,"2 OCT UP|OCT UP|5TH UP|4TH UP|2ND DN|4TH DN|5TH DN|OCT DN|2 OCT DN|DIVE BOMB|2ND UP-3RD UP|b3 UP-3RD UP|3RD UP-4TH UP|4TH UP-5TH UP|5TH UP-6TH UP|5TH UP-7TH UP|4TH DN-3RD DN|5TH DN-4TH DN|OCT DN-OCT UP|DETUNE SHALLOW|DETUNE DEEP"},{"mode","MODE",0.0f,1.0f,0.0f,1.0f,true,"CLASSIC|CHORDS"}}}},
 }};
 inline const PedalModelSpec& pedalModel(int model) { return pedalModels[(size_t)juce::jlimit(0,pedalModelCount-1,model)]; }
 inline juce::String pedalControlID(int owner,int model,int control) { return "board"+juce::String(owner)+"_m"+juce::String(model)+"_"+juce::String(pedalModel(model).controls[(size_t)control].id).replaceCharacter('.','_'); }
@@ -70,9 +70,81 @@ inline juce::String pedalModelID(int owner) { return "board"+juce::String(owner)
 inline juce::String pedalBypassID(int owner,int model) { return "board"+juce::String(owner)+"_m"+juce::String(model)+"_bypass"; }
 inline juce::String pedalOrderID(int position) { return "boardOrder"+juce::String(position); }
 struct PedalInstanceState { int model{}; bool bypass{}; std::array<float,pedalMaxControls> controls{}; };
-struct PedalBoardState { bool enabled{}; int lowTap{2}; std::array<int,pedalBoardCapacity> order{0,1,2,3,4}; std::array<PedalInstanceState,pedalBoardCapacity> instances{}; };
-inline PedalInstanceState defaultPedalInstance(int model) { PedalInstanceState s; s.model=juce::jlimit(0,pedalModelCount-1,model); const auto& m=pedalModel(s.model); for(int i=0;i<m.controlCount;++i)s.controls[(size_t)i]=m.controls[(size_t)i].initial; return s; }
-// Fail closed: invalid/duplicate order entries are filled with unused owners.
-inline void sanitisePedalBoard(PedalBoardState& state) { std::array<bool,5> seen{}; for(auto& id:state.order) { if(id<0 || id>=5 || seen[(size_t)id])id=-1; else seen[(size_t)id]=true; } for(auto& id:state.order)if(id<0)for(int j=0;j<5;++j)if(!seen[(size_t)j]) { id=j;seen[(size_t)j]=true;break; } state.lowTap=juce::jlimit(0,5,state.lowTap); for(auto& instance:state.instances) { if(instance.model<0 || instance.model>=pedalModelCount)instance.model=0; const auto& m=pedalModel(instance.model); for(int c=0;c<m.controlCount;++c) { auto& v=instance.controls[(size_t)c]; const auto& p=m.controls[(size_t)c]; v=std::isfinite(v)?juce::jlimit(p.minimum,p.maximum,v):p.initial; } } }
+inline constexpr int pedalParallelSplit=pedalBoardCapacity/2;
+static_assert(pedalBoardCapacity==2*pedalParallelSplit);
+using PedalOrder=std::array<int,pedalBoardCapacity>;
+inline constexpr PedalOrder defaultPedalOrder() noexcept {
+    PedalOrder order{};
+    for(int i=0;i<pedalBoardCapacity;++i)order[size_t(i)]=i;
+    return order;
+}
+struct PedalBoardState {
+    bool enabled{};
+    int lowTap{2};
+    PedalOrder order=defaultPedalOrder();
+    std::array<PedalInstanceState,pedalBoardCapacity> instances{};
+    bool parallel{};
+    float blend{.5f}; // 0 = A, 1 = B
+};
+inline PedalInstanceState defaultPedalInstance(int model) {
+    PedalInstanceState s;
+    s.model=juce::jlimit(0,pedalModelCount-1,model);
+    const auto& m=pedalModel(s.model);
+    for(int i=0;i<m.controlCount;++i)s.controls[size_t(i)]=m.controls[size_t(i)].initial;
+    return s;
+}
+// Keep the valid owners in place. Fill damaged or duplicate entries in ID order.
+template<int count>
+inline constexpr void repairPedalOrder(PedalOrder& order) noexcept {
+    static_assert(count>0 && count<=pedalBoardCapacity);
+    std::array<bool,count> seen{};
+    for(int i=0;i<count;++i) {
+        auto& id=order[size_t(i)];
+        if(id<0 || id>=count || seen[size_t(id)])id=-1;
+        else seen[size_t(id)]=true;
+    }
+    int unused=0;
+    for(int i=0;i<count;++i)if(order[size_t(i)]<0) {
+        while(seen[size_t(unused)])++unused;
+        order[size_t(i)]=unused++;
+    }
+}
+// Positions 0..4 retain their released permutation and host normalization.
+// Each appended owner stores its insertion rank among owners 0 through itself.
+// Its default rank is its own index, preserving old orders unmodified.
+inline constexpr PedalOrder decodePedalOrder(PedalOrder stored) noexcept {
+    repairPedalOrder<releasedPedalBoardCapacity>(stored);
+    for(int owner=releasedPedalBoardCapacity;owner<pedalBoardCapacity;++owner) {
+        const int rank=stored[size_t(owner)];
+        if(rank<0 || rank>owner) {stored[size_t(owner)]=owner;continue;}
+        for(int i=owner;i>rank;--i)stored[size_t(i)]=stored[size_t(i-1)];
+        stored[size_t(rank)]=owner;
+    }
+    return stored;
+}
+inline constexpr PedalOrder encodePedalOrder(PedalOrder order) noexcept {
+    repairPedalOrder<pedalBoardCapacity>(order);
+    for(int owner=pedalBoardCapacity-1;owner>=releasedPedalBoardCapacity;--owner) {
+        int rank=0;
+        while(order[size_t(rank)]!=owner)++rank;
+        for(int i=rank;i<owner;++i)order[size_t(i)]=order[size_t(i+1)];
+        order[size_t(owner)]=rank;
+    }
+    return order;
+}
+inline void sanitisePedalBoard(PedalBoardState& state) noexcept {
+    repairPedalOrder<pedalBoardCapacity>(state.order);
+    state.lowTap=juce::jlimit(0,pedalBoardCapacity,state.lowTap);
+    state.blend=std::isfinite(state.blend)?juce::jlimit(0.f,1.f,state.blend):.5f;
+    for(auto& instance:state.instances) {
+        if(instance.model<0 || instance.model>=pedalModelCount)instance.model=0;
+        const auto& m=pedalModel(instance.model);
+        for(int c=0;c<m.controlCount;++c) {
+            auto& v=instance.controls[size_t(c)];
+            const auto& p=m.controls[size_t(c)];
+            v=std::isfinite(v)?juce::jlimit(p.minimum,p.maximum,v):p.initial;
+        }
+    }
+}
 inline constexpr const char* pedalBoardDSPStatus="Experimental original DSP curves; hardware taper/circuit/capture matching is not verified. Variable Mu SEP/R controls and Dynamic Wah modes remain disabled. Spectral octaver adds 42.7-46.4 ms at supported rates and has limited low-chord tracking.";
 }

@@ -18,20 +18,28 @@ void pumpPostUi() { juce::MessageManager::getInstance()->runDispatchLoopUntil(35
 bool chooseRackDemo(juce::Component& root,const juce::String& name) {
     if(auto* box=dynamic_cast<juce::ComboBox*>(&root);box!=nullptr && box->isShowing()){
         for(int i=0;i<box->getNumItems();++i)if(box->getItemText(i).equalsIgnoreCase(name)){
-            box->setSelectedItemIndex(i,juce::dontSendNotification);
-            if(box->onChange)box->onChange();
+            box->setSelectedItemIndex(i,juce::sendNotificationSync);
             return box->getText().equalsIgnoreCase(name);
         }
     }
     for(auto* c:root.getChildren())if(chooseRackDemo(*c,name))return true;
     return false;
 }
-bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
+bool capturePostRack(ChimeraProcessor& processor,juce::AudioProcessorEditor& editor,const juce::File& dir) {
+    selectStudioView(dynamic_cast<ChimeraEditor&>(editor),false);
     auto* post=dynamic_cast<juce::Button*>(componentWithId(editor,"path.post"));
     if(post==nullptr || !post->isShowing() || !post->onClick){std::cerr<<"POST capture: visible navigation control missing\n";return false;}
     post->onClick();pumpPostUi();
     const auto pane=juce::Rectangle<int>(20,302,1140,438).getIntersection(editor.getLocalBounds());
     if(pane.getHeight()<400)return false;
+    const auto shift=[&](int steps){
+        auto* button=dynamic_cast<juce::TextButton*>(componentWithId(editor,steps>0?"postRackDown":"postRackUp"));
+        for(int i=0;i<(steps>0?steps:-steps);++i){
+            if(!button || !button->isShowing() || !button->isEnabled() || !button->onClick)return false;
+            button->onClick();pumpPostUi();
+        }
+        return true;
+    };
     const auto capture=[&](const char* file,const auto& names){
         for(const auto* name:names){
             if(!chooseRackDemo(editor,name)){std::cerr<<"POST capture: unable to select "<<name<<"\n";return false;}
@@ -41,15 +49,16 @@ bool capturePostRack(juce::AudioProcessorEditor& editor,const juce::File& dir) {
         auto stream=png.createOutputStream();
         return stream && juce::PNGImageFormat().writeImageToStream(editor.createComponentSnapshot(pane,true,1.f),*stream);
     };
-    if(!capture("post-rack-native.png",std::array{"Polar Press","Discrete Lift","Air Band","Spin Cabinet","Tap Cloud","Hall Prime"}))return false;
-    if(!capture("post-rack-legacy.png",std::array{"FET Limiter","Blue Channel","Passive Tube","Spatial Chorus","Tape Echo","Concert Hall"}))return false;
-    for(const auto* id:{"postSlot2.2","postSlot4.4"}){
-        auto* slot=dynamic_cast<juce::Button*>(componentWithId(editor,id));
-        if(slot==nullptr || !slot->isShowing() || !slot->onClick){std::cerr<<"POST capture: slot not reachable: "<<id<<"\n";return false;}
-        slot->onClick();pumpPostUi();
-        if(!slot->getToggleState()){std::cerr<<"POST capture: slot not selected: "<<id<<"\n";return false;}
-    }
-    return capture("post-rack-mixed-slots.png",std::array{"Air Band","Analog Echo"});
+    if(!capture("post-rack-native.png",std::array{"Polar Press","Discrete Lift","Air Band","Spin Cabinet"}))return false;
+    constexpr auto last=spectralforge::postRack::lastFirst;
+    if(!shift(last) || !capture("post-rack-native-lower.png",std::array{"Tap Cloud","Hall Prime"}))return false;
+    if(!shift(-last) || !capture("post-rack-legacy.png",std::array{"FET Limiter","Blue Channel","Passive Tube","Spatial Chorus"}))return false;
+    if(!shift(last) || !capture("post-rack-legacy-lower.png",std::array{"Orbit 201","Hall 224"}))return false;
+    for(const auto section:{spectralforge::postEQModule,spectralforge::postDelayModule,spectralforge::postModulationModule})
+        if(processor.addPostBlock(section)<0)return false;
+    pumpPostUi();
+    if(!shift(3))return false; // REVERB followed by the three added units
+    return capture("post-rack-mixed-slots.png",std::array{"Air Band","Memory Trail","Azure Chorus"});
 }
 }
 int main(int argc,char** argv){
@@ -73,7 +82,7 @@ int main(int argc,char** argv){
         if(e==nullptr)return 3;
         e->setEasyMode(false,false);
         editor->setVisible(true);editor->addToDesktop(0);pumpPostUi();
-        const bool ok=capturePostRack(*editor,dir);
+        const bool ok=capturePostRack(*p,*editor,dir);
         editor->removeFromDesktop();
         editor.reset();
         return ok?0:4;

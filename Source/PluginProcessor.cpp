@@ -1,6 +1,8 @@
+#include "AmpDisplayNames.h"
 #include "GuitarSignaturePresets.h"
 #include "FactoryNativeVoicing.h"
 #include "PluginProcessor.h"
+#include "PedalFootprint.h"
 #include "CabIRFile.h"
 #include "IRStateAssets.h"
 #include "SynthSampleIO.h"
@@ -66,6 +68,8 @@ ChimeraProcessor::ChimeraProcessor(const spectralforge::beta::Metadata& metadata
     gateAfterRig=state.getRawParameterValue("gateAfterRig");
     gateRangeDb=state.getRawParameterValue("gateRangeDb");
     gate2.bind(state);expander.bind(state);room.bind(state);signalOrder.bind(state);activeOrder=signalOrder.read({});
+    postRouting.bind(state);
+    for(int i=0;i<3;++i)mixerTrims[size_t(i)]=state.getRawParameterValue(spectralforge::mixerTrimID(i));
     synthOutput=state.getRawParameterValue("synthOutput");keyComp=state.getRawParameterValue("scKeyComp");
     keyGates=state.getRawParameterValue("scKeyGates");keyMultiband=state.getRawParameterValue("scKeyMultiband");
     syncTransposeQuality();
@@ -203,6 +207,7 @@ void ChimeraProcessor::prepareToPlay(double sr,int block)
     postRigGate.prepare(spec,maximumGateDelay);gate2.prepare(spec,maximumGateDelay);expander.prepare(spec,maximumGateDelay);
     room.prepare(spec);
     activeOrder=signalOrder.read(activeOrder);toneSwitch.prepare(sr);postSwitch.prepare(sr);
+    postRouting.prepare(sr,maximumBlock,postFX.latency()*spectralforge::postSlotCount,activeOrder.post);
     {spectralforge::FXState slot1;slot1.tempo=tempoMeter.load();int reported=0;for(int e=0;e<postExtraSlots;++e){preampExtraActive[(size_t)e]=spectralforge::PostFXChain::engaged(readPostSlot(e+1,slot1),spectralforge::postPreampModule);if(preampExtraActive[(size_t)e])reported|=1<<e;}preampExtraReported.store(reported);}
     gate2Gain.store(1);expanderGain.store(1);
     hostBypass.prepare(postFX.latency()*spectralforge::postSlotCount+engine.latency()
@@ -416,6 +421,8 @@ void ChimeraProcessor::resetProcessingIfPending()
 }
 void ChimeraProcessor::resetProcessing(bool hostBypassToo)
 {
+    postRouting.reset();
+    for(auto& p:mixPeaks)p.store(0.f,std::memory_order_relaxed);
     engine.reset();preFX.reset();pedalBoard.reset();postRigGate.reset();gate2.reset();expander.reset();postFX.reset();creative.reset();for(auto& rack:postFXExtra)rack.reset();for(auto& slot:creativeExtra)slot.reset();synth.reset();utilities.reset();
     toneEQ.reset();finalEQ.reset();dynamics.reset();multiband.reset();saturation.reset();filterModulation.reset();deesser.reset();room.reset();if(hostBypassToo)hostBypass.reset();
 }
@@ -537,6 +544,7 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
         lane.drive=f(1); lane.levelDb=f(2); lane.bass=f(3); lane.lowMid=f(4);
         lane.native=nativeAmps.read(spectralforge::ampNativeContext((int)value(mode),i));
         if(lane.native.enabled) {lane.amp=lane.native.model;lane.ampChannel=lane.native.channel;lane.levelDb=0.f;}
+        lane.levelDb+=mixerTrims[size_t(i)]->load(std::memory_order_relaxed);
         lane.highMid=f(5); lane.treble=f(6); lane.presence=f(7); lane.resonance=f(8); lane.bandTone=f(9);
         lane.mute=f(10)>.5f; lane.solo=f(11)>.5f; lane.polarity=f(12)>.5f; lane.cab=f(13)>.5f;
         lane.cabLow=f(14); lane.cabHigh=f(15); lane.ampEnabled=f(17)>.5f;
@@ -578,6 +586,13 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
     for(int lane=0;lane<3;++lane)engine.cabinet(lane).setMicCapture(captureMics && lane==micLane);
     engine.process(buffer,(spectralforge::RoutingMode)(int)value(mode),dualCross ? extras[dualFrequency]->load() : value(x1),value(x2),lanes,audioBoard.enabled ? &pedalBoard.cleanOutput() : &preFX.cleanOutput(),dualCross,extras[dualBlend]->load(),
                    roomBus,roomBus!=nullptr ? &roomSends : nullptr);
+    if(mixObservers.load(std::memory_order_relaxed)>0) {
+        for(int i=0;i<3;++i) {
+            auto& peakValue=mixPeaks[size_t(i)];
+            const auto magnitude=engine.lastLanePeak(i);
+            peakValue.store(juce::jmax(magnitude,peakValue.load(std::memory_order_relaxed)*meterDecay),std::memory_order_relaxed);
+        }
+    }
     lowCompGain.store(engine.lowReduction());
     // Pushed only for blocks that played the routing the pass listens to, so a
     // routing switch while listening never mixes Dual rigs with Matrix lanes.
@@ -629,7 +644,10 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
      // same silent switch as an order change (docs/POST_SECOND_SLOTS.md).
      std::array<bool,postExtraSlots> preamps{};bool preampChanged=false;
      for(int e=0;e<postExtraSlots;++e){preamps[(size_t)e]=spectralforge::PostFXChain::engaged(fxExtra[(size_t)e],spectralforge::postPreampModule);preampChanged|=preamps[(size_t)e]!=preampExtraActive[(size_t)e];}
-     if(postSwitch.begin(requested.post!=activeOrder.post || preampChanged,immediate)){activeOrder.post=requested.post;
+     const auto chains=postRouting.requested(requested.post);
+     if(postSwitch.begin(requested.post!=activeOrder.post || preampChanged || postRouting.changed(chains),immediate)){
+         activeOrder.post=requested.post;
+         postRouting.activate(chains,activeOrder.post);
          // Report the new latency in this block, where the audio switches.
          if(preampChanged){const int before=extraPreampLatency();preampExtraActive=preamps;setLatencySamples(getLatencySamples()+extraPreampLatency()-before);
              int reported=0;for(int e=0;e<postExtraSlots;++e)if(preamps[(size_t)e])reported|=1<<e;preampExtraReported.store(reported,std::memory_order_relaxed);}}}
@@ -735,11 +753,26 @@ void ChimeraProcessor::writeOrder(const spectralforge::SignalOrder& order)
     write(OrderRegion::tone,order.tone.slots.data(),spectralforge::toneModuleCount);
     write(OrderRegion::post,order.post.slots.data(),spectralforge::postBlockCount);
 }
+void ChimeraProcessor::setPostChain(int block,bool b)
+{
+    using namespace spectralforge;
+    if(block<0 || block>=postBlockCount)return;
+    auto chains=requestedPostChains();
+    if(b)chains.bMask|=1u<<block;
+    else chains.bMask&=~(1u<<block);
+    // Materialise all positions together on the first edit, including hidden
+    // blocks. Later edits notify the host only for the one affected word.
+    const auto write=[&](const char* id,float value){
+        if(state.getRawParameterValue(id)->load()!=value)setRawParameter(id,value);
+    };
+    write("postChainLo",float(chains.bMask&postWordMax));
+    write("postChainHi",float(chains.bMask>>postWordBits));
+}
 bool ChimeraProcessor::commitOrder(const spectralforge::SignalOrder& next)
 {
     const auto current=requestedOrder();
     if(next==current || !next.tone.valid() || !next.post.valid())return false;
-    orderUndo.push_back(current);if(orderUndo.size()>64)orderUndo.erase(orderUndo.begin());
+    orderUndo.push_back({current});if(orderUndo.size()>64)orderUndo.erase(orderUndo.begin());
     orderRedo.clear();writeOrder(next);return true;
 }
 bool ChimeraProcessor::placeModule(spectralforge::OrderRegion region,int module,int position)
@@ -772,17 +805,51 @@ bool ChimeraProcessor::applyOrderPreset(spectralforge::OrderRegion region,int pr
     else {const auto slots=spectralforge::presetOrder(region,presets[(size_t)preset]);for(int i=0;i<spectralforge::postBlockCount;++i)next.post.slots[(size_t)i]=slots[(size_t)i];}
     return commitOrder(next);
 }
+ChimeraProcessor::RackBlocks ChimeraProcessor::rackBlocks() const
+{
+    RackBlocks result;result.b=requestedPostChains().bMask;
+    for(int block=0;block<spectralforge::postBlockCount;++block) {
+        if(postBlockOn(block))result.on|=1u<<block;
+        if(postBlockPinned(block))result.pinned|=1u<<block;
+    }
+    return result;
+}
+// Joins the case, power and panel changes to the move commitOrder() stored.
+// A transfer that was already last has no move and gets its own entry.
+void ChimeraProcessor::recordRackEdit(const RackBlocks& before,bool moved)
+{
+    const auto after=rackBlocks();
+    const RackBlocks touched{before.b^after.b,before.on^after.on,before.pinned^after.pinned};
+    if(!moved) {
+        if((touched.b|touched.on|touched.pinned)==0)return;
+        orderUndo.push_back({requestedOrder()});if(orderUndo.size()>64)orderUndo.erase(orderUndo.begin());
+        orderRedo.clear();
+    }
+    orderUndo.back().touched=touched;orderUndo.back().value=before;
+}
+void ChimeraProcessor::stepOrder(std::vector<OrderEdit>& from,std::vector<OrderEdit>& to)
+{
+    const auto edit=from.back();from.pop_back();
+    to.push_back({requestedOrder(),edit.touched,rackBlocks()});
+    const auto each=[](std::uint32_t mask,auto&& apply) {
+        for(int block=0;block<spectralforge::postBlockCount;++block)if(mask&(1u<<block))apply(block);
+    };
+    // As in the edits themselves: nothing sounds at a position it is leaving.
+    each(edit.touched.on&~edit.value.on,[&](int block){setPostBlockOn(block,false);});
+    each(edit.touched.b,[&](int block){setPostChain(block,(edit.value.b&(1u<<block))!=0);});
+    writeOrder(edit.order);
+    each(edit.touched.pinned,[&](int block){setPostBlockPinned(block,(edit.value.pinned&(1u<<block))!=0);});
+    each(edit.touched.on&edit.value.on,[&](int block){setPostBlockOn(block,true);});
+}
 bool ChimeraProcessor::undoOrder()
 {
     if(orderUndo.empty())return false;
-    const auto previous=orderUndo.back();orderUndo.pop_back();
-    orderRedo.push_back(requestedOrder());writeOrder(previous);return true;
+    stepOrder(orderUndo,orderRedo);return true;
 }
 bool ChimeraProcessor::redoOrder()
 {
     if(orderRedo.empty())return false;
-    const auto next=orderRedo.back();orderRedo.pop_back();
-    orderUndo.push_back(requestedOrder());writeOrder(next);return true;
+    stepOrder(orderRedo,orderUndo);return true;
 }
 juce::Result ChimeraProcessor::loadSynthSample(int osc,const juce::File& file)
 {
@@ -891,7 +958,7 @@ juce::Result ChimeraProcessor::loadIR(int lane,const juce::File& file)
     }
     return result;
 }
-juce::AudioProcessorValueTreeState::ParameterLayout ChimeraProcessor::layout(){juce::AudioProcessorValueTreeState::ParameterLayout p;p.add(std::make_unique<juce::AudioParameterChoice>("mode","Routing",juce::StringArray{"Classic","Dual","Matrix"},0));p.add(std::make_unique<juce::AudioParameterFloat>("x1","X1",60.f,350.f,150.f));p.add(std::make_unique<juce::AudioParameterFloat>("x2","X2",500.f,4000.f,1200.f));for(int i=1;i<=3;++i){auto n=juce::String(i);p.add(std::make_unique<juce::AudioParameterChoice>("amp"+n,"Amp "+n,spectralforge::legacyAmpNames(),2));p.add(std::make_unique<juce::AudioParameterFloat>("drive"+n,"Drive "+n,0.f,1.f,.35f));p.add(std::make_unique<juce::AudioParameterFloat>("level"+n,"Level "+n,-24.f,12.f,0.f));for(auto id:{"bass","lowmid","highmid","treble"})p.add(std::make_unique<juce::AudioParameterFloat>(juce::String(id)+n,juce::String(id)+" "+n,-12.f,12.f,0.f));p.add(std::make_unique<juce::AudioParameterFloat>("presence"+n,"Presence "+n,0.f,10.f,0.f));p.add(std::make_unique<juce::AudioParameterFloat>("resonance"+n,"Resonance "+n,0.f,10.f,0.f));p.add(std::make_unique<juce::AudioParameterBool>("mute"+n,"Mute "+n,false));p.add(std::make_unique<juce::AudioParameterBool>("solo"+n,"Solo "+n,false));p.add(std::make_unique<juce::AudioParameterBool>("polarity"+n,"Polarity "+n,false));p.add(std::make_unique<juce::AudioParameterBool>("cab"+n,"Cab "+n,true));p.add(std::make_unique<juce::AudioParameterFloat>("cablow"+n,"Cab Low "+n,20.f,500.f,70.f));p.add(std::make_unique<juce::AudioParameterFloat>("cabhigh"+n,"Cab High "+n,1500.f,20000.f,9000.f));}for(int i=1;i<=3;++i){auto n=juce::String(i);p.add(std::make_unique<juce::AudioParameterFloat>("bandtone"+n,"Matrix Band Tone "+n,-12.f,12.f,0.f));}
+juce::AudioProcessorValueTreeState::ParameterLayout ChimeraProcessor::layout(){juce::AudioProcessorValueTreeState::ParameterLayout p;p.add(std::make_unique<juce::AudioParameterChoice>("mode","Routing",juce::StringArray{"Classic","Dual","Matrix"},0));p.add(std::make_unique<juce::AudioParameterFloat>("x1","X1",60.f,350.f,150.f));p.add(std::make_unique<juce::AudioParameterFloat>("x2","X2",500.f,4000.f,1200.f));for(int i=1;i<=3;++i){auto n=juce::String(i);p.add(std::make_unique<juce::AudioParameterChoice>("amp"+n,"Amp "+n,spectralforge::legacyAmpDisplayChoices(),2));p.add(std::make_unique<juce::AudioParameterFloat>("drive"+n,"Drive "+n,0.f,1.f,.35f));p.add(std::make_unique<juce::AudioParameterFloat>("level"+n,"Level "+n,-24.f,12.f,0.f));for(auto id:{"bass","lowmid","highmid","treble"})p.add(std::make_unique<juce::AudioParameterFloat>(juce::String(id)+n,juce::String(id)+" "+n,-12.f,12.f,0.f));p.add(std::make_unique<juce::AudioParameterFloat>("presence"+n,"Presence "+n,0.f,10.f,0.f));p.add(std::make_unique<juce::AudioParameterFloat>("resonance"+n,"Resonance "+n,0.f,10.f,0.f));p.add(std::make_unique<juce::AudioParameterBool>("mute"+n,"Mute "+n,false));p.add(std::make_unique<juce::AudioParameterBool>("solo"+n,"Solo "+n,false));p.add(std::make_unique<juce::AudioParameterBool>("polarity"+n,"Polarity "+n,false));p.add(std::make_unique<juce::AudioParameterBool>("cab"+n,"Cab "+n,true));p.add(std::make_unique<juce::AudioParameterFloat>("cablow"+n,"Cab Low "+n,20.f,500.f,70.f));p.add(std::make_unique<juce::AudioParameterFloat>("cabhigh"+n,"Cab High "+n,1500.f,20000.f,9000.f));}for(int i=1;i<=3;++i){auto n=juce::String(i);p.add(std::make_unique<juce::AudioParameterFloat>("bandtone"+n,"Matrix Band Tone "+n,-12.f,12.f,0.f));}
     for(int i=1;i<=3;++i) p.add(std::make_unique<juce::AudioParameterChoice>("cabtype"+juce::String(i),"Cabinet source "+juce::String(i),juce::StringArray{"Filters only","V30 / SM57","Jensen / SM57","User IR"},1));
     auto number=[&](const char* id,const char* name,float low,float high,float value,float interval=0.01f) { p.add(std::make_unique<juce::AudioParameterFloat>(id,name,juce::NormalisableRange<float>{low,high,interval},value)); };
     auto toggle=[&](const char* id,const char* name,bool value) { p.add(std::make_unique<juce::AudioParameterBool>(id,name,value)); };
@@ -1053,8 +1120,15 @@ spectralforge::appendSynthFxOrderParameter(p);
 spectralforge::appendPostReverbDrawParameters(p);
 spectralforge::appendPostReverbKeyMidiParameters(p);
 spectralforge::appendPostReverbKeyAutoParameters(p);
-// Six heads (models 31-36), version hint 54: appended last (docs/AMP_EXPANSION_36.md).
+// Six heads (models 31-36), version hint 54 (docs/AMP_EXPANSION_36.md).
 spectralforge::appendNewAmpNativeParameters(p,spectralforge::firstExpansionAmpModel,spectralforge::ampModelCount,spectralforge::expansionAmpParameterVersion);
+// Additional PRE owners and the LOW tap extension follow the entire v54 prefix.
+spectralforge::appendExtraPedalParameters(p);
+// The complete v55 prefix keeps its IDs, indices and defaults.
+spectralforge::appendPostParallelParameters(p);
+spectralforge::appendCabEightTenParameters(p);
+spectralforge::appendMixerParameters(p);
+spectralforge::appendPostChainParameters(p);
 return p;
 }
 
@@ -1472,7 +1546,7 @@ void ChimeraProcessor::setPostBlockOn(int block,bool on)
     const int section=postBlockSection(block),slot=postBlockSlot(block);
     const auto value=[&](const juce::String& id){const auto* raw=state.getRawParameterValue(postSlotID(slot,id));return raw!=nullptr?raw->load():0.f;};
     if(section==postCreativeModule){setRawParameter(postSlotID(slot,"creativeOn"),on?1.f:0.f);return;}
-    if(section<3 && (slot>0 || value(postNativeModeID(section))>.5f || value(postNativeModelExtensionID(section))>.5f)){
+    if(section<3 && ((slot>0 && on) || value(postNativeModeID(section))>.5f || value(postNativeModelExtensionID(section))>.5f)){
         activateNativePost(section,slot);
         const int model=postNativeSelectedModel(value(postNativeModelID(section)),value(postNativeModelExtensionID(section)));
         setRawParameter(postSlotID(slot,postNativeBypassID(section,model)),on?0.f:1.f);return;
@@ -1480,20 +1554,138 @@ void ChimeraProcessor::setPostBlockOn(int block,bool on)
     static const std::array<const char*,postModuleCount> legacy{"buscompon","preampon","eqon","choruson","delayon","","reverbon"};
     setRawParameter(postSlotID(slot,legacy[(size_t)section]),on?1.f:0.f);
 }
+namespace {
+// Compress the six rack families per bank into 12 bits per pair of banks.
+// The four independent CREATIVE blocks are not part of this presentation.
+int rackBit(int block) noexcept {
+    using namespace spectralforge;
+    const int section=postBlockSection(block);
+    return 1 << ((postBlockSlot(block)%2)*6+section-(section>postCreativeModule?1:0));
+}
+const char* pinnedMask(int block) noexcept {
+    return spectralforge::postBlockSlot(block)<2?"postPinnedLo":"postPinnedHi";
+}
+}
+bool ChimeraProcessor::postBlockPinned(int block) const
+{
+    using namespace spectralforge;
+    if(!juce::isPositiveAndBelow(block,postBlockCount))return false;
+    if(postBlockSection(block)==postCreativeModule)return postBlockSlot(block)==0;
+    const int mask=juce::roundToInt(state.getRawParameterValue(pinnedMask(block))->load());
+    return (mask&rackBit(block))!=0;
+}
+void ChimeraProcessor::setPostBlockPinned(int block,bool pinned)
+{
+    const auto* key=pinnedMask(block);
+    const int mask=juce::roundToInt(state.getRawParameterValue(key)->load()),bit=rackBit(block);
+    setRawParameter(key,float(pinned?(mask|bit):(mask&~bit)));
+}
+int ChimeraProcessor::freePostBlock(int section) const
+{
+    using namespace spectralforge;
+    if(!juce::isPositiveAndBelow(section,postModuleCount))return -1;
+    for(int slot=0;slot<postSlotCount;++slot){
+        const int block=postBlock(section,slot);
+        if(!postBlockShown(block))return block;
+    }
+    return -1;
+}
+bool ChimeraProcessor::changePostRack(int block,int target,bool swap)
+{
+    using namespace spectralforge;
+    const auto rack=[](int id){return juce::isPositiveAndBelow(id,postBlockCount) && postBlockSection(id)!=postCreativeModule;};
+    // A menu can stay open across a program change. Never overwrite a row
+    // that has become active in the meantime.
+    if(!rack(block) || !rack(target) || block==target || !postBlockShown(block)
+        || postBlockShown(target)!=swap)return false;
+    auto next=requestedOrder();
+    const int from=next.post.position(block),to=next.post.position(target);
+    if(from<0 || to<0)return false;
+    const auto sides=requestedPostChains();
+    const bool pinned=postBlockPinned(block),power=postBlockOn(block);
+    const auto before=rackBlocks();
+    std::swap(next.post.slots[size_t(from)],next.post.slots[size_t(to)]);
+    if(!swap && power)setPostBlockOn(block,false);
+    if(!commitOrder(next))return false;
+    // Keep the lane at each physical position, including on legacy split recall.
+    if(sides.isB(block)!=sides.isB(target)){
+        setPostChain(target,sides.isB(block));
+        setPostChain(block,sides.isB(target));
+    }
+    if(!swap){
+        if(pinned){setPostBlockPinned(target,true);setPostBlockPinned(block,false);}
+        // The replacement retains the panel's bypass state and recalls its
+        // own model and settings. No parameters are copied between families.
+        setPostBlockOn(target,power);
+    }
+    recordRackEdit(before,true);
+    return true;
+}
+int ChimeraProcessor::addPostRackToChain(int section,bool b)
+{
+    using namespace spectralforge;
+    if(section==postCreativeModule)return -1;
+    const int block=freePostBlock(section);
+    if(block<0)return -1;
+    // Capture every legacy split assignment before changing any position.
+    // The global tail is also the tail of a case with no racks yet.
+    const auto before=rackBlocks();
+    setPostChain(block,b);
+    const bool moved=placeModule(OrderRegion::post,block,postBlockCount-1);
+    setPostBlockOn(block,true);
+    recordRackEdit(before,moved);
+    return block;
+}
+bool ChimeraProcessor::movePostRackToChain(int block,bool b)
+{
+    using namespace spectralforge;
+    if(!juce::isPositiveAndBelow(block,postBlockCount) || postBlockSection(block)==postCreativeModule
+       || !postBlockShown(block) || requestedPostChains().isB(block)==b)return false;
+    const auto before=rackBlocks();
+    setPostChain(block,b);
+    recordRackEdit(before,placeModule(OrderRegion::post,block,postBlockCount-1));
+    return true; // A transfer still changes cases when already in the last position.
+}
+bool ChimeraProcessor::movePostRackWithinChain(int block,int target)
+{
+    using namespace spectralforge;
+    auto next=requestedOrder();
+    const int from=next.post.position(block),to=next.post.position(target);
+    if(from<0 || to<0 || from==to)return false;
+    const auto sides=postRouting.requested(next.post);
+    const bool b=sides.isB(block);
+    const auto inCase=[&](int id){
+        return sides.isB(id)==b && postBlockSection(id)!=postCreativeModule && postBlockShown(id);
+    };
+    if(!inCase(block) || !inCase(target))return false;
+    // Rotate only displayed rows in this case. Opposite-case, hidden and
+    // CREATIVE blocks keep their exact positions in the serial permutation.
+    const int step=from<to?1:-1;
+    int cursor=from;
+    for(int i=from+step;i!=to+step;i+=step){
+        if(!inCase(next.post.slots[size_t(i)]))continue;
+        std::swap(next.post.slots[size_t(cursor)],next.post.slots[size_t(i)]);
+        cursor=i;
+    }
+    if(!postRouting.assigned())setPostChain(block,b);
+    return commitOrder(next);
+}
 int ChimeraProcessor::addPostBlock(int section,int afterBlock)
 {
     using namespace spectralforge;
-    if(section<0 || section>=postModuleCount)return -1;
-    int block=-1;
-    for(int slot=1;slot<postSlotCount && block<0;++slot)if(!postBlockOn(postBlock(section,slot)))block=postBlock(section,slot);
+    const int block=freePostBlock(section);
     if(block<0)return -1;
     // Place it first (one undo entry), then switch it on, so it never sounds at its old position.
     const auto order=requestedOrder().post;
     int anchor=order.position(afterBlock);
     if(anchor<0)for(int i=0;i<postBlockCount;++i)if(order.slots[(size_t)i]!=block && postBlockShown(order.slots[(size_t)i]))anchor=i;   // the last block in use
     const int from=order.position(block);
-    placeModule(OrderRegion::post,block,from>anchor?anchor+1:anchor);
+    const auto before=rackBlocks();
+    if(anchor>=0 && postRouting.assigned())
+        setPostChain(block,postRouting.requested(order).isB(order.slots[size_t(anchor)]));
+    const bool moved=placeModule(OrderRegion::post,block,from>anchor?anchor+1:anchor);
     setPostBlockOn(block,true);
+    recordRackEdit(before,moved);
     return block;
 }
 void ChimeraProcessor::seedNativeSelections(bool seedBoard,bool seedAmps,bool seedPost) {
@@ -1519,7 +1711,9 @@ void ChimeraProcessor::seedNativeSelections(bool seedBoard,bool seedAmps,bool se
     if(!seedBoard)return;
     constexpr int families[]{3,4,5,6,0},first[]{6,11,16,21,1};
     constexpr const char* on[]{"precompon","filteron","fuzzon","booston","preon"};
-    for(int owner=0;owner<5;++owner) {
+    // Only the released owners have a corresponding legacy pedal family.
+    // Appended owners use the Empty and identity defaults from restoreCore.
+    for(int owner=0;owner<spectralforge::releasedPedalBoardCapacity;++owner) {
         const int model=first[owner]+juce::jlimit(0,4,(int)modelParameters[(size_t)families[owner]]->load());
         setRawParameter(spectralforge::pedalModelID(owner),float(model));
         setRawParameter(spectralforge::pedalBypassID(owner,model),state.getRawParameterValue(on[owner])->load()>.5f?0.f:1.f);
@@ -1583,8 +1777,34 @@ void ChimeraProcessor::setPedalBoardEnabled(bool enabled) {
     setRawParameter("boardEnabled",enabled?1.f:0.f);
     boardEditSequence.fetch_add(1,std::memory_order_release);switchPending.store(true);
 }
+void ChimeraProcessor::setPedalParallel(bool parallel) {
+    const auto board=boardParameters.read();
+    if(board.enabled && board.parallel==parallel)return;
+    rememberPedalEdit();beginSwitch();
+    boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
+    if(board.parallel!=parallel)setRawParameter("boardParallel",parallel?1.f:0.f);
+    if(!board.enabled)setRawParameter("boardEnabled",1.f);
+    boardEditSequence.fetch_add(1,std::memory_order_release);
+    switchPending.store(true);
+}
+void ChimeraProcessor::setPedalLowTap(int position) {
+    if(position<0 || position>spectralforge::pedalBoardCapacity)return;
+    const auto board=boardParameters.read();
+    if(board.enabled && board.lowTap==position)return;
+    const int base=juce::jmin(position,spectralforge::releasedPedalBoardCapacity);
+    rememberPedalEdit();
+    if(!board.enabled)beginSwitch();
+    // The audio callback keeps its previous snapshot until both fields and
+    // any first-use activation of the board have been published together.
+    boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
+    if(boardParameters.lowTap->load()!=float(base))setRawParameter("boardLowTap",float(base));
+    if(boardParameters.lowTapExtra->load()!=float(position-base))setRawParameter("boardLowTapExtra",float(position-base));
+    if(!board.enabled)setRawParameter("boardEnabled",1.f);
+    boardEditSequence.fetch_add(1,std::memory_order_release);
+    if(!board.enabled)switchPending.store(true);
+}
 void ChimeraProcessor::setPedalModel(int owner,int model) {
-    if(owner<0 || owner>=5 || model<0 || model>=spectralforge::pedalModelCount || !spectralforge::pedalModel(model).implemented)return;
+    if(owner<0 || owner>=spectralforge::pedalBoardCapacity || model<0 || model>=spectralforge::pedalModelCount || !spectralforge::pedalModel(model).implemented)return;
     rememberPedalEdit();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
     midiLearn.store(-1);
     // Retire controller bindings for this owner when an explicit replacement is made.
@@ -1606,28 +1826,30 @@ void ChimeraProcessor::setPedalModel(int owner,int model) {
 }
 void ChimeraProcessor::movePedal(int owner,int direction) {
     const auto board=boardParameters.read();
-    for(int i=0;i<5;++i)if(board.order[(size_t)i]==owner) {movePedalTo(owner,i+direction);return;}
+    for(int i=0;i<spectralforge::pedalBoardCapacity;++i)if(board.order[(size_t)i]==owner) {movePedalTo(owner,i+direction);return;}
 }
-// Takes the owner out of the order and inserts it at the destination; the
-// pedals between shift by one. One undo step; owners (and their parameter
-// banks and MIDI bindings) stay the same.
-void ChimeraProcessor::movePedalTo(int owner,int destination) {
-    const auto board=boardParameters.read();int position=-1;
-    for(int i=0;i<5;++i)if(board.order[(size_t)i]==owner)position=i;
-    if(position<0 || destination<0 || destination>=5 || destination==position)return;
-    auto order=board.order;
-    const int step=destination>position?1:-1;
-    for(int i=position;i!=destination;i+=step)order[(size_t)i]=order[(size_t)(i+step)];
-    order[(size_t)destination]=owner;
+// Insert within one chain. A transfer between parallel branches only swaps
+// the two endpoints, keeping every other pedal in its branch. Both operations
+// are one undo step and retain each owner's parameter banks and MIDI bindings.
+bool ChimeraProcessor::movePedalTo(int owner,int destination,bool physical) {
+    auto board=boardParameters.read();int position=-1;
+    for(int i=0;i<spectralforge::pedalBoardCapacity;++i)if(board.order[(size_t)i]==owner)position=i;
+    if(!spectralforge::pedalStudio::moveOrder(board,position,destination,physical))return false;
+    const auto& order=board.order;
     rememberPedalEdit();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
-    for(int i=0;i<5;++i)if(order[(size_t)i]!=board.order[(size_t)i])setRawParameter(spectralforge::pedalOrderID(i),float(order[(size_t)i]));
+    const auto stored=spectralforge::encodePedalOrder(order);
+    for(int i=0;i<spectralforge::pedalBoardCapacity;++i) {
+        const auto rank=float(stored[size_t(i)]);
+        if(boardParameters.order[size_t(i)]->load()!=rank)setRawParameter(spectralforge::pedalOrderID(i),rank);
+    }
     setRawParameter("boardEnabled",1);
     boardEditSequence.fetch_add(1,std::memory_order_release);
+    return true;
 }
 bool ChimeraProcessor::duplicatePedal(int owner) {
-    if(owner<0 || owner>=5)return false;
+    if(owner<0 || owner>=spectralforge::pedalBoardCapacity)return false;
     const auto board=boardParameters.read();const auto source=board.instances[(size_t)owner];if(!source.model)return false;
-    int target=-1;for(int i:board.order)if(!board.instances[(size_t)i].model) {target=i;break;}
+    const int target=spectralforge::pedalStudio::copyTarget(board,source.model);
     if(target<0)return false;
     rememberPedalEdit();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
     midiLearn.store(-1);
@@ -1646,9 +1868,21 @@ void ChimeraProcessor::undoPedalEdit(bool redo) {
     auto& from=redo ? boardRedo : boardUndo;auto& to=redo ? boardUndo : boardRedo;if(from.empty())return;
     juce::ValueTree current("BOARD_EDIT");
     for(auto child:state.copyState())if(child.getProperty("id").toString().startsWith("board"))current.appendChild(child.createCopy(),nullptr);
-    to.push_back(current);const auto next=from.back();from.pop_back();boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
-    for(auto child:next)setRawParameter(child.getProperty("id").toString(),float(child.getProperty("value")));
+    to.push_back(current);const auto next=from.back();from.pop_back();
+    const auto board=boardParameters.read();
+    const auto enabledInSnapshot=[&](const char* id) {
+        return float(next.getChildWithProperty("id",id).getProperty("value"))>.5f;
+    };
+    const bool reroute=board.parallel!=enabledInSnapshot("boardParallel") || board.enabled!=enabledInSnapshot("boardEnabled");
+    if(reroute)beginSwitch();
+    boardEditSequence.fetch_add(1,std::memory_order_acq_rel);
+    for(auto child:next) {
+        const auto id=child.getProperty("id").toString();
+        const float saved=float(child.getProperty("value"));
+        if(const auto* raw=state.getRawParameterValue(id);raw && raw->load()!=saved)setRawParameter(id,saved);
+    }
     boardEditSequence.fetch_add(1,std::memory_order_release);
+    if(reroute)switchPending.store(true);
 }
 
 void ChimeraProcessor::measureStage(int index,const juce::AudioBuffer<float>& buffer) {
@@ -1704,20 +1938,23 @@ spectralforge::FXState ChimeraProcessor::readPostSlot(int slot,const spectralfor
     fx.reverbControls=reverbControlParameters[(size_t)slot].read();
     return fx;
 }
-// Runs the 28 POST blocks in the active order: block b is section b % 7 of
-// rack b / 7. A keyed POST dynamics hears the key delayed by every preamp
-// that runs ahead of it. The second preamp is skipped unless it is active.
+// Each branch starts at the same rack input. The sidechain delay and the
+// DELAY / CREATIVE meter pairing depend only on predecessors in that branch.
 void ChimeraProcessor::processPostRack(juce::AudioBuffer<float>& buffer,const spectralforge::FXState& fx,const ExtraFX& extra)
 {
     using namespace spectralforge;
-    int preamps=0,previous=-1;
-    for(const int block:activeOrder.post.slots) {
-        const int rack=postBlockSlot(block),module=postBlockSection(block);
-        auto& chain=rack==0?postFX:postFXExtra[(size_t)(rack-1)];
-        if(rack>0 && module==postPreampModule && !preampExtraActive[(size_t)(rack-1)]){chain.sleep(module);previous=block;continue;}
-        const auto* key=preamps==0?externalKey:postKeyDelayed[(size_t)(preamps-1)];
-        chain.processModule(buffer,rack==0?fx:extra[(size_t)(rack-1)],module,key,module==postCreativeModule && previous==postBlock(postDelayModule,rack));
-        if(module==postPreampModule)++preamps;
-        previous=block;
-    }
+    postRouting.process(buffer,[&](juce::AudioBuffer<float>& branch,const PostOrder& execution,int first,int last){
+        int preamps=0,previous=-1;
+        for(int position=first;position<last;++position) {
+            const int block=execution.slots[size_t(position)];
+            const int rack=postBlockSlot(block),module=postBlockSection(block);
+            auto& chain=rack==0?postFX:postFXExtra[size_t(rack-1)];
+            if(rack>0 && module==postPreampModule && !preampExtraActive[size_t(rack-1)]){chain.sleep(module);previous=block;continue;}
+            const auto* key=preamps==0?externalKey:postKeyDelayed[size_t(preamps-1)];
+            chain.processModule(branch,rack==0?fx:extra[size_t(rack-1)],module,key,module==postCreativeModule && previous==postBlock(postDelayModule,rack));
+            if(module==postPreampModule)++preamps;
+            previous=block;
+        }
+        return preamps*postFX.latency();
+    });
 }

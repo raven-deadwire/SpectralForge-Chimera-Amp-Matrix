@@ -11,38 +11,38 @@ enum class PedalMenuKind { empty, compressor, boost, overdrive, distortion, fuzz
 struct PedalMenuEntry { const char* name; PedalMenuKind kind; };
 inline constexpr std::array<PedalMenuEntry,pedalModelCount> pedalMenuEntries{{
     {"Empty / +",PedalMenuKind::empty},
-    {"Green Drive",PedalMenuKind::overdrive},
-    {"Gold Drive",PedalMenuKind::overdrive},
+    {"Green Howl",PedalMenuKind::overdrive},
+    {"Aurum",PedalMenuKind::overdrive},
     {"Rodent",PedalMenuKind::distortion},
-    {"Bass DI",PedalMenuKind::overdrive},
-    {"Micro Bass",PedalMenuKind::overdrive},
-    {"Studio VCA",PedalMenuKind::compressor},
-    {"Red OTA",PedalMenuKind::compressor},
+    {"NoAmp DI",PedalMenuKind::overdrive},
+    {"Onyx B3",PedalMenuKind::overdrive},
+    {"Clockwork 87",PedalMenuKind::compressor},
+    {"Red Squeeze",PedalMenuKind::compressor},
     {"Optical",PedalMenuKind::compressor},
-    {"Studio FET",PedalMenuKind::compressor},
+    {"Falcon 76",PedalMenuKind::compressor},
     {"Variable Mu",PedalMenuKind::compressor},
-    {"Q Sweep",PedalMenuKind::envelope},
-    {"Band Sweep",PedalMenuKind::envelope},
-    {"Reverse Sweep",PedalMenuKind::envelope},
-    {"Bass Envelope",PedalMenuKind::envelope},
+    {"Q Tide",PedalMenuKind::envelope},
+    {"Mu III",PedalMenuKind::envelope},
+    {"Mu III Down",PedalMenuKind::envelope},
+    {"Deep 82",PedalMenuKind::envelope},
     {"Dynamic Wah",PedalMenuKind::wah},
-    {"Big Sustain",PedalMenuKind::fuzz},
-    {"Round Fuzz",PedalMenuKind::fuzz},
-    {"Vintage Fuzz",PedalMenuKind::fuzz},
-    {"Wool Bass",PedalMenuKind::fuzz},
-    {"Gated Fuzz",PedalMenuKind::fuzz},
+    {"Blackwing Pi",PedalMenuKind::fuzz},
+    {"Full Circle",PedalMenuKind::fuzz},
+    {"Bent II",PedalMenuKind::fuzz},
+    {"Mammoth Wool",PedalMenuKind::fuzz},
+    {"Fuzz Foundry",PedalMenuKind::fuzz},
     {"Clean Lift",PedalMenuKind::boost},
-    {"Treble Lift",PedalMenuKind::boost},
-    {"Micro Lift",PedalMenuKind::boost},
-    {"Echo Lift",PedalMenuKind::boost},
+    {"Rangecrown",PedalMenuKind::boost},
+    {"Micro 133",PedalMenuKind::boost},
+    {"Echo Pre",PedalMenuKind::boost},
     {"Linear Power",PedalMenuKind::boost},
-    {"Yellow Asym",PedalMenuKind::overdrive},
+    {"Solar Drive",PedalMenuKind::overdrive},
     {"Obsession",PedalMenuKind::overdrive},
-    {"Plus Drive",PedalMenuKind::distortion},
-    {"Dual Circuit",PedalMenuKind::overdrive},
+    {"Cross 104",PedalMenuKind::distortion},
+    {"Angry Blue",PedalMenuKind::overdrive},
     {"Manual Wah",PedalMenuKind::wah},
     {"Graphic EQ",PedalMenuKind::equalizer},
-    {"Classic Chorus",PedalMenuKind::modulation},
+    {"Azure Chorus",PedalMenuKind::modulation},
     {"Spatial Chorus",PedalMenuKind::modulation},
     {"Stone Phase",PedalMenuKind::modulation},
     {"Tidal Flange",PedalMenuKind::modulation},
@@ -52,16 +52,16 @@ inline constexpr std::array<PedalMenuEntry,pedalModelCount> pedalMenuEntries{{
     {"Spectral Octaver",PedalMenuKind::pitch},
     {"Para EQ",PedalMenuKind::equalizer},
     {"Multi Comp",PedalMenuKind::compressor},
-    {"Tight Boost",PedalMenuKind::boost},
+    {"XXXIII",PedalMenuKind::boost},
     {"Power Wah",PedalMenuKind::wah},
     {"Bass Synth",PedalMenuKind::pitch},
     {"Dreadful Peril",PedalMenuKind::distortion},
-    {"Seven EQ",PedalMenuKind::equalizer},
-    {"Multi Wah",PedalMenuKind::wah},
+    {"7th One",PedalMenuKind::equalizer},
+    {"Q 535",PedalMenuKind::wah},
     {"Octave Fuzz",PedalMenuKind::fuzz},
     {"Violet Rage",PedalMenuKind::distortion},
     {"Fire Drake",PedalMenuKind::distortion},
-    {"Pitch Bend",PedalMenuKind::pitch}
+    {"Red Arc",PedalMenuKind::pitch}
 }};
 struct PedalMenuGroup { PedalMenuKind kind; const char* label; };
 inline constexpr std::array<PedalMenuGroup,10> pedalMenuGroups{{
@@ -115,11 +115,11 @@ inline const char* effectFamilyMenuName(int family,int model) {
     if(firstPedal[(size_t)family]>0)return pedalMenuName(firstPedal[(size_t)family]+model);
     // Rack algorithms have independent aliases; never concatenate reference
     // names into the selector, including when a native panel is selected.
-    constexpr std::array<const char*,3> delay{"Precision Delay","Tape Echo","Analog Echo"};
-    constexpr std::array<const char*,3> reverb{"Studio Plate","Concert Hall","Spring Tank"};
-    constexpr std::array<const char*,3> compressor{"Console VCA","Studio FET","Opto Level"};
-    constexpr std::array<const char*,3> preamp{"Console Colour","Pure DI","Transformer Blue"};
-    constexpr std::array<const char*,3> equalizer{"Console EQ","Colour Shelves","Passive Tube"};
+    constexpr std::array<const char*,3> delay{"Vector 229","Orbit 201","Memory Trail"};
+    constexpr std::array<const char*,3> reverb{"Steel 140","Hall 224","Spring Tank"};
+    constexpr std::array<const char*,3> compressor{"Console VCA","FET Limiter","Optical Level"};
+    constexpr std::array<const char*,3> preamp{"Iron Colour","Pure DI","Blue Channel"};
+    constexpr std::array<const char*,3> equalizer{"Console Four","Inductor EQ","Passive Tube"};
     switch(family) {
         case 1:return delay[(size_t)model];case 2:return reverb[(size_t)model];
         case 7:return compressor[(size_t)model];case 8:return preamp[(size_t)model];

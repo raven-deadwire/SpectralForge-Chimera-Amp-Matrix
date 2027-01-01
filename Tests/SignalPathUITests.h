@@ -23,6 +23,110 @@ struct Writes final:juce::AudioProcessorListener {
     void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor*,int) override {++gestures;}
     void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*,int) override {++gestures;}
 };
+inline void parallelPostTopology(ChimeraProcessor& p) {
+    using namespace spectralforge;
+    const auto valid=[](const Snapshot& graph){
+        const juce::Rectangle<int> page(0,0,1140,700),add(800,433,150,24);
+        for(const auto& n:graph.nodes){
+            require(page.contains(n.bounds) && !n.bounds.intersects(add),"POST path covers ADD or extends past the graph");
+            for(const auto& other:graph.nodes)if(&n!=&other)
+                require(!n.bounds.intersects(other.bounds),"Parallel POST blocks overlap");
+        }
+        for(const auto& e:graph.edges)require(graph.find(e.from) && graph.find(e.to),"Routing edge points to a hidden block");
+    };
+    const auto id=[](int block){return moduleNodeID(OrderRegion::post,block);};
+    const int hidden=postBlock(postDelayModule,1);
+    set(p,"synthInsert",2);
+    require(p.placeModule(OrderRegion::post,hidden,0),"Cannot put an unused POST block first");
+    auto graph=read(p);
+    require(edge(graph,"synth",id(0)) && !graph.find("post.split"),"Serial SYNTH joins an unused slot");
+    set(p,"postParallel",1);set(p,"postSplit",1);
+    graph=read(p);valid(graph);
+    require(edge(graph,"synth","post.split") && edge(graph,"common.deesser","post.split")
+        && edge(graph,"post.split","post.merge") && edge(graph,"post.split",id(0))
+        && edge(graph,id(postReverbModule),"post.merge") && edge(graph,"post.merge","utilities"),
+        "An empty POST A must send the dry input to the blend");
+    set(p,"postSplit",4);graph=read(p);
+    require(edge(graph,id(2),"post.merge") && edge(graph,"post.split",id(3)) && !edge(graph,id(2),id(3)),
+            "POST split counted visible blocks instead of saved positions");
+    require(p.placeModule(OrderRegion::post,hidden,hidden),"Cannot restore the POST block order");
+    set(p,"postSplit",float(postBlockCount-1));graph=read(p);valid(graph);
+    require(edge(graph,"post.split","post.merge") && edge(graph,"post.split",id(0))
+        && edge(graph,id(postReverbModule),"post.merge"),"An empty POST B lost its dry path");
+    for(int block=postModuleCount;block<postBlockCount;++block)p.setPostBlockOn(block,true);
+    for(int split=1;split<postBlockCount;++split){
+        set(p,"postSplit",float(split));graph=read(p);valid(graph);
+        for(int i=0;i<postBlockCount;++i){
+            const auto before=(i==0 || i==split)?juce::String("post.split"):id(i-1);
+            require(edge(graph,before,id(i)),"Missing parallel POST edge");
+        }
+        require(edge(graph,id(split-1),"post.merge") && edge(graph,id(postBlockCount-1),"post.merge")
+                && !edge(graph,id(split-1),id(split)),"POST split feeds the next chain");
+    }
+    {
+        SignalPathView view(p,false);
+        auto* mix=view.buttonFor("post.merge");
+        require(mix && mix->getButtonText().contains("A 50% / B 50%"),"Default POST blend is not equal");
+        for(float b:{0.f,.75f,1.f}){
+            set(p,"postBlend",b);view.refresh();
+            require(view.buttonFor("post.merge")==mix && mix->getButtonText().contains("B "+juce::String(juce::roundToInt(b*100.f))+"%")
+                 && view.snapshot()==read(p),"POST blend automation is stale or rebuilt its button");
+        }
+        // Explicit membership follows block IDs across reorders. Interleave
+        // all 28 blocks to exercise both masks and both row wraps.
+        for(int block=0;block<postBlockCount;++block)p.setPostChain(block,(block%2)==1);
+        settle();graph=read(p);valid(graph);
+        require(view.snapshot()==graph,"POST A/B selection did not refresh routing");
+        for(int block=0;block<postBlockCount;++block){
+            const auto start=block<2?juce::String("post.split"):id(block-2);
+            const auto* node=graph.find(id(block));
+            require(node && edge(graph,start,id(block)) && node->detail.contains(block%2?"POST B":"POST A"),
+                    "Interleaved POST chains crossed or lost a block");
+        }
+        require(edge(graph,id(postBlockCount-2),"post.merge") && edge(graph,id(postBlockCount-1),"post.merge"),
+                "Interleaved POST paths lost their tails");
+        require(p.placeModule(OrderRegion::post,4,0),"Could not reorder a POST chain");
+        graph=read(p);valid(graph);
+        require(edge(graph,"post.split",id(4)) && edge(graph,id(4),id(0)) && edge(graph,id(1),id(3))
+                && !edge(graph,id(4),id(1)),"Moving a POST block changed its branch");
+        require(p.placeModule(OrderRegion::post,4,4),"Could not restore the POST order");
+        for(bool chainB:{false,true}){
+            for(int block=0;block<postBlockCount;++block)p.setPostChain(block,chainB);
+            graph=read(p);valid(graph);
+            int dry=-1;
+            for(const auto& e:graph.edges)if(e.from=="post.split" && e.to=="post.merge")dry=e.branch;
+            require(dry==(chainB?0:1) && edge(graph,"post.split",id(0)) && edge(graph,id(postBlockCount-1),"post.merge"),
+                    "Empty explicit POST chain lost its dry branch");
+        }
+    }
+    for(int block=postModuleCount;block<postBlockCount;++block)p.setPostBlockOn(block,false);
+    {
+        // Replace a bypassed first-bank panel with a third-bank delay. No
+        // power change can trigger a refresh here, only the pin assignments.
+        const int source=postDynamicsModule,target=postBlock(postDelayModule,2);
+        const bool wasOn=p.postBlockOn(source);
+        p.setPostBlockOn(source,false);
+        SignalPathView view(p,false);
+        require(p.changePostRack(source,target,false),"Cannot replace a bypassed POST panel");
+        settle();graph=read(p);valid(graph);
+        require(view.snapshot()==graph && !graph.find(id(source)) && graph.find(id(target)) && edge(graph,id(target),id(1)),
+                "Routing did not follow a bypassed POST panel replacement");
+        const auto menu=view.addMenu();
+        int matched=0;
+        for(juce::PopupMenu::MenuItemIterator it(menu,false);it.next();){
+            const auto& item=it.getItem();
+            if(item.itemID==300+postDynamicsModule && item.text.contains("0 of 4"))++matched;
+            if(item.itemID==300+postDelayModule && item.text.contains("2 of 4"))++matched;
+        }
+        require(matched==2,"POST insert menu counts old fixed slots instead of visible racks");
+        require(p.changePostRack(target,source,false),"Cannot restore the original POST panel");
+        p.setPostBlockOn(source,wasOn);
+    }
+    set(p,"postParallel",0);set(p,"postSplit",4);set(p,"postBlend",.5f);
+    graph=read(p);
+    require(!graph.find("post.split") && !graph.find("post.merge") && edge(graph,id(3),id(4)),"Serial POST failed to reconnect");
+    set(p,"postChainLo",-1);set(p,"postChainHi",-1);
+}
 inline void topology(ChimeraProcessor& p) {
     for(int mode=0;mode<3;++mode)for(int dual=0;dual<2;++dual)for(int gate=0;gate<2;++gate){set(p,"mode",float(mode));set(p,"dualtype",float(dual));set(p,"gateAfterRig",float(gate));auto s=read(p);
         int amps=0,cabs=0;for(const auto& n:s.nodes){amps+=n.id.startsWith("amp.context");cabs+=n.target==Target::cab;}
@@ -34,7 +138,29 @@ inline void topology(ChimeraProcessor& p) {
         if(mode==2){require(edge(s,"low.comp","low.di")&&edge(s,"low.comp","amp.context3")&&edge(s,"amp.context3","cab.context3")&&edge(s,"cab.context3","low.blend")&&edge(s,"low.di","low.blend")&&edge(s,"low.blend","level.context3"),"Matrix LOW branch/blend order differs from DSP");require(!edge(s,"split","amp.context3"),"Wet PRE falsely feeds LOW");}
     }
     set(p,"mode",2);set(p,"boardLowTap",0);auto s=read(p);require(edge(s,"transpose","clean"),"Tap zero is not before PRE");
-    const auto board=p.pedalBoardState();set(p,"boardLowTap",5);s=read(p);require(edge(s,"pre.owner"+juce::String(board.order[4]),"clean"),"Tap five is not after PRE");
+    const auto board=p.pedalBoardState();set(p,"boardLowTap",5);s=read(p);require(edge(s,"pre.owner"+juce::String(board.order[4]),"clean"),"Tap five is not after PRE position five");
+    p.movePedalTo(board.order[9],4);p.setPedalLowTap(10);s=read(p);
+    auto previous=juce::String("transpose");
+    for(const int owner:p.pedalBoardState().order) {
+        const auto current="pre.owner"+juce::String(owner);
+        require(edge(s,previous,current),"Routing omitted a PRE position or did not follow a cross-page move");
+        previous=current;
+    }
+    require(edge(s,previous,"split") && edge(s,previous,"clean"),"Tap ten is not aligned with the end of PRE");
+    p.setPedalParallel(true);s=read(p);
+    const auto parallel=p.pedalBoardState();
+    const auto ownerAt=[&](int i){return "pre.owner"+juce::String(parallel.order[size_t(i)]);};
+    for(int start:{0,5}) {
+        require(edge(s,"transpose",ownerAt(start)) && edge(s,ownerAt(start+4),"pre.merge"),"Parallel PRE branch is not connected to input and mix");
+        for(int i=start;i<start+4;++i)require(edge(s,ownerAt(i),ownerAt(i+1)),"Parallel PRE branch order changed");
+    }
+    require(!edge(s,ownerAt(4),ownerAt(5)) && edge(s,"pre.merge","split") && edge(s,"pre.merge","clean"),
+            "Parallel routing or final LOW tap still follows the series board");
+    for(int tap:{1,5,6,9}) {
+        p.setPedalLowTap(tap);s=read(p);
+        require(edge(s,ownerAt(tap-1),"clean"),"Parallel LOW tap did not follow its branch");
+    }
+    p.setPedalParallel(false);
     set(p,"boardEnabled",0);set(p,"preorder",0);set(p,"gainorder",1);s=read(p);require(edge(s,"pre.legacy3","pre.legacy4")&&edge(s,"pre.legacy4","clean")&&edge(s,"pre.legacy0","pre.legacy6"),"Legacy PRE order/tap differs from DSP");
     set(p,"gateAfterRig",1);s=read(p);require(edge(s,"merge","gate")&&edge(s,"gate","tone.eq")&&edge(s,"input","gate"),"Post gate/detector displayed at wrong point");
     // Gate 2 takes the side opposite the main gate; the Expander has its own.
@@ -48,6 +174,7 @@ inline void topology(ChimeraProcessor& p) {
     set(p,"expAfterRig",0);set(p,"expOn",0);
     set(p,"ampon1",0);set(p,"lowampmix",.83f);s=read(p);require(s.find("low.blend")->status=="100 : 0"&&s.find("amp.context3")->active,"LOW AMP switch must control blend, not bypass its internal processor");
     set(p,"solo2",1);s=read(p);require(!s.find("level.context3")->active&&s.find("level.context4")->active,"Solo audibility is stale");
+    parallelPostTopology(p);
     p.loadFactoryPreset(0);
 }
 inline void click(juce::Button& button) {
@@ -81,7 +208,7 @@ inline void capture(juce::Component& root,const juce::File& folder,const juce::S
     require(staged.overwriteTargetFileWithTemporary(),"Cannot replace Signal Path snapshot");
     verify(file);
 }
-inline constexpr std::array<const char*,8> compactStages{"pre","head","cab","tone.eq","post","final.eq","creative","synth"};
+inline constexpr std::array<const char*,8> compactStages{"pre","head","cab","dynamics","post","final.eq","creative","synth"};
 inline juce::TextButton& pathButton(SignalPathView& view,const juce::String& id) {
     auto* button=find<juce::TextButton>(view,"path."+id);
     require(button,"Signal path navigation button missing");return *button;
@@ -106,8 +233,10 @@ inline void compactContract(SignalPathView& strip,int mode) {
         previousRight=button.getRight();inside(strip,button,"Compact workflow stage is clipped");
         accessibleButton(button,button.getButtonText());
     }
-    for(const auto* id:{"input","gate","transpose","tuner","utilities","output","rigs"})
+    for(const auto* id:{"input","gate","transpose","tuner","utilities","output","rigs","tone.eq"})
         require(find(strip,"path."+juce::String(id))==nullptr,"Utility or aggregate rig block duplicated in compact workflow");
+    require(pathButton(strip,"dynamics").getButtonText()=="DYNAMICS" && !strip.snapshot().find("dynamics")
+            && strip.snapshot().find("tone.eq"),"Dynamics must be a workspace shortcut, leaving Tone EQ in the signal graph");
     require(pathButton(strip,"head").getButtonText()=="HEAD" && pathButton(strip,"cab").getButtonText()=="CAB"
             && strip.snapshot().mode==mode,"Separate HEAD/CAB stages did not retain the restored routing mode");
     for(const auto* id:{"head","cab"})
@@ -125,6 +254,18 @@ template<class T> inline T* named(juce::Component& root,const juce::String& name
     return nullptr;
 }
 inline void globalUtilities(juce::Component& editor,SignalPathView& strip) {
+    auto& full=dynamic_cast<ChimeraEditor&>(editor);
+    auto* mixer=find<juce::Button>(editor,"preMixer");
+    require(mixer && mixer->isShowing() && mixer->isEnabled() && editorBoundsReachable(editor,*mixer),
+            "Mixer action is inaccessible from this workflow stage");
+    auto* board=find<PedalBoardPanel>(editor,"universalPedalBoard");
+    auto* tone=find<juce::TextButton>(editor,"path.tone.eq");
+    require(tone && tone->getButtonText()=="TONE EQ" && tone->isShowing() && tone->isEnabled() && tone->getWantsKeyboardFocus()
+            && !strip.isParentOf(tone) && editorBoundsReachable(editor,*tone),
+            "Tone EQ utility is inaccessible outside the workflow strip");
+    accessibleButton(*tone,"Tone EQ");
+    const bool fullBoard=board && board->isShowing() && board->isStudio();
+    if(fullBoard)selectStudioView(full,false);
     // Existing global controls are located outside the workflow, including the
     // persistent tuner action in the footer. Merely inspecting them cannot mute.
     for(const auto* text:{"TRANSPOSE","TUNER"}) {
@@ -151,10 +292,28 @@ inline void globalUtilities(juce::Component& editor,SignalPathView& strip) {
     auto* transpose=named<juce::Slider>(editor,"Transpose semitones");
     require(gateEditor && gateEditor->isShowing() && gateEditor->isEnabled(),"Dynamics (gate) editor entry is unavailable");
     require(transpose && transpose->isShowing() && transpose->isEnabled(),"Transpose control is unavailable");
+    if(fullBoard)selectStudioView(full,true);
 }
 inline void key(juce::Component& owner,const juce::KeyPress& press) {
     auto* peer=owner.getPeer();require(peer,"Signal path keyboard test has no native peer");
     require(peer->handleKeyPress(press),"Native signal path key was not handled");settle(20);
+}
+// Keys and the accessible press post their click. On macOS a stalled poll can
+// outlast a fixed settle, so wait boundedly and accept exactly one delivery.
+template<class Action> void delivered(juce::Button& target,Action&& action) {
+    struct Receipt final:juce::Button::Listener {
+        void buttonClicked(juce::Button*) override {++clicks;}
+        int clicks{};
+    } receipt;
+    const juce::Component::SafePointer<juce::Button> button(&target);
+    target.addListener(&receipt);
+    try {
+        action();
+        waitForNativeSpectrum([&]{return receipt.clicks>0;},"Workflow click was never delivered");
+        settle(20);
+    } catch(...) {if(button)button->removeListener(&receipt);throw;}
+    if(button)button->removeListener(&receipt);
+    require(receipt.clicks==1,"Workflow click was delivered more than once");
 }
 inline void modifiedSpaceIgnored(juce::TextButton& button,juce::Component& other) {
     struct Clicks final:juce::Button::Listener {
@@ -207,8 +366,12 @@ inline void compactDestination(juce::Component& editor,SignalPathView& strip,con
             +", pointer="+juce::Desktop::getMousePosition().toString()+presentation).toStdString());
     }
     const auto visible=[&](const char* componentID){auto* c=find(editor,componentID);return c && c->isShowing();};
-    if(id=="pre")require(visible("universalPedalBoard") && !visible("postNativePanel0") && !visible("toneEQ_panel"),
-                         "PRE workflow action did not open the pedalboard");
+    if(id=="pre"){
+        auto* board=find<PedalBoardPanel>(editor,"universalPedalBoard");
+        require(board && board->isShowing() && board->isStudio()==dynamic_cast<ChimeraEditor&>(editor).isStudio()
+                && !visible("postNativePanel0") && !visible("toneEQ_panel"),
+                "PRE workflow action did not open the pedalboard in the current presentation");
+    }
     else if(id=="head" || id=="cab") {
         const bool heads=id=="head";const int count=strip.snapshot().mode+1;
         require(find(editor,"cabRigControls")==nullptr && !visible("universalPedalBoard") && !visible("postNativePanel0") && !visible("toneEQ_panel"),
@@ -227,20 +390,26 @@ inline void compactDestination(juce::Component& editor,SignalPathView& strip,con
         require(!dialog("cabWorkspace"),"Aggregate CAB navigation opened an arbitrary single-lane workspace");
         require(!pathButton(strip,heads?"cab":"head").getToggleState(),"HEAD and CAB were selected together");
     }
-    // The row shows whichever slot was last opened (a ROUTING "POST DYNAMICS 2" block opens slot 2, docs/POST_SECOND_SLOTS.md).
-    else if(id=="post")require((visible("postNativePanel0") || visible("postNativePanel0_2")) && !visible("universalPedalBoard") && !visible("toneEQ_panel"),
-                               "POST workflow action did not open the rack");
+    else if(id=="post"){
+        int rows=0;
+        for(int block=0;block<spectralforge::postBlockCount;++block)
+            if(auto* grip=find(editor,"postGrip"+juce::String(block));grip && grip->isShowing())++rows;
+        require(rows==4 && visible("postRackUp") && visible("postRackDown") && !visible("universalPedalBoard") && !visible("toneEQ_panel"),
+                "POST workflow action did not open the four-row rack");
+    }
     else if(id=="synth")require(visible("synthPage") && !visible("postNativePanel0") && !visible("universalPedalBoard") && !visible("toneEQ_panel") && !visible("finalEQ_panel"),
                                 "SYNTH workflow action did not open the SYNTH page alone");
     else if(id=="creative")require(visible("creativePage") && !visible("synthPage") && !visible("postNativePanel0") && !visible("universalPedalBoard") && !visible("toneEQ_panel") && !visible("finalEQ_panel"),
                                    "CREATIVE workflow action did not open the CREATIVE page alone");
+    else if(id=="dynamics")require(visible("commonDynamics.panel") && !visible("toneEQ_panel") && !visible("finalEQ_panel")
+                                    && !visible("universalPedalBoard"),"DYNAMICS did not open the common dynamics workspace");
     else {
-        const bool tone=id=="tone.eq";
-        auto* selected=find<spectralforge::GraphicalEQPanel>(editor,tone?"toneEQ_panel":"finalEQ_panel");
-        auto* other=find<spectralforge::GraphicalEQPanel>(editor,tone?"finalEQ_panel":"toneEQ_panel");
+        require(id=="final.eq","Unexpected compact stage");
+        auto* selected=find<spectralforge::GraphicalEQPanel>(editor,"finalEQ_panel");
+        auto* other=find<spectralforge::GraphicalEQPanel>(editor,"toneEQ_panel");
         require(selected && other && selected->isShowing() && !other->isShowing() && selected->isNavigationSelected() && !other->isNavigationSelected(),
                 "Compact EQ action did not open and select the requested bank");
-        auto* frequency=find<juce::Slider>(*selected,spectralforge::eqID(tone?0:1,selected->selectedBand(),"frequency"));
+        auto* frequency=find<juce::Slider>(*selected,spectralforge::eqID(1,selected->selectedBand(),"frequency"));
         require(selected->selectedBand()<0 ? selected->hasKeyboardFocus(false) : frequency && frequency->hasKeyboardFocus(true),"Compact EQ action did not focus its existing node or empty workspace");
     }
     globalUtilities(editor,strip);
@@ -251,13 +420,13 @@ inline void compactKeyboardAndAccessibility(juce::Component& editor,SignalPathVi
     order.push_back(find(strip,"signalPathExpand"));keyboardOrder(strip,order);
     for(const auto* id:compactStages) {
         auto& button=pathButton(strip,id);
-        strip.select({});button.grabKeyboardFocus();key(strip,juce::KeyPress(juce::KeyPress::returnKey));
+        strip.select({});button.grabKeyboardFocus();delivered(button,[&]{key(strip,juce::KeyPress(juce::KeyPress::returnKey));});
         compactDestination(editor,strip,id);
-        strip.select({});button.grabKeyboardFocus();key(strip,juce::KeyPress(juce::KeyPress::spaceKey));
+        strip.select({});button.grabKeyboardFocus();delivered(button,[&]{key(strip,juce::KeyPress(juce::KeyPress::spaceKey));});
         compactDestination(editor,strip,id);
         strip.select({});
         auto* handler=button.getAccessibilityHandler();
-        require(handler && handler->getActions().invoke(juce::AccessibilityActionType::press),"Accessible workflow press was not handled");
+        delivered(button,[&]{require(handler && handler->getActions().invoke(juce::AccessibilityActionType::press),"Accessible workflow press was not handled");});
         settle(80);compactDestination(editor,strip,id);
         modifiedSpaceIgnored(button,*order.back());
     }
@@ -412,11 +581,11 @@ inline void run(const juce::File& folder) {
         const auto before=values(*p);writes.changes=writes.gestures=0;
         compactKeyboardAndAccessibility(*editor,*strip);
         // ROUTING remains available from the same keyboard sequence as editors.
-        expand->grabKeyboardFocus();key(*strip,juce::KeyPress(juce::KeyPress::returnKey));
+        expand->grabKeyboardFocus();delivered(*expand,[&]{key(*strip,juce::KeyPress(juce::KeyPress::returnKey));});
         auto returnGraph=juce::Component::SafePointer<juce::DialogWindow>(dialog("signalPathGraph"));
-        require(returnGraph,"Return did not open routing inspection");returnGraph->closeButtonPressed();settle(80);
+        require(returnGraph,"Return did not open routing inspection");returnGraph->closeButtonPressed();settle(80);dispatchUntilNative([&]{return returnGraph==nullptr;});
         require(!returnGraph,"Return-opened routing inspection did not close");
-        expand->grabKeyboardFocus();key(*strip,juce::KeyPress(juce::KeyPress::spaceKey));
+        expand->grabKeyboardFocus();delivered(*expand,[&]{key(*strip,juce::KeyPress(juce::KeyPress::spaceKey));});
         auto graphWindow=juce::Component::SafePointer<juce::DialogWindow>(dialog("signalPathGraph"));require(graphWindow,"Path expansion did not open native graph");
         auto* graph=dynamic_cast<SignalPathView*>(spectralforge::ui::dialogContent(*graphWindow));require(graph,"Graph content missing");
         require(graph->snapshot()==read(*p),"Expanded graph does not retain the complete current routing snapshot");
@@ -435,6 +604,13 @@ inline void run(const juce::File& folder) {
         keyboardOrder(*graph,detailOrder);
         for(const auto& node:nodes){auto* b=find<juce::TextButton>(*graph,"path."+node.id);require(b,"Navigation block missing");click(*b);if(!b->getToggleState())throw std::runtime_error("Native pointer click did not select block "+node.id.toStdString());
             accessibleButton(*b,node.label);
+            if(node.target==Target::transpose || node.target==Target::utilities) {
+                const auto* name=node.target==Target::transpose?"Transpose semitones":"doublertime";
+                auto* slider=named<juce::Slider>(*editor,name);
+                require(editor->isStudio() && slider && slider->isShowing(),
+                        "Utility navigation must reveal the control in Studio");
+                selectStudioView(*editor,true);
+            }
             if(node.target==Target::tuner) {
                 auto expected=before;
                 expected[size_t(p->parameters().getParameter("tuneron")->getParameterIndex())]=1.f;
@@ -450,6 +626,9 @@ inline void run(const juce::File& folder) {
             if(node.target==Target::cab)require(dialog("cabWorkspace"),"CAB click did not open the existing editor");
             if(node.target==Target::toneEQ || node.target==Target::finalEQ){
                 const bool tone=node.target==Target::toneEQ;
+                auto* utility=find<juce::TextButton>(*editor,"path.tone.eq");
+                require(utility && utility->getToggleState()==tone && !pathButton(*strip,"dynamics").getToggleState(),
+                        "Routed EQ navigation did not update the utility and Dynamics selection");
                 auto* selected=find<spectralforge::GraphicalEQPanel>(*editor,tone?"toneEQ_panel":"finalEQ_panel");
                 auto* other=find<spectralforge::GraphicalEQPanel>(*editor,tone?"finalEQ_panel":"toneEQ_panel");
                 require(selected && other && selected->isShowing() && !other->isShowing() && selected->isNavigationSelected() && !other->isNavigationSelected(),"Expanded EQ click did not open/highlight the requested bank");
@@ -459,6 +638,8 @@ inline void run(const juce::File& folder) {
             if(node.target==Target::dynamics || node.target==Target::gate) {
                 auto* panel=find<spectralforge::CommonDynamicsPanel>(*editor,"commonDynamics.panel");
                 require(panel && panel->isShowing(),"Detailed dynamics navigation did not open its spectrum workspace");
+                require(pathButton(*strip,"dynamics").getToggleState() && !pathButton(*strip,"final.eq").getToggleState(),
+                        "Routed dynamics module lost its DYNAMICS highlight");
                 using Page=spectralforge::CommonDynamicsPanel::Page;
                 // A clean-input tap opens the Expander when it is the only unit
                 // there, or the only one switched on; otherwise its Gate 2 side.
@@ -467,7 +648,18 @@ inline void run(const juce::File& folder) {
                 require(panel->selectedPage()==expected,"Signal path opened a different dynamics module");
             }
             if(node.target==Target::amp && node.lane>=0)require(dialog("ampNativePanel"+juce::String(node.lane+1)),"AMP click did not open the existing lane editor");
-            if(node.target==Target::pre || node.target==Target::post || node.target==Target::rigs || node.target==Target::amp || node.target==Target::cab || node.target==Target::low) {
+            const bool isCreative=node.target==Target::post && node.section==creativeSection;
+            if(isCreative){
+                auto* page=find<spectralforge::creativeUI::CreativePage>(*editor,"creativePage");
+                require(page && page->isShowing() && page->shownSlot()==node.slot && pathButton(*strip,"creative").getToggleState(),
+                        "ROUTING did not open the selected CREATIVE instance");
+            }
+            if(node.target==Target::post && node.section>=0 && node.section<creativeSection) {
+                const int module=spectralforge::postRack::rowModules[size_t(node.section)];
+                auto* grip=find(*editor,"postGrip"+juce::String(spectralforge::postBlock(module,node.slot)));
+                require(grip && grip->isShowing(),"POST route did not reveal the selected instance");
+            }
+            if(node.target==Target::pre || (node.target==Target::post && !isCreative) || node.target==Target::rigs || node.target==Target::amp || node.target==Target::cab || node.target==Target::low) {
                 const auto stage=node.target==Target::pre?"pre":node.target==Target::post?"post":node.target==Target::cab?"cab":"head";
                 require(pathButton(*strip,stage).getToggleState(),"Detailed route selection lost its compact editing-stage highlight");
                 if(node.target==Target::amp || node.target==Target::cab || node.target==Target::low || node.target==Target::rigs)
@@ -507,13 +699,13 @@ inline void run(const juce::File& folder) {
         auto preNode=std::find_if(nodes.begin(),nodes.end(),[](const auto& node){return node.target==Target::pre;});
         require(preNode!=nodes.end(),"Expanded PRE keyboard target absent");
         auto& pre=pathButton(*graph,preNode->id);graphWindow->toFront(true);pre.grabKeyboardFocus();
-        key(*graph,juce::KeyPress(juce::KeyPress::returnKey));settle(60);
+        delivered(pre,[&]{key(*graph,juce::KeyPress(juce::KeyPress::returnKey));});settle(60);
         require(pre.getToggleState() && pathButton(*strip,"pre").getToggleState(),"Expanded PRE Return did not preserve workflow selection");
-        graphWindow->toFront(true);pre.grabKeyboardFocus();key(*graph,juce::KeyPress(juce::KeyPress::spaceKey));settle(60);
+        graphWindow->toFront(true);pre.grabKeyboardFocus();delivered(pre,[&]{key(*graph,juce::KeyPress(juce::KeyPress::spaceKey));});settle(60);
         require(pre.getToggleState() && pathButton(*strip,"pre").getToggleState(),"Expanded PRE Space did not preserve workflow selection");
         graphWindow->toFront(true);modifiedSpaceIgnored(pre,pathButton(*graph,"input"));
         require(before==values(*p)&&writes.changes==0&&writes.gestures==0,"Navigation/open/resize emitted parameter writes or host gestures");
-        capture(*editor,folder,("signal-path-editor-"+juce::String(mode)+"-dual-"+juce::String(scenario[1])).toRawUTF8());graphWindow->closeButtonPressed();settle(80);require(!graphWindow,"Non-modal graph did not close");
+        capture(*editor,folder,("signal-path-editor-"+juce::String(mode)+"-dual-"+juce::String(scenario[1])).toRawUTF8());graphWindow->closeButtonPressed();settle(80);dispatchUntilNative([&]{return graphWindow==nullptr;});require(!graphWindow,"Non-modal graph did not close");
     }
     preSelectionRestore(*p);rigSelectionRestore(*p);
     for(int preset=0;preset<spectralforge::selectablePresetCount;++preset){

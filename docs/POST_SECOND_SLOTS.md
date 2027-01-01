@@ -6,7 +6,12 @@ section gets a second slot. Covered by `ChimeraSignalOrderTests` (the
 `secondSlots…` cases) and the parameter-inventory checks in the existing
 tests.
 
-## What it is
+This document records the original version hint 35 implementation and its
+measurements. [Four slots per section](POST_FOUR_SLOTS.md) followed at
+hint 37 and [serial and parallel routing](POST_FOUR_SLOTS.md#post-routing)
+at hint 56.
+
+## Original two-slot design
 
 The POST rack has seven sections: POST dynamics, POST preamp, POST EQ,
 MODULATION, DELAY, CREATIVE and REVERB. Each now has **two slots**.
@@ -19,26 +24,19 @@ MODULATION, DELAY, CREATIVE and REVERB. Each now has **two slots**.
 - **Default:** every second slot starts **off** (bypassed), with its
   section's default model.
 
-## On the POST page
+## Current POST page
 
-- **1 / 2 switch:** every rack row has a small "1 | 2" switch at the right end
-  of its title. The CREATIVE strip has one left of its caption. The switch only
-  chooses which slot the row shows. It writes nothing and is not saved.
-- **Green light:** a small green light on the "2" shows that the second slot
-  is on, even while slot 1 is shown.
-- **Slot 2 row:** it looks and works like slot 1, with the title "DELAY 2",
-  "BUS COMPRESSOR 2", "CREATIVE 2" and so on. ALL opens slot 2's full
-  controls.
-- **Row order:** the rows keep the order of their slot 1 units, so switching
-  between 1 and 2 never moves a row.
-- **Drag:** a row's grip drags the unit that the row shows. Dropping it on
-  another row takes the place of the unit shown there. For example, show
-  DELAY 2, then drag it onto POST EQ: DELAY 2 now runs where POST EQ was.
-- **Layout:** the layout keeps the existing six rows and the CREATIVE strip,
-  so the page does not grow. It is tested at 75, 100, 125 and 150 % and in
-  the small-screen viewport.
+Dynamics, preamp, EQ, modulation, delay and reverb each keep a first row.
+Every extra instance in use appears independently in signal order. For
+example, use + ADD to add DELAY 2, drag its grip to move it and click ALL
+to open its controls. Bypass it to hide its row while keeping its settings.
 
-## Signal order
+The page shows four 98 px rows at a time. Use UP, DOWN or GO TO RACK to
+reach other units. There are no numbered slot selectors on the rows.
+CREATIVE has a [dedicated page](CREATIVE_PAGE.md) with four slot tabs.
+ROUTING still provides access to its saved POST positions.
+
+## Signal order at version hint 35
 
 - **14 blocks:** the POST region of the order editor now holds 14 movable
   blocks: slot 1 and slot 2 of each section. Block `b` is section `b % 7` in
@@ -57,10 +55,9 @@ MODULATION, DELAY, CREATIVE and REVERB. Each now has **two slots**.
   14 blocks.
 - **Stale slots:** a half-written order (two positions holding the same
   block) keeps the last valid order, as before.
-- **ROUTING graph:** it shows all 14 blocks, so the chain now snakes over
-  three rows. The graph is 1140 × 700. A second-slot block reads, for
-  example, "DELAY 2", with its model as the status line, or BYPASSED.
-  Clicking it opens the POST page with that row switched to slot 2.
+- The original ROUTING graph showed all 14 blocks across three rows at
+  1140 × 700. The four-slot update hides unused extra blocks. Clicking
+  DELAY 2 now reveals that instance's own row.
 
 ## Parameters and compatibility
 
@@ -159,7 +156,4 @@ POST bus compressor and slot 1 delay / reverb).
 
 ## Not done
 
-- **Moving rows:** on the POST page a row cannot move by its slot 2 alone.
-  The rows follow slot 1's order. Use the ROUTING graph to see where every
-  slot 2 sits.
 - **Easy view:** it shows slot 1 only.

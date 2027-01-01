@@ -1,5 +1,5 @@
 #pragma once
-#include "AmpCatalog.h"
+#include "AmpDisplayNames.h"
 #include "NewAmpDSP.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
@@ -27,7 +27,7 @@ inline void addAmpSelectionParameters(juce::AudioProcessorValueTreeState::Parame
             // models. Only the DSP's declared channels are offered in the UI.
             layout.add(std::make_unique<juce::AudioParameterInt>(
                 juce::ParameterID{ampChannelID(lane,model),1},
-                "Amp "+juce::String(lane+1)+" "+ampInfo(model).name+" channel",
+                "Amp "+juce::String(lane+1)+" "+juce::String::fromUTF8(ampDisplayName(model))+" channel",
                 0,3,newAmpDefaultChannel(model),structural));
         }
     }

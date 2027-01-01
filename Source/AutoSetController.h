@@ -1,6 +1,7 @@
 #pragma once
 #include "AutoSetStrength.h"
 #include "PluginProcessor.h"
+#include "PedalFootprint.h"
 #include "AutoSet.h"
 #include "AutoSetInstrument.h"
 #include "AutoSetAmp.h"
@@ -236,7 +237,7 @@ public:
         touchedIDs.push_back({postNativeBypassID(0,0),lockBus});
         for(const int c:{busThresholdControl,busMakeupControl,busAttackControl,busReleaseControl,busRatioControl,busInControl})touchedIDs.push_back({postNativeControlID(0,0,c),lockBus});
         add(lockSpace,{"delayon","delaytime","delayfeedback","delaymix","reverbon","reverbsize","reverbdamping","reverbmix"});
-        // Phase 10 places the Green Drive on a free pedal board slot.
+        // Phase 10 places the Green Howl on a free pedal board slot.
         for(int owner=0;owner<pedalBoardCapacity;++owner) {
             touchedIDs.push_back({pedalModelID(owner),lockBoost});touchedIDs.push_back({pedalBypassID(owner,boostPedalModel),lockBoost});
             for(int c=0;c<pedalModel(boostPedalModel).controlCount;++c)touchedIDs.push_back({pedalControlID(owner,boostPedalModel,c),lockBoost});
@@ -538,7 +539,7 @@ private:
     // (0 A, 1 B, -1 both blended) and its modeled settings (key 0: not modeled).
     // The pedal board as phase 10 sees it: the free slot the pedal would take
     // (-1: none after the last pedal), and whether a drive is already on.
-    struct BoostTarget {AmpTarget amp;bool board{},driveOn{};int owner{-1};std::array<int,pedalBoardCapacity> models{},order{};bool operator==(const BoostTarget&) const=default;};
+    struct BoostTarget {AmpTarget amp;bool board{},parallel{},driveOn{};int owner{-1},position{-1};std::array<int,pedalBoardCapacity> models{},order{};bool operator==(const BoostTarget&) const=default;};
     // The Dual routing as phase 13 sees it: a change while listening voids the pass.
     // native2: whether rig 2's level is its native head's OUTPUT LEVEL.
     struct DualTarget {int mode{};bool crossover{};bool native2{};bool operator==(const DualTarget&) const=default;};
@@ -1237,20 +1238,26 @@ private:
     }
     std::optional<bool> chosenInstrument() const {return runOptions.instrument==0?detectedBass():std::optional<bool>(runOptions.instrument==2);}
     BoostTarget boostTarget() const {
-        BoostTarget t;t.amp=ampTarget();t.board=raw("boardEnabled")>.5f;
-        for(int position=0;position<pedalBoardCapacity;++position)t.order[size_t(position)]=juce::roundToInt(raw(pedalOrderID(position)));
+        const auto board=processor.pedalBoardState();
+        BoostTarget t;t.amp=ampTarget();t.board=board.enabled;t.parallel=board.parallel;t.order=board.order;
+        bool expanded=false;
         for(int owner=0;owner<pedalBoardCapacity;++owner) {
-            const int model=juce::jlimit(0,pedalModelCount-1,juce::roundToInt(raw(pedalModelID(owner))));t.models[size_t(owner)]=model;
-            const juce::String category=pedalModel(model).category;
-            if(model>0 && raw(pedalBypassID(owner,model))<.5f && (category=="DRIVE" || category=="FUZZ" || category=="BOOST"))t.driveOn=true;
-            // A pedal with its own BOOST switched on (Power Wah, Multi Wah, Para EQ) already boosts.
-            if(model>0 && raw(pedalBypassID(owner,model))<.5f) {
-                const auto& controls=pedalModel(model).controls;
-                for(int c=0;c<pedalModel(model).controlCount;++c)if(juce::String(controls[size_t(c)].id)=="boost.on" && raw(pedalControlID(owner,model,c))>.5f)t.driveOn=true;
-            }
+            const auto& instance=board.instances[size_t(owner)];
+            const int model=instance.model;t.models[size_t(owner)]=model;
+            if(owner>=releasedPedalBoardCapacity && (model!=0 || t.order[size_t(owner)]!=owner))expanded=true;
+            if(model==0 || instance.bypass)continue;
+            const auto& pedal=pedalModel(model);
+            const juce::String category=pedal.category;
+            if(category=="DRIVE" || category=="FUZZ" || category=="BOOST")t.driveOn=true;
+            // A pedal with its own BOOST switched on (Power Wah, Q 535, Para EQ) already boosts.
+            for(int c=0;c<pedal.controlCount;++c)
+                if(juce::String(pedal.controls[size_t(c)].id)=="boost.on" && instance.controls[size_t(c)]>.5f)t.driveOn=true;
         }
-        // The pedal goes last, right before the amp: the last position, if it is empty.
-        if(const int owner=t.order[size_t(pedalBoardCapacity-1)];owner>=0 && owner<pedalBoardCapacity && t.models[size_t(owner)]==0)t.owner=owner;
+        // Preserve the released boost decision when the extension is untouched.
+        // The target is a visible position. Its owner may have moved.
+        t.position=(expanded?pedalBoardCapacity:releasedPedalBoardCapacity)-1;
+        const int owner=t.order[size_t(t.position)];
+        if(!t.models[size_t(owner)] && !pedalStudio::covered(board,t.position))t.owner=owner;
         return t;
     }
     // Phase 32: what a Dual Blend's boost is judged on besides rig 1's amp.
@@ -1263,7 +1270,7 @@ private:
         d.crossover=raw("dualtype")>.5f;d.inverted=raw("polarity2")>.5f;d.blend=raw("dualblend");
         return d;
     }
-    // Phase 10: a Green Drive in front of a driven amp whose low end is loose,
+    // Phase 10: a Green Howl in front of a driven amp whose low end is loose,
     // from renders of the captured input through the pedal and the native amp.
     void finishBoost(const std::vector<float>& input) {
         const auto keep=[this](const juce::String& why){summary+=" | Boost unchanged ("+why+")";addStep("kept ("+why+")",false);nextPass();};
@@ -1286,6 +1293,9 @@ private:
         if(runOptions.instrument==2){keep("bass: a boost is for driven guitar amps");return;}
         if(runOptions.style==Style::clean){keep("clean style: no boost in front of a clean amp");return;}
         if(!t.board){keep("the PRE pedal board is off");return;}
+        // The current analysis models one boost immediately before the amp.
+        // Adding it to either branch would change the user's split balance.
+        if(t.parallel){keep("parallel PRE routing: choose a boost for A or B manually");return;}
         if(t.driveOn){keep("a drive, fuzz or boost is already on the board");return;}
         if(t.owner<0){keep("no free board slot after your last pedal");return;}
         const std::optional<bool> instrument=runOptions.instrument==0?std::nullopt:std::optional<bool>(false);
@@ -1309,7 +1319,7 @@ private:
         const float level=std::sqrt(juce::Decibels::decibelsToGain(strength()*levelDb)/4.f),drive=strength()*r.setting.drive;
         set(pedalControlID(t.owner,boostPedalModel,0),drive);set(pedalControlID(t.owner,boostPedalModel,1),r.setting.tone);
         set(pedalControlID(t.owner,boostPedalModel,2),level);set(pedalBypassID(t.owner,boostPedalModel),0);set(pedalModelID(t.owner),float(boostPedalModel));
-        const auto placed=juce::String(pedalModel(boostPedalModel).name)+" in slot "+juce::String(t.owner+1)+": OVER DRIVE "+juce::String(raw(pedalControlID(t.owner,boostPedalModel,0)),2)
+        const auto placed=juce::String(pedalModel(boostPedalModel).name)+" in slot "+juce::String(t.position+1)+": OVER DRIVE "+juce::String(raw(pedalControlID(t.owner,boostPedalModel,0)),2)
                          +", TONE "+juce::String(raw(pedalControlID(t.owner,boostPedalModel,1)),2)+", LEVEL "+juce::String(raw(pedalControlID(t.owner,boostPedalModel,2)),2);
         summary+=" | Boost "+placed;
         addStep(placed+"; "+low+" > "+juce::String(r.lowExcessAfterDb,1)+" dB",true);

@@ -1,6 +1,6 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
-#include "AmpCatalog.h"
+#include "AmpDisplayNames.h"
 
 // A ComboBox user change is normally delivered asynchronously. Preserve its
 // current selection while that notification waits, instead of overwriting it
@@ -27,7 +27,7 @@ public:
 class AmpSelector final : public StableAmpComboBox {
 public:
     AmpSelector() {
-        addItemList(spectralforge::ampNames(),1);
+        addItemList(spectralforge::ampDisplayChoices(),1);
         setItemEnabled(spectralforge::legacyHiddenAmpIndex+1,false);
         setTooltip("Select a Chimera amplifier. Every head is available on any lane.");
     }
@@ -37,7 +37,7 @@ public:
         for(const auto& category:ampRoleChoices) {
             juce::PopupMenu group;
             for(int i=0;i<ampModelCount;++i)if(ampIsActive(i) && ampPrimaryRoles[(size_t)i]==category.role)
-                group.addItem(i+1,juce::String::fromUTF8(ampInfo(i).name),true,getSelectedId()==i+1);
+                group.addItem(i+1,juce::String::fromUTF8(ampDisplayName(i)),true,getSelectedId()==i+1);
             menu.addSubMenu(category.label,group);
         }
         return menu;

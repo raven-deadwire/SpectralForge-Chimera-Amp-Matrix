@@ -38,7 +38,7 @@ Absorption room, bit for bit**, whatever the other thirteen say.
 
 | ID | Range | Default | |
 |---|---|---|---|
-| `roomSpace` | off / on | off | Use the declared room. Size and Absorption are then inactive (and greyed out) |
+| `roomSpace` | off / on | off | Use the declared room. Size selects its dimensions. The materials determine absorption. |
 | `roomSpaceLength`, `roomSpaceWidth`, `roomSpaceHeight` | 2–30, 2–20, 2–10 m | 7, 5, 3 | Dimensions (the Medium room) |
 | `roomFloor`, `roomWalls`, `roomCeiling` | 10 materials | Carpet, Wood panel, Gypsum board | Surfaces |
 | `roomCabDistance` | 0.1–20 m | 2.1 | Cabinet from the back wall |
@@ -142,8 +142,12 @@ particular surfaces.
     the settled level, ramping within one block. That is why they crossfade.
 - **UI:**
   - SPACE switches the room.
-  - Size is disabled while the space is on, and the space controls are
-    disabled while it is off.
+  - Size stays available with ROOM and SPACE both on. Small, Medium and Large
+    set the three dimensions to 3.5 × 3 × 2.5 m, 7 × 5 × 3 m and 14 × 10 × 6 m
+    respectively. Materials and cabinet and microphone settings stay unchanged.
+    Other dimensions appear as Custom in the menu and room overview.
+  - Turning SPACE off restores the independent basic Size and Absorption
+    settings and disables the spatial controls.
   - Dimension, surface and mic controls are attached to their parameters.
   - Every control lies inside the 680 × 214 callout.
 

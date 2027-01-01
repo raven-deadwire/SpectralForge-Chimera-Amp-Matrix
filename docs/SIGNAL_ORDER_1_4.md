@@ -10,20 +10,21 @@ and the updated signal-path UI tests.
 
 ## What can move
 
-Two serial regions can be reordered. Everything else keeps its fixed place,
-as the specification's first editable regions require.
+Two regions have editable orders. The tone / dynamics block runs in series.
+POST defaults to SERIAL and also supports two parallel chains.
 
 | Region | Modules | Fixed boundaries |
 |---|---|---|
 | **Tone / dynamics block** | Tone EQ, clean compressor, multiband, saturation, filter, de-esser | After the rig sum, the optional post-rig gate and the Room return; before POST |
-| **POST rack** | POST dynamics, POST preamp, POST EQ, modulation, delay, CREATIVE, reverb, each in slot 1 and slot 2 (14 blocks, [POST_SECOND_SLOTS.md](POST_SECOND_SLOTS.md)) | After the tone / dynamics block; before the doubler / click, Final EQ, output trim and limiter |
+| **POST order** | Dynamics, preamp, EQ, modulation, delay, CREATIVE and reverb, each with [four slots](POST_FOUR_SLOTS.md) (28 saved positions) | After the tone / dynamics block and before the doubler / click, Final EQ, output trim and limiter |
 
 - **Fixed blocks:** the input gate, Transpose, PRE, amps, cabinets, Room sends
   and return, Final EQ, output trim and the limiter cannot be moved.
 - **PRE board:** pedals keep the PRE board's own reorder, which existed
   before.
-- **Out of scope:** moving across the rig split, parallel buses and feedback
-  loops.
+- The order editor does not move units across the rig split or create
+  feedback loops. [CREATIVE placement](CREATIVE_PAGE.md#placement) is set
+  independently for each slot.
 - **Default:** the released order, in both regions.
 
 ## How
@@ -74,18 +75,19 @@ order command; no DSP rebuild during hover".
 
 ## Drag on the POST page
 
-The POST rack page (RACK / AFTER RIG MERGE) takes the same drag as the
+The POST rack page takes the same drag as the
 ROUTING graph, so a unit can be moved where it is edited.
 
-- **Rows follow the order:** the six rack rows (POST dynamics, preamp, EQ,
-  modulation, delay, reverb) are drawn in the POST order. CREATIVE keeps its
-  strip above the rows; its note names its neighbours, for example
-  "AFTER DELAY / BEFORE REVERB". In the released order the page looks as
-  before.
-- **Grip:** the left strip of each row (six dots under the power light) and
-  the left edge of the CREATIVE strip are drag handles, with a hand cursor.
-  Knobs, model boxes, ON and ALL keep working as before; only the grip starts
-  a drag.
+- The page follows the saved order for dynamics, preamp, EQ, modulation,
+  delay and reverb. Slot 1 of each type always has a row. Additional
+  instances in use have separate rows and move independently. CREATIVE
+  blocks move in ROUTING and open their own page.
+- The window shows four full 98 px rows. UP, DOWN and the wheel over the
+  panel background scroll by one row. GO TO RACK and ROUTING can bring a
+  specific rack into view. While dragging, hold the pointer at the top or
+  bottom edge to scroll to another destination.
+- The six dots under the power light on the left of each row are its drag
+  grip. Knobs, model boxes, ON and ALL keep their usual functions.
 - **Drag:** press a grip and move more than 6 pixels. Every block is outlined,
   the block under the pointer is highlighted and a caption such as
   "POST DYNAMICS > POSITION 5" follows the pointer.
@@ -98,21 +100,27 @@ ROUTING graph, so a unit can be moved where it is edited.
   plain click and changes nothing.
 - **No writes while hovering** (tested).
 - **Tests:** `ChimeraSignalOrderTests` ("POST page drag") drives the shipped
-  editor: drag, hover, drop, undo, Escape, outside, own row, click and the
-  CREATIVE strip. `SIGNAL_ORDER_SNAPSHOT=<dir>` also writes
+  editor through drag, hover, drop, undo, Escape, outside, own row and click.
+  It also checks that CREATIVE stays separate. `SIGNAL_ORDER_SNAPSHOT=<dir>` writes
   `post_page_drag.png` mid-drag.
 
 ## State, automation and undo
 
-- **Parameters:** 13 slot parameters (`orderTone1`–`6`, `orderPost1`–`7`) at
-  version hint 29, appended last.
-  - **Second slots:** the POST region now orders 14 blocks, each section's
+- Version hint 29 introduced 13 slot parameters (`orderTone1`–`6` and
+  `orderPost1`–`7`).
+  - The second slots expanded the POST region to 14 blocks, each section's
     slot 1 and slot 2 ([POST_SECOND_SLOTS.md](POST_SECOND_SLOTS.md)).
     `orderPost8`–`14` were appended at version hint 35, and `orderPost1`–`7`
     accept blocks 0–13. A project without the new slots loads the released
     order with the second slots after REVERB.
+  - Version hint 37 added `orderPost15`–`28` for slots 3 and 4. The POST
+    order now holds all 28 blocks, including hidden and bypassed slots.
   - Each slot holds the module in that position.
   - They are **not automatable** (order is not an automation target).
+- Version hint 56 adds [global POST routing](POST_FOUR_SLOTS.md#post-routing).
+  `postParallel` and `postSplit` are saved settings. Only `postBlend` is
+  automatable among the three. Version 59 appends per-block A/B membership
+  and persistent panel masks. Earlier split positions remain valid on recall.
 - **Stable identities:** a module keeps its own parameter bank. Moving it
   never exchanges banks or redirects automation. A move writes only slot
   parameters, each as one complete host gesture, and no other parameter
@@ -133,8 +141,11 @@ ROUTING graph, so a unit can be moved where it is edited.
 - **Order:** the processor runs each region's modules in their slot order.
   - In the tone block, the Auto Set taps stay at each module's input, so Auto
     Set measures what each module hears.
-  - In the POST rack, each stage meter reads its own module's output. DELAY's
-    meter includes CREATIVE only when CREATIVE directly follows it, as before.
+  - PARALLEL feeds the same POST input to chains A and B. Use CASE A
+    or CASE B to edit one rack case at a time. Each case follows its own
+    member order. Selecting a case leaves both signals active. The slider sets B's fraction of the aligned mix.
+  - Each POST meter reads its own module's output. DELAY's meter includes
+    CREATIVE only when the matching slot directly follows it in the same chain.
 - **Click-safe change:** when a region's order changes during playback, its
   output fades out (5 ms, raised cosine). The order switches at the next block
   boundary in silence, then the output fades back in (5 ms).

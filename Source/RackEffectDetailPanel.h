@@ -6,6 +6,7 @@
 #include "EffectModelSync.h"
 
 #include "PostReverbControls.h"
+#include "PostMotionFaces.h"
 
 // The reverb's tempo shape, drawn (docs/POST_REVERB_DECAY.md): the level the reverb follows through one pass of
 // the shape at the set depth, a line for every quarter note, the tempo, and where the pass is now.
@@ -108,12 +109,14 @@ public:
         modelSync=std::make_unique<spectralforge::ExtendedEffectModelSync>(processor.parameters(),family,model,slot);
         model.onChange=[this]{refreshModel();};
         addAndMakeVisible(enabled);enabled.setClickingTogglesState(true);enabled.setComponentID(id(family==10?"choruson":family==1?"delayon":"reverbon"));
-        enabledAttachment=std::make_unique<juce::ParameterAttachment>(*processor.parameters().getParameter(enabled.getComponentID()),[this](float value){enabled.setToggleState(value>.5f,juce::dontSendNotification);enabled.setButtonText(value>.5f?"ON":"OFF");});enabledAttachment->sendInitialUpdate();
+        addAndMakeVisible(physicalPower);
+        physicalPower.onClick=[this]{enabled.triggerClick();};
+        enabledAttachment=std::make_unique<juce::ParameterAttachment>(*processor.parameters().getParameter(enabled.getComponentID()),[this](float value){enabled.setToggleState(value>.5f,juce::dontSendNotification);enabled.setButtonText(value>.5f?"ON":"OFF");physicalPower.setToggleState(value>.5f,juce::dontSendNotification);repaint();});enabledAttachment->sendInitialUpdate();
         enabled.onClick=[this]{enabledAttachment->setValueAsCompleteGesture(enabled.getToggleState()?1.f:0.f);};
         const std::array<const char*,3> ids=family==10?std::array<const char*,3>{"chorusrate","chorusdepth","chorusmix"}:family==1?std::array<const char*,3>{"delaytime","delayfeedback","delaymix"}:std::array<const char*,3>{"reverbsize","reverbdamping","reverbmix"};
         const std::array<const char*,3> labels=family==10?std::array<const char*,3>{"RATE","DEPTH","MIX"}:family==1?std::array<const char*,3>{"TIME","FEEDBACK","MIX"}:std::array<const char*,3>{"SIZE","DAMPING","MIX"};
         for(int i=0;i<3;++i){auto control=std::make_unique<NativeControlView>();const auto& range=processor.parameters().getParameter(id(ids[(size_t)i]))->getNormalisableRange();control->bind(processor.parameters(),id(ids[(size_t)i]),labels[(size_t)i],title.getText(),0,{},range.start,range.end,range.interval,3);addAndMakeVisible(*control);controls.push_back(std::move(control));}
-        if(family==1){auto control=std::make_unique<NativeControlView>();control->bind(processor.parameters(),id("delaysync"),"TEMPO SYNC","DELAY",2,{"OFF","ON"},0,1,1,3);addAndMakeVisible(*control);controls.push_back(std::move(control));controls.front()->slider.textFromValueFunction=[this](double value){const bool sync=processor.parameters().getRawParameterValue(id("delaysync"))->load()>.5f;return juce::String(sync?60000.0/processor.currentTempo():value,1)+" ms";};timerCallback();startTimerHz(15);}
+        if(family==1){auto control=std::make_unique<NativeControlView>();control->bind(processor.parameters(),id("delaysync"),"TEMPO SYNC","DELAY",2,{"OFF","ON"},0,1,1,3);addAndMakeVisible(*control);controls.push_back(std::move(control));controls.front()->slider.textFromValueFunction=[this](double value){const bool sync=processor.parameters().getRawParameterValue(id("delaysync"))->load()>.5f;return juce::String(sync?60000.0/processor.currentTempo():value,1)+" ms";};}
         if(family==10)controls.front()->slider.setTextValueSuffix(" Hz");
         if(family==2) {
             // DECAY, first in the first row (docs/POST_REVERB_DECAY.md): at its lowest SIZE sets the decay, as it always did.
@@ -179,12 +182,23 @@ public:
                 button.setClickingTogglesState(false);button.setTooltip(juce::String("REVERB / ")+names[(size_t)t]);button.onClick=[this,t]{showTab(t);};}
             showTab(lastTab()[(size_t)juce::jlimit(0,spectralforge::postSlotCount-1,slot)]);
         }
-        refreshModel();setSize(740,family==2?776:270);if(family==2){timerCallback();startTimerHz(15);}
+        refreshModel();setSize(740,stage().getBottom()+(family==2?364:0));timerCallback();startTimerHz(15);
     }
     ~RackEffectDetailPanel() override {stopTimer();setLookAndFeel(nullptr);}
     void paint(juce::Graphics& g) override {
-        g.fillAll(juce::Colour(0xff171b1b));spectralforge::art::rack(g,{0,0,(float)getWidth(),78},family,juce::jmax(0,model.getSelectedId()-1));
-        spectralforge::art::rackDetailShade(g,float(getWidth()),family,juce::jmax(0,model.getSelectedId()-1),.9f);
+        g.fillAll(juce::Colour(0xff171b1b));
+        g.setGradientFill({juce::Colour(0xff292c2e),0,0,juce::Colour(0xff151719),0,78,false});
+        g.fillRect(0,0,getWidth(),78);
+        g.setColour(juce::Colour(0xffc5a576));g.fillRect(8,11,2,54);
+        const auto area=stage().toFloat();
+        g.setGradientFill({juce::Colour(0xff313032),area.getCentre(),juce::Colour(0xff100f11),area.getTopLeft(),true});
+        g.fillRect(area);
+        g.setOrigin(origin());
+        g.setColour(juce::Colour(0x77000000));
+        g.fillRoundedRectangle(face.body.toFloat().translated(2,5).expanded(2),6);
+        spectralforge::postMotion::plate(g,face);
+        spectralforge::postMotion::readouts(g,face,peakDb,displayText);
+        spectralforge::pedalStudio::pilot(g,face.lamp.toFloat(),enabled.getToggleState());
     }
     // The reverb's tabs (docs/POST_REVERB_TABS.md).
     enum ReverbTab {shapeTab=0,characterTab,keyTab,reverbTabCount};
@@ -204,16 +218,27 @@ public:
     void resized() override {
         title.setBounds(18,8,260,18);model.setBounds(18,29,330,25);reference.setBounds(18,54,getWidth()-36,18);enabled.setBounds(getWidth()-104,24,85,28);
         const auto row=[this](const std::vector<NativeControlView*>& views,int y){if(views.empty())return;const int cell=(getWidth()-32)/int(views.size());for(size_t i=0;i<views.size();++i)views[i]->setBounds(16+int(i)*cell,y,cell-8,154);};
-        if(family!=2){std::vector<NativeControlView*> all;for(auto& control:controls)all.push_back(control.get());row(all,92);return;}
-        // The reverb: DECAY, SIZE, DAMPING and MIX, then its five added controls, always there; under them a line of
-        // tabs and the chosen tab's controls. The shape's tab has the display across the window over its seven.
-        row(mainViews[0],92);row(mainViews[1],256);
-        for(int t=0;t<reverbTabCount;++t)tabButtons[(size_t)t].setBounds(16+t*150,420,142,26);
-        if(shapeDisplay)shapeDisplay->setBounds(16,456,getWidth()-32,150);
-        row(tabViews[shapeTab],614);row(tabViews[characterTab],456);row(tabViews[keyTab],456);keyFound.setBounds(20,616,getWidth()-40,20);
+        if(face.body.isEmpty())return;
+        physicalPower.setBounds(face.power+origin());
+        int cell=0;
+        auto place=[&](NativeControlView& control) {
+            control.setBounds(face.cells[size_t(cell)]+origin());
+            ++cell;
+        };
+        if(family!=2){for(auto& c:controls)place(*c);return;}
+        for(auto& views:mainViews)for(auto* c:views)place(*c);
+        const auto base=stage().getBottom();
+        for(int t=0;t<reverbTabCount;++t)tabButtons[(size_t)t].setBounds(16+t*150,base+8,142,26);
+        if(shapeDisplay)shapeDisplay->setBounds(16,base+44,getWidth()-32,150);
+        row(tabViews[shapeTab],base+202);row(tabViews[characterTab],base+44);row(tabViews[keyTab],base+44);
+        keyFound.setBounds(20,base+204,getWidth()-40,20);
     }
 private:
     ChimeraProcessor& processor;int family{},slot{};
+    spectralforge::postMotion::Plan face;
+    spectralforge::postMotion::PowerButton physicalPower;
+    juce::Rectangle<int> stage() const {return {0,78,getWidth(),face.body.getHeight()+28};}
+    juce::Point<int> origin() const {return stage().getCentre()-face.body.getCentre();}
     juce::String id(const juce::String& x) const {return spectralforge::postSlotID(slot,x);}juce::Label title,reference,keyFound;juce::ComboBox model;juce::TextButton enabled;
     std::unique_ptr<spectralforge::ExtendedEffectModelSync> modelSync;
     std::unique_ptr<juce::ParameterAttachment> enabledAttachment;std::vector<std::unique_ptr<NativeControlView>> controls;std::unique_ptr<ReverbShapeDisplay> shapeDisplay;
@@ -221,7 +246,21 @@ private:
     NativeControlView* typeView{};NativeControlView* lengthView{};NativeControlView* secondsView{};NativeControlView* rootView{};NativeControlView* scaleView{};int tab{};
     // The tab last chosen for each slot's reverb, kept while the plugin is loaded: a view of the window, not part of the project.
     static std::array<int,spectralforge::postSlotCount>& lastTab() {static std::array<int,spectralforge::postSlotCount> chosen{};return chosen;}
+    float peakDb=-60.f;
+    juce::String displayText;
+    void refreshReadouts() {
+        const float level=processor.postModuleLevel(family==10?3:family==1?4:5,slot);
+        const float db=std::round(10.f*juce::Decibels::gainToDecibels(level,-60.f))*.1f;
+        if(!juce::approximatelyEqual(db,peakDb)){peakDb=db;repaint((face.meter+origin()).expanded(2));}
+        if(!face.display.isEmpty() && !controls.empty()) {
+            auto& slider=controls.front()->slider;
+            const auto text=slider.getTextFromValue(slider.getValue());
+            if(text!=displayText){displayText=text;repaint((face.display+origin()).expanded(2));}
+        }
+    }
     void timerCallback() override {
+        if(model.getSelectedId()!=face.model+1)refreshModel();
+        refreshReadouts();
         // The reverb shape's length is set in bars or in seconds: the one not in use is greyed. TYPE is not read while the shape is drawn.
         // A tab whose controls are acting on the sound carries a mark, so that it is not missed while another tab is shown.
         if(family==2 && typeView && lengthView && secondsView){const bool seconds=processor.parameters().getRawParameterValue(spectralforge::reverbShapeMoreID(slot,0))->load()>.5f;lengthView->choice.setEnabled(!seconds);secondsView->slider.setEnabled(seconds);
@@ -239,5 +278,20 @@ private:
                 if(keyFound.getText()!=line)keyFound.setText(line,juce::dontSendNotification);}
             for(int t=0;t<reverbTabCount;++t){const auto text=tabButtons[(size_t)t].getName()+(tabActive(t)?juce::String::fromUTF8(" \xe2\x97\x8f"):juce::String());if(tabButtons[(size_t)t].getButtonText()!=text)tabButtons[(size_t)t].setButtonText(text);}}
         if(family==1 && !controls.empty()){controls.front()->slider.setEnabled(processor.parameters().getRawParameterValue(id("delaysync"))->load()<.5f);controls.front()->slider.updateText();}}
-    void refreshModel(){const int selected=juce::jmax(0,model.getSelectedId()-1);reference.setText(juce::String::fromUTF8(spectralforge::modelInfo(family,selected).character),juce::dontSendNotification);reference.setTooltip(reference.getText());for(auto& control:controls)control->slider.getProperties().set("knobStyle",spectralforge::art::rackStyle(family,selected).knobStyle);repaint();}
+    void refreshModel(){
+        const int selected=juce::jmax(0,model.getSelectedId()-1);
+        reference.setText(juce::String::fromUTF8(spectralforge::modelInfo(family,selected).character),juce::dontSendNotification);
+        reference.setTooltip(reference.getText());
+        face=spectralforge::postMotion::plan(family,selected);
+        int cell=0;
+        auto prepare=[&](NativeControlView& c){
+            c.setHardware(juce::Colour(face.lettering(cell)),spectralforge::postMotion::style(face),face.fader(cell));
+            ++cell;
+        };
+        if(family==2) {for(auto& views:mainViews)for(auto* c:views)prepare(*c);}
+        else for(auto& c:controls)prepare(*c);
+        if(getWidth()>0)resized();
+        refreshReadouts();
+        repaint();
+    }
 };

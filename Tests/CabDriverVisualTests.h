@@ -185,10 +185,10 @@ inline void shellArtworkContracts(const juce::File& screenshots) {
     juce::Image comparison(juce::Image::ARGB,672,367,true);juce::Graphics g(comparison);
     g.drawImageAt(shells[0],0,0);g.drawImageAt(shells[1],336,0);
     writeImage(comparison,screenshots,"cab-visual-original-shell-materials.png");
-    // All nine cabinets use the same production shell painter at one metre
+    // All ten cabinets use the same production shell painter at one metre
     // scale. This evidence makes material stretching on short/wide/tall boxes
     // visible without scaling each cabinet independently to its card.
-    juce::Image catalog(juce::Image::RGB,960,1080,true);
+    juce::Image catalog(juce::Image::RGB,1600,880,true);
     {juce::Graphics cg(catalog);
     cg.fillAll(juce::Colour(0xff181b1b));
     for(size_t index=0;index<cabLayout::layouts.size();++index) {
@@ -196,20 +196,20 @@ inline void shellArtworkContracts(const juce::File& screenshots) {
         cabLayout::Settings settings{};settings.layout=int(index)+1;settings.voice.base.cabinet=int(entry.bass);
         settings=cabLayout::effectiveSettings(settings);
         const auto geometry=cabLayout::geometry(settings);constexpr float metres=300.f;
-        const int column=int(index)%3,row=int(index)/3;
+        const int column=int(index)%5,row=int(index)/5;
         const float width=float(geometry.box.width)*metres;
         const float height=float(geometry.box.height+geometry.box.depth*.16)*metres;
-        const juce::Rectangle<float> bounds(column*320.f+(320.f-width)*.5f,row*360.f+320.f-height,width,height);
+        const juce::Rectangle<float> bounds(column*320.f+(320.f-width)*.5f,row*440.f+400.f-height,width,height);
         check(geometry.count==entry.columns*entry.rows,"cabinet style catalog has an incorrect driver count");
         cabLayoutView::enclosure(cg,geometry,bounds,entry.bass);
         cabLayoutView::speakers(cg,geometry,bounds,settings.voice.driver,int(entry.bass));
         cabLayoutView::grille(cg,geometry,bounds,entry.bass);
         cg.setColour(juce::Colour(0xffd9c6a1));cg.setFont(juce::FontOptions(16.f));
-        cg.drawText(entry.name,column*320,row*360+330,320,24,juce::Justification::centred);
+        cg.drawText(entry.name,column*320,row*440+410,320,24,juce::Justification::centred);
     }
     } // Flush native drawing before encoding the evidence image.
     check(catalog.getPixelAt(0,0)!=juce::Colours::black,"cabinet catalogue screenshot is blank");
-    writeImage(catalog,screenshots,"cab-visual-full-style-catalog-9.png");
+    writeImage(catalog,screenshots,"cab-visual-full-style-catalog-10.png");
 }
 inline void roomCameraContracts(const juce::File& screenshots) {
     using namespace spectralforge;
@@ -289,7 +289,16 @@ inline void roomCameraContracts(const juce::File& screenshots) {
         "6x10 room does not frame the actual .94 m cabinet plus selected head");
     check(room.displayedCabinetBounds(1).getWidth()>225.f,
         "whole-room 4x12 beside 6x10 still loses width to unused microphone space");
-    set(*p,"lcab1_layout",6);room.refreshState();
+    set(*p,"lcab1_eightTen",1);room.refreshState();
+    check(room.displayedGeometry(0).count==8 && room.displayedScale(0)<withSix,"8x10 did not reframe the active room");
+    for(int lane=0;lane<3;++lane) {
+        const auto area=room.getRigBounds(lane).withPosition(0,0).toFloat();
+        check(area.contains(room.displayedCabinetBounds(lane)) && area.contains(room.displayedHeadBounds(lane)),
+              "8x10 room clips a cabinet or head");
+        check(std::abs(room.displayedScale(lane)-room.displayedScale(0))<.0001f,"8x10 room lost its common metre scale");
+    }
+    snapshot(room,screenshots,"cab-visual-room-810-412-410.png");
+    set(*p,"lcab1_eightTen",0);set(*p,"lcab1_layout",6);room.refreshState();
     const float withoutSix=room.displayedScale(0);
     check(withoutSix>withSix*1.10f && room.displayedCabinetBounds(1).getWidth()>240.f,
         "room without an 6x10 still reserves the catalogue's unused tall-cabinet envelope");

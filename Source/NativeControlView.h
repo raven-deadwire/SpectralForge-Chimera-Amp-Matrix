@@ -1,5 +1,7 @@
 #pragma once
 #include "KnobInteraction.h"
+#include "PostHardwareLook.h"
+#include <optional>
 #include <juce_audio_utils/juce_audio_utils.h>
 
 // Opt-in head readout. Keep the editor and rotary geometry stable while hiding
@@ -65,6 +67,7 @@ public:
         // The attachment and our flags have already gone away by that point.
         slider.onDragStart=nullptr;slider.onDragEnd=nullptr;slider.onValueChange=nullptr;
         slider.onReadoutVisibility=nullptr;slider.canInteract=nullptr;
+        if(hardware){slider.setLookAndFeel(nullptr);choice.setLookAndFeel(nullptr);toggle.setLookAndFeel(nullptr);}
     }
     void finishInteraction(bool dismissEditor=true) {if(dragging && attachment)attachment->endGesture();dragging=false;if(dismissEditor)slider.cancelValueInteraction();else slider.endValueAdjustment();}
     void visibilityChanged() override {if(!isShowing())finishInteraction();}
@@ -103,7 +106,36 @@ public:
         choice.onChange=[this]{if(canEdit && !canEdit()){if(attachment)attachment->sendInitialUpdate();return;}if(activate)activate();if(attachment)attachment->setValueAsCompleteGesture((float)(choice.getSelectedId()-1));};
         toggle.onClick=[this]{if(canEdit && !canEdit()){if(attachment)attachment->sendInitialUpdate();return;}if(activate)activate();if(attachment)attachment->setValueAsCompleteGesture(toggle.getToggleState()?1.f:0.f);updateToggle();};
     }
+    void setHardware(juce::Colour text,int knobStyle,bool fader=false) {
+        if(!hardware) {
+            auto* look=&hardware.emplace().get();
+            slider.setLookAndFeel(look);choice.setLookAndFeel(look);toggle.setLookAndFeel(look);
+            slider.setTextBoxStyle(compact?juce::Slider::TextBoxRight:juce::Slider::TextBoxBelow,false,compact?56:78,18);
+            slider.setColour(juce::Slider::textBoxTextColourId,juce::Colour(0xffffeac1));
+            slider.setColour(juce::Slider::textBoxOutlineColourId,juce::Colour(0xff4b4b46));
+            slider.setInteractionReadout(!compact);
+            label.setBorderSize(juce::BorderSize<int>(0));label.setMinimumHorizontalScale(.55f);
+        }
+        for(juce::Component* c:std::array<juce::Component*,2>{&slider,&choice}) {
+            c->getProperties().set("knobStyle",knobStyle);c->getProperties().set("brightFace",text.getBrightness()<.55f);
+        }
+        if(fader!=(slider.getSliderStyle()==juce::Slider::LinearVertical)) {
+            if(fader)slider.setSliderStyle(juce::Slider::LinearVertical);
+            else spectralforge::ui::configureRotaryKnob(slider);
+        }
+        label.setColour(juce::Label::textColourId,text);
+        resized();repaint();
+    }
     void resized() override {
+        if(hardware) {
+            group.setVisible(false);
+            auto r=getLocalBounds().reduced(1,0);
+            const bool rackRow=compact && getHeight()>=75;
+            const int h=rackRow?17:juce::jlimit(12,16,getHeight()/4);
+            label.setFont(juce::FontOptions(compact?(rackRow?12.f:11.f):juce::jlimit(10.f,13.f,float(getHeight())*.16f),juce::Font::bold));
+            label.setBounds(r.removeFromTop(h));
+            slider.setBounds(r);choice.setBounds(r.reduced(2,0));toggle.setBounds(r.reduced(2,0));return;
+        }
         if(compact) {
             group.setVisible(false);label.setBounds(2,0,getWidth()-4,17);
             slider.setBounds(2,17,getWidth()-4,getHeight()-18);
@@ -124,6 +156,7 @@ public:
         slider.updateText();
     }
 private:
+    std::optional<juce::SharedResourcePointer<spectralforge::postHardware::Look>> hardware;
     int type{};bool dragging{},compact{};juce::StringArray labels;
     std::unique_ptr<juce::ParameterAttachment> attachment;
     void updateToggle(){toggle.setButtonText(labels.size()>1?labels[toggle.getToggleState()?1:0]:toggle.getToggleState()?"ON":"OFF");}

@@ -1,5 +1,6 @@
 #include "EditorSurface.h"
 #pragma once
+#include "AmpDisplayNames.h"
 #include "PluginEditor.h"
 #include "PublicNameTests.h"
 #include "RigViewTestHelpers.h"
@@ -85,11 +86,11 @@ inline void run(const juce::File& directory) {
     require(canvas!=nullptr,"Correction UI editor surface missing");
     clickTab(*canvas,"PRE");
     auto* board=canvas->findChildWithID("universalPedalBoard");
-    require(board && board->isVisible(),"Fresh PRE page does not expose the five-pedal board");
-    for(int position=0;position<5;++position) {
+    require(editor.isStudio() && board && board->isVisible(),"Fresh PRE page does not expose the Studio pedalboard");
+    for(int position=0;position<spectralforge::pedalBoardCapacity;++position) {
         auto* model=dynamic_cast<juce::ComboBox*>(board->findChildWithID("boardModelAt"+juce::String(position)));
         require(model && model->isVisible() && board->getLocalBounds().contains(model->getBounds()),
-                "Fresh PRE page does not display five accessible model selectors");
+                "Fresh PRE page does not display ten accessible model selectors");
     }
     for(const auto* id:{"compmodel","filtermodel","fuzzmodel","boostmodel","drivemodel"}) {
         auto* legacy=canvas->findChildWithID(id);
@@ -108,19 +109,19 @@ inline void run(const juce::File& directory) {
     processor.setStateInformation(bytes.getData(),int(bytes.getSize()));settle(120);
     for(const auto* id:{"legacyPreControls","boardEnabled"})
         if(auto* obsolete=find(*canvas,id))require(!obsolete->isVisible(),"Recalled PRE still exposes an obsolete engine-switch/Legacy UI");
-    for(int position=0;position<5;++position) {
+    for(int position=0;position<spectralforge::pedalBoardCapacity;++position) {
         auto* model=dynamic_cast<juce::ComboBox*>(board->findChildWithID("boardModelAt"+juce::String(position)));
         require(model && model->isVisible() && model->isEnabled(),
-                "Recalled project does not expose directly editable five-slot pedal selectors");
+                "Recalled project does not expose directly editable pedal selectors");
     }
     snapshot(editor,directory,"Correction-recalled-PRE");
 
     // Use an empty new board and bypass optional global processing so these
     // renders measure the selected amplifier's actual processor routing.
-    for(int owner=0;owner<5;++owner)processor.setPedalModel(owner,0);
+    for(int owner=0;owner<spectralforge::pedalBoardCapacity;++owner)processor.setPedalModel(owner,0);
     settle(120);
     require(processor.pedalBoardState().enabled,"Editing the visible board did not activate its audio path");
-    for(int position=0;position<5;++position)
+    for(int position=0;position<spectralforge::pedalBoardCapacity;++position)
         require(board->findChildWithID("boardModelAt"+juce::String(position))->isEnabled(),
                 "Pedal selectors became disabled after direct editing");
     set(processor,"gateon",0);set(processor,"mode",0);
@@ -139,7 +140,7 @@ inline void run(const juce::File& directory) {
         require(amp.selectMenuResult(model+1),"New amplifier cannot be selected in the product editor");settle();
         require(processor.selectedAmpModel(0)==model && amp.getSelectedId()==model+1,
                 "New amplifier menu selection did not reach the actual AudioProcessor");
-        require(amp.getText()==spectralforge::ampInfo(model).name,"Selected amplifier field uses a reference name");
+        require(amp.getText()==juce::String::fromUTF8(spectralforge::ampDisplayName(model)),"Selected amplifier field uses a reference name");
         require(!amp.getTooltip().containsIgnoreCase(spectralforge::ampInfo(model).reference),
                 "Selected amplifier tooltip reveals its original reference name");
         auto output=render(processor);
@@ -186,7 +187,7 @@ inline void run(const juce::File& directory) {
         require(selector(*canvas,lane).getSelectedId()==models[(size_t)lane]+1,"Matrix lane selector did not retain its model");
     }
     snapshot(editor,directory,"Correction-three-extended-lanes");
-    std::cout<<"PASS correction UI: directly editable five-slot PRE after fresh/old recall, alias-only amp menus with sound-description captions, "
+    std::cout<<"PASS correction UI: directly editable PRE after fresh/old recall, alias-only amp menus with sound-description captions, "
                "8 editor-to-audio DSP selections, native channel callbacks and isolated Matrix lane selectors; "
                "minimum RMS-matched processor residual "<<smallestResidual<<"\n";
 }

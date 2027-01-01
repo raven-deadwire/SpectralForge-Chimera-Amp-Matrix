@@ -1,4 +1,5 @@
 #pragma once
+#include "AmpDisplayNames.h"
 #include "AmpNativeCatalog.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -48,7 +49,7 @@ constexpr int metroCleanTT800ParameterCount() noexcept {
     return count*ampNativeContextCount;
 }
 inline juce::String metroCleanParameterName(int context,const AmpNativeControl& control) {
-    return juce::String(ampNativeContextNames[context])+" native "+juce::String::fromUTF8(ampInfo(metroCleanAmpModel).name)+" "
+    return juce::String(ampNativeContextNames[context])+" native "+juce::String::fromUTF8(ampDisplayName(metroCleanAmpModel))+" "
         +juce::String::fromUTF8(control.group)+" "+juce::String::fromUTF8(control.label);
 }
 inline void addAmpNativeParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
@@ -63,7 +64,7 @@ inline void addAmpNativeParameters(juce::AudioProcessorValueTreeState::Parameter
         // Freeze the released six-context ordering. New models must be added
         // AFTER the complete released layout (including POST), not here.
         for(int model=0;model<releasedNativeAmpModelCount;++model) {
-            const auto& panel=ampNativePanel(model);const auto name=prefix+juce::String::fromUTF8(ampInfo(model).name)+" ";
+            const auto& panel=ampNativePanel(model);const auto name=prefix+juce::String::fromUTF8(ampDisplayName(model))+" ";
             // Fixed raw reserved range does not renormalize host data when a
             // panel revision gains another channel or an input route.
             layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{ampNativeChannelID(context,model),1},name+"channel",0,15,panel.defaultChannel,structural));
@@ -111,7 +112,7 @@ inline void appendNewAmpNativeParameters(juce::AudioProcessorValueTreeState::Par
         for(int context=0;context<ampNativeContextCount;++context) {
             const int version=versionHint>0?versionHint:model>=firstOriginalAmpModel?3:1;
             const auto& panel=ampNativePanel(model);
-            const auto name=juce::String(ampNativeContextNames[context])+" native "+juce::String::fromUTF8(ampInfo(model).name)+" ";
+            const auto name=juce::String(ampNativeContextNames[context])+" native "+juce::String::fromUTF8(ampDisplayName(model))+" ";
             layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{ampNativeChannelID(context,model),version},name+"channel",0,15,panel.defaultChannel,structural));
             layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID{ampNativeRouteID(context,model),version},name+"input route",0,15,0,structural));
             for(size_t c=0;c<panel.controls.size();++c) {

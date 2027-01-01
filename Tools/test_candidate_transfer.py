@@ -81,14 +81,14 @@ def fixture(kind: str, size: int):
 
 
 class CandidateTransferTests(unittest.TestCase):
-    def test_both_streams_reconstruct_past_old_limits_and_at_sixteen_parts(self):
+    def test_both_streams_reconstruct_past_old_limits_and_at_twenty_parts(self):
         # A scaled chunk exercises the same production boundaries cheaply:
         # retain older packages, cross 160 MiB, preserve numeric part order past
-        # part9, and reconstruct the exact 320 MiB ceiling without truncation.
+        # part9, and reconstruct the exact 400 MiB ceiling without truncation.
         for kind in ("installer", "portable"):
             for size, count in ((CHUNK * 4 + 19, 5), (CHUNK * 8, 8),
                                 (CHUNK * 8 + 19, 9), (CHUNK * 9 + 19, 10),
-                                (CHUNK * 16, 16)):
+                                (CHUNK * 16 + 19, 17), (CHUNK * 20, 20)):
                 with self.subTest(kind=kind, parts=count), fixture(kind, size) as f:
                     f.invoke()
                     metadata = f.output / "metadata"
@@ -117,10 +117,10 @@ class CandidateTransferTests(unittest.TestCase):
                     else:
                         self.assertEqual(json.loads((metadata / "build-manifest.json").read_text()), f.original_manifest)
 
-    def test_both_streams_reject_seventeenth_part_before_output(self):
+    def test_both_streams_reject_twenty_first_part_before_output(self):
         for kind in ("installer", "portable"):
-            with self.subTest(kind=kind), fixture(kind, CHUNK * 16 + 1) as f:
-                with self.assertRaisesRegex(RuntimeError, "1..16 transfer artifacts"):
+            with self.subTest(kind=kind), fixture(kind, CHUNK * 20 + 1) as f:
+                with self.assertRaisesRegex(RuntimeError, "1..20 transfer artifacts"):
                     f.invoke()
                 self.assertFalse(f.output.exists())
 
@@ -143,7 +143,7 @@ class CandidateTransferTests(unittest.TestCase):
 
     def test_workflow_uploads_every_bounded_part_after_security_gate(self):
         self.assertEqual(installer.TRANSFER_PART_BYTES, 20 * 1024 * 1024)
-        self.assertEqual(installer.TRANSFER_MAX_PARTS, 16)
+        self.assertEqual(installer.TRANSFER_MAX_PARTS, 20)
         workflow = (ROOT / ".github/workflows/update-candidate.yml").read_text(encoding="utf-8")
         seen = {"installer": [], "candidate": []}
         for block in re.split(r"(?m)^      - ", workflow):
@@ -162,7 +162,7 @@ class CandidateTransferTests(unittest.TestCase):
             if number > 1:
                 self.assertIn(f"if: success() && hashFiles('{path}') != ''", block)
         for stream, numbers in seen.items():
-            self.assertEqual(numbers, list(range(1, 17)), stream)
+            self.assertEqual(numbers, list(range(1, 21)), stream)
         self.assertLess(workflow.index("run: python Tools/test_candidate_transfer.py"), workflow.index("- name: Configure"))
         scan = workflow.index("- name: Scan candidate Setup with Microsoft Defender")
         split = workflow.index("- name: Prepare verified Setup transfer parts")

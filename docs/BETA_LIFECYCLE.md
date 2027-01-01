@@ -1,6 +1,16 @@
 # Beta lifecycle — published policy and SETTINGS development
 
-## Current public baseline (2026-10-18 KST)
+## Studio preview on this branch (2026-12-31 KST)
+
+The approved preview deadline is **2027-12-31 23:59:00 KST**,
+`2027-12-31T14:59:00Z` (Unix `1830265140`, inclusive). The 14-day warning
+starts on 2027-12-17 at 23:59 KST. Running instances retain audio until
+closed. Newly opened expired instances preserve state with output muted.
+The installed build ID distinguishes this preview from the published
+1.7.0-beta.1 binaries, which retain their August deadline. The extension
+applies to new builds of this branch. Publication requires a separate decision.
+
+## Historical public baseline (2026-10-18 KST)
 
 [v1.3.2-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.3.2-beta.1)
 was published on 2026-10-18 at 01:51:47 KST. Its product source is
@@ -25,11 +35,11 @@ release assets and historical evidence remain immutable. This branch adds a
 countdown and documentation corrections for review; it is not a newly published
 release and has no new release approval.
 
-## Approved next version: 1.7.0-beta.1 (2026-12-05 KST)
+## Published 1.7.0-beta.1 (2026-12-05 KST)
 Asked whether the next beta takes the conditions of 1.6.0-beta.1, with its
 expiry 2027-08-31 named in the question, the owner chose the same
 ("1.6.0-beta.1과 동일"): **2027-08-31 23:59 KST**. `VERSION` (1.7.0) and
-`Validation/beta-lifecycle-policy.json` now name 1.7.0-beta.1;
+`Validation/beta-lifecycle-policy.json` named 1.7.0-beta.1 at that tag.
 `RELEASE_CHANNEL` stays beta.1. The tester secret is unchanged, so issued
 tester codes keep lifting the expiry.
 

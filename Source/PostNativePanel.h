@@ -7,6 +7,9 @@
 #include "HardwareArtwork.h"
 #include "UIRefresh.h"
 #include "DynamicsSpectrumPanel.h"
+#include "PostRackSurface.h"
+#include "PostRackHeader.h"
+#include "PostOutboardSurface.h"
 
 class PostNativePanel final : public juce::Component {
 public:
@@ -16,7 +19,9 @@ public:
         setComponentID("postNativePanel"+juce::String(section)+spectralforge::postSlotSuffix(slot));
         for(auto* label:{&title,&reference,&meterLabel,&sourceStatus}) {addAndMakeVisible(*label);label->setColour(juce::Label::textColourId,juce::Colour(0xffe1dbce));}
         sourceStatus.setComponentID("postCompressorStatus");sourceStatus.setFont(juce::FontOptions(10.5f));sourceStatus.setVisible(detailed && section==0 && slot==0);
-        title.setFont(juce::FontOptions(detailed?11.f:15.f,juce::Font::bold));reference.setFont(juce::FontOptions(10.5f));meterLabel.setFont(juce::FontOptions(detailed?11.f:9.f));
+        title.setFont(juce::FontOptions(detailed?11.f:15.f,juce::Font::bold));
+        reference.setFont(juce::FontOptions(detailed?10.5f:11.5f));
+        meterLabel.setFont(detailed?juce::FontOptions(11.f):juce::FontOptions(11.5f,juce::Font::bold));
         reference.setComponentID("postNativeReference"+juce::String(section)+suffix());reference.setMinimumHorizontalScale(1.f);
         title.setText(juce::String(section==0?"BUS COMPRESSOR":section==1?"PREAMPLIFIER":"EQUALIZER")+spectralforge::postSlotNumber(slot),juce::dontSendNotification);
         addAndMakeVisible(model);addAndMakeVisible(bypass);addAndMakeVisible(viewport);addAndMakeVisible(expand);
@@ -36,6 +41,17 @@ public:
         bypass.onClick=[this]{processor.activateNativePost(section,slot);if(bypassAttachment)bypassAttachment->setValueAsCompleteGesture(bypass.getToggleState()?1.f:0.f);updateBypass();};
         viewport.setComponentID("postNativeViewport"+juce::String(section)+suffix());content.setComponentID("postNativeControls"+juce::String(section)+suffix());
         viewport.setViewedComponent(&content,false);viewport.setScrollBarsShown(true,false);viewport.setScrollBarThickness(9);
+        meterLabel.setJustificationType(juce::Justification::centred);
+        meterLabel.setBorderSize(juce::BorderSize<int>(0));
+        if(!detailed) {
+            meterLabel.toFront(false);
+            meterLabel.setInterceptsMouseClicks(false,false);
+        }
+        if(detailed) {
+            content.addAndMakeVisible(meterLabel);
+            meterLabel.setColour(juce::Label::textColourId,juce::Colour(0xffffdea6));
+            meterLabel.setColour(juce::Label::backgroundColourId,juce::Colour(0xff141617));
+        }
         if(detailed && section==0 && slot==0) {   // the spectrum analyses slot 1 only
             spectrum=std::make_unique<spectralforge::DynamicsSpectrumPanel>(processor.dynamicsAnalysis(),processor.eqCaptureBoundary());
             spectrum->setComponentID("postCompressorSpectrum");spectrum->setStage(spectralforge::DynamicsStage::postCompressor);
@@ -55,7 +71,7 @@ public:
         // Navigation only. Attachments initialise without enabling native POST
         // or sending parameter gestures; actual control edits retain activation.
         refresh();auto* full=new PostNativePanel(processor,section,true,slot);
-        full->setLookAndFeel(&getLookAndFeel());full->setSize(section==0?1000:920,section==0?670:480);full->refresh();
+        full->setLookAndFeel(&getLookAndFeel());full->setSize(1000,section==0 && slot==0?762:500);full->refresh();
         juce::DialogWindow::LaunchOptions options;options.content.setOwned(full);
         options.dialogTitle=title.getText()+" / "+juce::String::fromUTF8(spectralforge::postNativeModel(section,selectedModel()).name);
         options.dialogBackgroundColour=juce::Colour(0xff171b1b);options.useNativeTitleBar=true;
@@ -102,15 +118,24 @@ public:
                 control->slider.setTextValueSuffix(" dB");control->activate=[this]{processor.activateNativePost(section,slot);};content.addAndMakeVisible(*control);controls.push_back(std::move(control));
             }
             const auto front=frontControls();
-            const auto hardware=spectralforge::art::rackStyle(section+7,currentModel);
-            const auto labelInk=hardware.brightFace?juce::Colour(0xff26312c):juce::Colour(0xffe1dbce);
+            const auto face=spectralforge::outboard::layout(section,currentModel);
+            if(detailed)content.select(section,currentModel);
             for(size_t i=0;i<controls.size();++i) {
-                auto& control=*controls[i];control.setCompact(!detailed);
+                auto& control=*controls[i];
+                const bool trim=int(i)>=spec.controlCount;
+                control.setCompact(!detailed || trim);
+                control.setHardware(detailed && trim?juce::Colour(0xfff2ebdc):face.ink,trim?3:face.styles[i]);
                 control.setVisible(detailed || (std::find(front.begin(),front.end(),(int)i)!=front.end()));
                 if(!detailed) {
-                    control.label.setColour(juce::Label::textColourId,labelInk);control.label.setColour(juce::Label::backgroundColourId,hardware.brightFace?juce::Colour(0xffeae5d9).withAlpha(.9f):juce::Colour(0xff0d1010).withAlpha(.88f));
-                    control.slider.getProperties().set("brightFace",hardware.brightFace);
-                    if(section==2 && currentModel==2 && i<9){const auto id=juce::String(spec.controls[i].id);if(id.startsWith("lf_") || id.startsWith("hf_"))control.label.setText((id.startsWith("lf_")?"LOW ":"HIGH ")+juce::String::fromUTF8(spec.controls[i].label),juce::dontSendNotification);}
+                    if(section==1 && currentModel==2 && (i==1 || i==9))
+                        control.label.setText(i==1?"MIC GAIN":"INST GAIN",juce::dontSendNotification);
+                    if(section==2 && currentModel==2 && !trim) {
+                        const auto label=juce::String::fromUTF8(spec.controls[i].label);
+                        if(label=="BOOST" || label=="ATTEN") {
+                            const bool low=juce::String(spec.controls[i].id).startsWith("lf_");
+                            control.label.setText((low?"LOW ":"HIGH ")+label,juce::dontSendNotification);
+                        }
+                    }
                 }
             }
             if(spectrum)spectrum->sourceChanged();
@@ -128,6 +153,7 @@ public:
             }
         }
         if(section==0 && !nativeActive) {
+            updateNeedle(-1.f);
             const juce::String inactive=detailed?"SOURCE INACTIVE":"INACTIVE";
             if(meterText.update(inactive))meterLabel.setText(inactive,juce::dontSendNotification);
             if(meterUnit.update("inactive"))meterLabel.setTooltip("Stored native compressor controls; the native source is inactive.");
@@ -138,52 +164,90 @@ public:
         if(section==0){label="GR ";unit=" dB";
             if(currentModel==1){const int mode=meterChoice(6);meterOff=mode==3;if(mode==1 || mode==2){label=mode==1?"+4 ":"+8 ";unit=" VU";}}
             if(currentModel==2){const int mode=meterChoice(3);if(mode!=1){label=mode==0?"+4 ":"+10 ";unit=" VU";}}
+            if(currentModel==3 && meterChoice(9)!=1){label=meterChoice(9)==0?"IN ":"OUT ";unit=" dBFS";}
         }else if(section==1 && currentModel==2)label=meterChoice(11)?"POST ":"INPUT ";
-        const auto caption=meterOff?juce::String("METER OFF"):label+juce::String(processor.postNativeMeter(section,slot),1)+unit;
+        const float reading=processor.postNativeMeter(section,slot);
+        const auto caption=meterOff?juce::String("METER OFF"):label+juce::String(reading,1)+unit;
+        // The arc is a relative indicator. The adjacent readout carries units.
+        const float needle=unit==" VU"?(reading+20.f)/23.f:unit==" dB"?(reading+20.f)/20.f:(reading+60.f)/60.f;
+        updateNeedle(meterOff || !std::isfinite(reading)?-1.f:juce::jlimit(0.f,1.f,needle));
         if(meterText.update(caption))meterLabel.setText(caption,juce::dontSendNotification);
         if(meterUnit.update(unit))meterLabel.setTooltip(unit==" VU"?"Digital VU reference: +4 dBu = -18 dBFS. Hardware meter calibration is not reproduced.":"Live processor meter");
     }
     void paint(juce::Graphics& g) override {
         if(!detailed) {
             g.setColour(juce::Colour(0xff171b1b).withAlpha(.9f));g.fillRoundedRectangle(getLocalBounds().toFloat(),4);
-            spectralforge::art::compactRack(g,{276,0,(float)getWidth()-276,64},section+7,selectedModel());
-            g.setColour(juce::Colour(0xffc4a678));g.fillRect(8,8,2,46);
-            g.setColour(bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));g.fillEllipse(16,26,5,5);
-            spectralforge::art::rackPhysicalMeter(g,spectralforge::art::compactRackMeterWindow(276.f,0.f));
+            constexpr int x=spectralforge::postHardware::faceX;
+            spectralforge::postHardware::rack(g,{x,0,float(getWidth()-x),spectralforge::postHardware::stripHeight},section+7,selectedModel(),compactNeedle);
+            spectralforge::postHardware::paintRackStatus(g,juce::Colour(0xffc4a678),
+                bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));
             return;
         }
         g.setColour(juce::Colour(0xff171b1b));g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
-        spectralforge::art::rack(g,{0,0,(float)getWidth(),79},section+7,selectedModel());
-        spectralforge::art::rackDetailShade(g,float(getWidth()),section+7,selectedModel(),.88f);
+        g.setGradientFill({juce::Colour(0xff292c2e),0,0,juce::Colour(0xff151719),0,80,false});
+        g.fillRect(0,0,getWidth(),80);
+        g.setColour(juce::Colour(0xffc5a576));g.fillRect(8,11,2,54);
         g.setColour(juce::Colour(0xff3a3a34));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
     }
     void resized() override {
         if(!detailed) {
-            // The title leaves x 146-212 to the editor's slot 1-4 switch.
-            title.setBounds(28,2,116,19);model.setBounds(28,23,182,24);reference.setBounds(28,47,182,15);
-            bypass.setBounds(221,13,43,25);expand.setBounds(221,42,43,19);
-            const auto meterBox=spectralforge::art::compactRackMeterWindow(276.f,0.f);
-            meterLabel.setBounds(meterBox.toNearestInt().reduced(2,4));
-            viewport.setBounds(438,1,getWidth()-448,62);viewport.setScrollBarsShown(false,false);
-            const auto front=frontControls();const int cell=viewport.getWidth()/juce::jmax(1,(int)front.size());
-            for(size_t i=0;i<front.size();++i)if(juce::isPositiveAndBelow(front[i],(int)controls.size()))controls[(size_t)front[i]]->setBounds((int)i*cell,0,cell-6,62);
-            content.setSize(viewport.getWidth(),62);return;
+            spectralforge::postHardware::layoutRackHeader(title,model,reference,bypass,expand);
+            constexpr int x=spectralforge::postHardware::faceX;
+            const auto strip=spectralforge::postHardware::stripFor(section+7,selectedModel());
+            meterLabel.setBounds(strip.readout().translated(x,0));
+            meterLabel.setColour(juce::Label::textColourId,spectralforge::postHardware::stripMeter::phosphor(strip.instrument));
+            viewport.setBounds(x,0,getWidth()-x,spectralforge::postHardware::stripHeight);viewport.setScrollBarsShown(false,false);
+            auto front=frontControls();
+            const auto face=spectralforge::outboard::layout(section,selectedModel());
+            const int n=spectralforge::postNativeModel(section,selectedModel()).controlCount;
+            const auto key=[&](int i){return i<n?face.controls[size_t(i)].getCentreX():960+i;};
+            std::stable_sort(front.begin(),front.end(),[&](int a,int b){return key(a)<key(b);});
+            jassert(int(front.size())==strip.count);
+            for(size_t i=0;i<front.size() && i<strip.cells.size();++i)
+                if(juce::isPositiveAndBelow(front[i],(int)controls.size()))
+                    controls[size_t(front[i])]->setBounds(strip.cells[i]);
+            content.setSize(viewport.getWidth(),viewport.getHeight());return;
         }
         title.setBounds(18,8,220,16);model.setBounds(18,26,juce::jmin(310,getWidth()-210),26);
-        sourceStatus.setBounds(350,8,430,16);
-        reference.setBounds(18,54,getWidth()-36,18);bypass.setBounds(getWidth()-105,22,87,28);meterLabel.setBounds(getWidth()-305,25,190,24);
+        sourceStatus.setBounds(350,28,juce::jmax(0,getWidth()-465),16);
+        reference.setBounds(18,54,getWidth()-36,18);bypass.setBounds(getWidth()-105,22,87,28);
         // Native windows can be constrained by the display at 125/150% UI
         // scale. Reserve a complete control row before sizing the spectrum.
         // Keep at least 120 px of plot area (91 px are analyzer chrome).
-        const int spectrumHeight=juce::jlimit(211,252,getHeight()-84-10-100-8);
-        const int controlsTop=section==0?84+spectrumHeight+10:84;
-        if(spectrum)spectrum->setBounds(8,84,getWidth()-16,spectrumHeight);
-        viewport.setBounds(8,controlsTop,getWidth()-16,getHeight()-controlsTop-8);
-        const int available=juce::jmax(200,viewport.getWidth()-11),columns=juce::jmax(3,available/130),cell=available/columns;
-        for(size_t i=0;i<controls.size();++i)controls[i]->setBounds(((int)i%columns)*cell,((int)i/columns)*103,cell-4,100);
-        content.setSize(available,juce::jmax(viewport.getHeight(),(((int)controls.size()+columns-1)/columns)*103));
+        int row=100;
+        if(spectrum && !controls.empty()) {
+            using Surface=spectralforge::outboard::Surface;
+            const double scale=juce::jmin(1.,double(getWidth()-26)/Surface::width);
+            int tallest=60;
+            for(int i=0;i<int(controls.size())-2;++i)tallest=juce::jmax(tallest,content.face.controls[size_t(i)].getHeight());
+            row=int(std::ceil(tallest*scale))+2;   // edges round outwards
+        }
+        // The smallest windows give up spare margins before a control row.
+        const bool tight=getHeight()<84+211+10+row+8;
+        const int top=tight?74:84,gap=tight?4:10,bottom=tight?2:8;
+        const int spectrumHeight=juce::jlimit(211,252,getHeight()-top-gap-row-bottom);
+        const int controlsTop=spectrum?top+spectrumHeight+gap:84;
+        if(spectrum)spectrum->setBounds(8,top,getWidth()-16,spectrumHeight);
+        viewport.setBounds(8,controlsTop,getWidth()-16,getHeight()-controlsTop-(spectrum?bottom:8));
+        if(!controls.empty()) {
+            using Surface=spectralforge::outboard::Surface;
+            const int limit=juce::jmin(Surface::width,juce::jmax(200,viewport.getWidth()-10));
+            const int available=viewport.getHeight()>=Surface::height?viewport.getWidth():limit;
+            const int h=juce::roundToInt(std::ceil(double(Surface::height)*juce::jmin(1.,double(available)/Surface::width)));
+            content.setSize(available,h);
+            const int n=int(controls.size())-2;
+            for(int i=0;i<n+2;++i)controls[size_t(i)]->setBounds(content.control(i,n));
+            meterLabel.setBounds(content.box(content.face.meter));
+        }
     }
 private:
+    float compactNeedle=-1.f;
+    void updateNeedle(float value) {
+        if(detailed){content.updateNeedle(value);return;}
+        if(juce::approximatelyEqual(compactNeedle,value))return;
+        compactNeedle=value;
+        repaint(spectralforge::postHardware::meter(spectralforge::postHardware::faceX,0,section+7,selectedModel()));
+    }
     spectralforge::ui::Changed<int> refreshKey;
     spectralforge::ui::Changed<int> sourceNativeKey;
     spectralforge::ui::Changed<juce::String> meterText,meterUnit;
@@ -193,7 +257,7 @@ private:
     juce::String suffix() const {return spectralforge::postSlotSuffix(slot);}StableAmpComboBox model;juce::TextButton bypass,expand;
     juce::Component::SafePointer<juce::DialogWindow> dialog;
     std::unique_ptr<spectralforge::DynamicsSpectrumPanel> spectrum;
-    juce::Label title,reference,meterLabel,sourceStatus;juce::Viewport viewport;juce::Component content;
+    juce::Label title,reference,meterLabel,sourceStatus;juce::Viewport viewport;spectralforge::outboard::Surface content;
     std::unique_ptr<juce::ParameterAttachment> bypassAttachment;std::vector<std::unique_ptr<NativeControlView>> controls;
     std::vector<int> frontControls() const {
         // 1.7 expansion models (3-5): the controls each panel leads with.
@@ -205,7 +269,9 @@ private:
             return expansion[size_t(juce::jlimit(0,2,section))][size_t(selectedModel()-spectralforge::postNativeReleasedModelsPerSection)];
         if(section==0){if(selectedModel()==0)return {0,2,3,4,1};if(selectedModel()==1)return {0,1,2,3,5};return {1,0,2,3};}
         if(section==1){if(selectedModel()==0)return {0,1,2,3};if(selectedModel()==1)return {0,1,2,3,8};return {0,1,3,9,13};}
-        if(selectedModel()==0)return {9,6,3,0,15};if(selectedModel()==1)return {3,1,0,5,8};return {0,1,2,4,6};
+        if(selectedModel()==0)return {9,6,3,0,15};
+        if(selectedModel()==1)return {3,1,0,5,8};
+        return {0,1,2,4,6};
     }
     void updateBypass(){bypass.setButtonText(detailed?(bypass.getToggleState()?"BYPASSED":"ACTIVE"):(bypass.getToggleState()?"OFF":"ON"));repaint();}
 };

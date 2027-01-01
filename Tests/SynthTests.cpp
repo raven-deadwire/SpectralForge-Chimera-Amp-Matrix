@@ -5,6 +5,7 @@
 // off contract, allocation, patches and the SYNTH page.
 #include <juce_dsp/juce_dsp.h>
 #include "PluginProcessor.h"
+#include "ParameterLayoutChecks.h"
 #include "SynthLayer.h"
 #include "SynthPage.h"
 #include <set>
@@ -1232,6 +1233,39 @@ void processorInsertsAndPage() {
     for(const auto* id:{"synthOn","synthSource","synthInsert","synthOscAWave","synthCutoff","synthAmpAttack","synthLfo1Shape","synthMod1Source","synthMod1Amount","synthLevel"})
         require(page.control(id)!=nullptr,std::string("SYNTH page control missing: ")+id);
     require(writes.changes.empty(),"Opening the SYNTH page wrote a parameter");
+    {
+        auto* button=dynamic_cast<juce::Button*>(page.control("synthEasyView"));
+        require(button && button->isVisible() && !page.isEasyMode(),"Full synth editor lacks EASY");
+        const auto shown=[&](const char* id){
+            auto* c=page.control(id);if(!c)return false;
+            for(;c && c!=&page;c=c->getParentComponent())if(!c->isVisible())return false;
+            return c==&page;
+        };
+        page.showEffects(true);
+        const auto before=raw("synthLevel");writes.gestures=0;writes.changes.clear();
+        button->onClick();
+        require(page.isEasyMode() && writes.changes.empty() && writes.gestures==0,"EASY mode changed synth settings");
+        for(auto* id:{"synthOn","synthPresetList","synthPresetSearch","synthPresetUndo","synthFilterCurve","synthAmpRelease",
+                      "synthCharacter","synthCutoff","synthLevel","synthOctave","synthSource","synthInsert","synthOutput","synthEasyView"})
+            require(shown(id),std::string("Easy synth control missing: ")+id);
+        require(!shown("synthFxDelayOn") && !shown("synthOscAWave") && !shown("synthModAdd"),"FULL synth controls cover EASY");
+        std::vector<juce::Rectangle<int>> areas;
+        for(auto* c:page.getChildren())if(c->isVisible()){
+            const auto r=c->getBounds();
+            require(!r.isEmpty() && page.getLocalBounds().contains(r),"EASY control outside synth page");
+            for(auto area:areas)require(!r.intersects(area),"EASY synth controls overlap");
+            areas.push_back(r);
+        }
+        auto* level=dynamic_cast<juce::Slider*>(page.control("synthLevel"));
+        require(level!=nullptr,"No EASY master level");
+        level->setValue(-12.,juce::sendNotificationSync);
+        require(std::abs(raw("synthLevel")+12.f)<.01f,"EASY master control is not attached");
+        writes.gestures=0;writes.changes.clear();button->onClick();
+        require(!page.isEasyMode() && page.effectsShown() && shown("synthFxDelayOn") && !shown("synthPresetList")
+                && writes.gestures==0 && writes.changes.empty() && std::abs(raw("synthLevel")+12.f)<.01f,"FULL did not restore its rack cleanly");
+        level->setValue(before,juce::sendNotificationSync);page.showEffects(false);
+        writes.gestures=0;writes.changes.clear();
+    }
     auto& curve=page.filterCurve();
     const auto drag=[&](juce::Component& c,juce::Point<float> from,juce::Point<float> to){
         const auto source=juce::Desktop::getInstance().getMainMouseSource();const auto now=juce::Time::getCurrentTime();
@@ -1269,7 +1303,7 @@ void processorInsertsAndPage() {
     writes.changes.clear();page.applyPatch(3);
     require(juce::roundToInt(raw("synthType"))==synthImpact && raw("synthOscBMode")<.5f && writes.changes.count(index("synthOscBRoot"))==0,"Mimir Impact patch: type, mode or kept root wrong");
     // Wavetable controls (docs/SYNTH_WAVETABLE.md): nine parameters at version hint 38, appended last.
-    {int count=0;const int total=(p->getParameters().size()-spectralforge::expansionAmpParameterCount())-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
+    {int count=0;const int total=parameterLayoutTests::countThroughV53(*p)-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
      for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==synthWavetableParameterVersion){
         require(with->getParameterIndex()>=total-(synthOscCount*synthWavetableParametersPerOsc+synthFiltersParameterCount+synthSequencerParameterCount+synthEffectsParameterCount) && with->paramID.startsWith("synthOsc"),"A wavetable parameter is not in the last bank");++count;}
      require(count==synthOscCount*synthWavetableParametersPerOsc && raw("synthOscATable")==0 && raw("synthOscAWarp")==0 && raw("synthOscAWarpAmount")==0,"Wavetable bank size or defaults wrong");
@@ -1353,7 +1387,7 @@ void processorInsertsAndPage() {
      require(page.control("synthMacro1")->isVisible() && page.control("synthMacro4")->isVisible() && !page.control("synthSeqGraph")->isVisible(),"MACRO does not show the macros");
      auto* macro=dynamic_cast<juce::Slider*>(page.control("synthMacro2"));require(macro!=nullptr && macro->getTextFromValue(35.0)=="MACRO 2   35 %" && macro->getHeight()>=16,"A macro bar is unnamed or too small");
      static_cast<juce::Button*>(page.control("synthModTabLFO"))->triggerClick();pumpNow();require(page.control("synthLfo2Sync")->isVisible(),"LFO does not come back");
-     int count=0;const int total=(p->getParameters().size()-spectralforge::expansionAmpParameterCount())-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
+     int count=0;const int total=parameterLayoutTests::countThroughV53(*p)-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
      for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==synthSequencerParameterVersion){require(with->getParameterIndex()>=total-synthSequencerParameterCount-synthEffectsParameterCount && with->getParameterIndex()<total-synthEffectsParameterCount,"A sequencer parameter is not in its bank");++count;}
      require(count==synthSequencerParameterCount && synthSequencerParameterCount==48,"Sequencer bank size wrong");
      auto put=[&](const juce::String& pid,float v){auto* q=p->parameters().getParameter(pid);q->setValueNotifyingHost(q->convertTo0to1(v));};for(int k=0;k<synthSeqMaxSteps;++k)put(synthSeqStepID(k),0);}
@@ -1460,7 +1494,7 @@ void processorInsertsAndPage() {
       page.applyPatch(0);page.resized();require(order()==0 && x("synthFxChorusOn")<x("synthFxPhaserOn"),"Init does not return the rack to its first order");}
      view->triggerClick();pumpNow();
      require(!page.effectsShown() && shown("synthAmpAttack") && shown("synthSubOn") && shown("synthModAdd") && shown("synthLfo1Rate") && !shown("synthSeqGraph") && !shown("synthFxChorusOn") && !shown("synthFxEqHigh"),"FX off does not bring the envelopes, LFOs and matrix back");
-     int count=0;const int total=(p->getParameters().size()-spectralforge::expansionAmpParameterCount())-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
+     int count=0;const int total=parameterLayoutTests::countThroughV53(*p)-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
      for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==synthEffectsParameterVersion){
         require(with->getParameterIndex()==total-synthEffectsParameterCount+count && with->paramID==ids[count] && parameter->isAutomatable(),"An effect parameter is not in the last bank, in order");++count;}
      require(count==synthEffectsParameterCount && synthEffectsParameterCount==22,"Effect bank size wrong");
@@ -1478,7 +1512,7 @@ void processorInsertsAndPage() {
      page.setPresetDirectory(dir);require(!dir.exists(),"Opening the page or pointing it at a folder created the preset folder");
      // Top bar: nothing overlaps, everything is on the page.
      {std::vector<std::pair<std::string,juce::Rectangle<int>>> bar;
-      for(const char* id:{"synthOn","synthType","synthCharacter","synthSource","synthInsert","synthPresetPrev","synthPreset","synthPresetNext","synthFxView","synthVoices","synthOctave"}){
+      for(const char* id:{"synthOn","synthType","synthCharacter","synthSource","synthInsert","synthPresetPrev","synthPreset","synthPresetNext","synthFxView","synthVoices","synthOctave","synthEasyView"}){
          auto* c=page.control(id);require(c!=nullptr && c->isVisible(),std::string("Top-bar control missing: ")+id);auto* top=c;while(top->getParentComponent()!=&page)top=top->getParentComponent();
          require(page.getLocalBounds().contains(top->getBounds()) && top->getBottom()<=28,std::string("Top-bar control off the bar: ")+id);
          for(const auto& [other,taken]:bar)require(!taken.intersects(top->getBounds()),std::string("Top-bar controls overlap: ")+id+" and "+other);
@@ -1715,7 +1749,7 @@ void processorInsertsAndPage() {
         if(presetDir!=juce::File()){page.setPresetDirectory(juce::File::createTempFile("none"));presetDir.deleteRecursively();}
     }
     // Filters and distortion (docs/SYNTH_FILTERS.md): thirteen parameters at version hint 39, appended last.
-    {int count=0;const int total=(p->getParameters().size()-spectralforge::expansionAmpParameterCount())-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
+    {int count=0;const int total=parameterLayoutTests::countThroughV53(*p)-synthOscCount-postReverbControlsParameterCount-(postReverbShapeParameterCount+postReverbAfterShapeParameterCount);   // the import switches (hint 42) and the POST reverb controls (hint 43) follow
      for(auto* parameter:p->getParameters())if(auto* with=dynamic_cast<juce::AudioProcessorParameterWithID*>(parameter))if(with->getVersionHint()==synthFiltersParameterVersion){
         require(with->getParameterIndex()>=total-synthFiltersParameterCount-synthSequencerParameterCount-synthEffectsParameterCount && with->getParameterIndex()<total-synthSequencerParameterCount-synthEffectsParameterCount && (with->paramID.startsWith("synthFilter")||with->paramID.startsWith("synthDist")),"A filter 2 / distortion parameter is not in the last bank");++count;}
      const auto initial=[&](const char* id){auto* q=p->parameters().getParameter(id);return q->convertFrom0to1(q->getDefaultValue());};

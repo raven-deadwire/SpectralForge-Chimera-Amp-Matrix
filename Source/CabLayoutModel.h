@@ -11,7 +11,10 @@ struct Layout {
     int columns,rows,inches; bool bass;
     double width,height,depth,volume;
 };
-inline constexpr std::array<Layout,9> layouts{{
+// Keep the released ordinals, including 7 for Bass 6x10. The new fourth
+// row is enabled explicitly, never inferred from a saved mic-unit number.
+inline constexpr int sixTen = 7, eightTen = 10;
+inline constexpr std::array<Layout,10> layouts{{
     {"g112-v3","Guitar 1x12",1,1,12,false,.48,.48,.30,.050},
     {"g212-v3","Guitar 2x12",2,1,12,false,.78,.49,.32,.088},
     {"g412-v3","Guitar 4x12",2,2,12,false,.74,.76,.36,.155},
@@ -20,11 +23,15 @@ inline constexpr std::array<Layout,9> layouts{{
     {"b410-v3","Bass 4x10",2,2,10,true,.62,.64,.40,.125},
     {"b610-v3","Bass 6x10",2,3,10,true,.63,.94,.40,.1785},
     {"b112-v3","Bass 1x12",1,1,12,true,.49,.52,.39,.072},
-    {"b212-v3","Bass 2x12",2,1,12,true,.77,.49,.40,.118}
+    {"b212-v3","Bass 2x12",2,1,12,true,.77,.49,.40,.118},
+    {"b810-v3","Bass 8x10",2,4,10,true,.63,1.22,.40,.238}
 }};
 constexpr uint64_t versionBit=uint64_t{1}<<54;
 struct Settings {cabExpansion::Settings voice; int layout{},unit{};};
 inline int layoutIndex(int index) {return std::clamp(index,0,int(layouts.size()));}
+inline int selectedLayout(int ordinal,bool fourthRow) {
+    return ordinal==sixTen && fourthRow ? eightTen : layoutIndex(ordinal);
+}
 inline int count(int index) {
     if(!layoutIndex(index))return 4;
     const auto& l=layouts[size_t(layoutIndex(index)-1)];return l.columns*l.rows;
@@ -62,7 +69,7 @@ inline int effectiveUnit(Settings p) {
     auto unit=layout ? p.unit : p.voice.base.unit;
     // Preserve the column of the removed bottom row in 8x10 preview states.
     // Raw automation/state stays untouched; DSP and visuals share this mapping.
-    if(layout==7 && unit>=6)unit=4+std::clamp(unit-6,0,1);
+    if(layout==sixTen && unit>=6)unit=4+std::clamp(unit-6,0,1);
     return std::clamp(unit,0,count(layout)-1);
 }
 inline uint64_t key(Settings p) {

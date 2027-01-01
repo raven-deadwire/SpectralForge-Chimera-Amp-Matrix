@@ -1,5 +1,6 @@
 #pragma once
 #include "DynamicsAnalysis.h"
+#include "StudioSurface.h"
 #include "EQCaptureBoundary.h"
 #include "EQSpectrumAnalyzer.h"
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -121,8 +122,14 @@ public:
         rebuildPaths();repaint();
     }
     void paint(juce::Graphics& g) override {
-        const juce::Colour muted(0xff9aadaa),grid(0xff283638),in(0xff7ab6cf),out(0xffd3b478);
-        g.fillAll(juce::Colour(0xff121a1d));g.setFont(juce::FontOptions(12.f));g.setColour(muted);
+        const bool studio=studioSurface::enabled(*this);
+        const auto muted=studio?studioSurface::legend:juce::Colour(0xff9aadaa);
+        const juce::Colour grid(0xff283638),in(0xff7ab6cf),out(0xffd3b478);
+        if(studio) {
+            g.fillAll(juce::Colour(0xff101011));
+            studioSurface::plate(g,getLocalBounds().toFloat());
+        } else g.fillAll(juce::Colour(0xff121a1d));
+        g.setFont(juce::FontOptions(12.f));g.setColour(studio?studioSurface::gold:muted);
         g.drawText("SPECTRUM / dBFS",12,8,std::max(20,getWidth()-550),20,juce::Justification::centredLeft);
         const auto area=plot();
         g.setGradientFill({juce::Colour(0xff0b1216),area.getTopLeft(),juce::Colour(0xff142125),area.getBottomLeft(),false});g.fillRect(area);
@@ -158,7 +165,7 @@ public:
             g.fillRoundedRectangle(x-5.f,area.getY()-3.f,10.f,9.f,2.f);g.setFont(juce::FontOptions(11.f));
             g.drawText(markers[size_t(i)].label,int(x)-42,int(area.getY())+8,84,18,juce::Justification::centred);
         }
-        g.setColour(grid);g.drawRect(area,1.f);
+        g.setColour(studio?studioSurface::edge:grid);g.drawRect(area,1.f);
         if(sourceInvalidated || !spectrum.hasData() || (!live.getToggleState() && !spectrum.isFrozen())) {
             g.setColour(muted);g.setFont(juce::FontOptions(12.f));
             const auto text=sourceInvalidated?"Waiting for fresh stage audio":spectrum.isFrozen()?"Snapshot: no complete frame":!live.getToggleState()?"Analyzer off":pendingDrain!=0?"Waiting for fresh stage audio":"Waiting for audio";

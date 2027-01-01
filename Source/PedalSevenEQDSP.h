@@ -7,7 +7,7 @@
 
 namespace spectralforge {
 
-// Seven EQ (PRE model 46, docs/PRE_EXPANSION_B_1_5.md): an original 7-band
+// 7th One (PRE model 46, docs/PRE_EXPANSION_B_1_5.md): an original 7-band
 // graphic EQ laid out after the published BOSS GE-7: bands at 100, 200, 400,
 // 800 Hz, 1.6, 3.2 kHz (peaking) and 6.4 kHz (shelving), each +-15 dB, and a
 // +-15 dB LEVEL. The bandwidth (Q 1.4, about one octave) and the shelf's

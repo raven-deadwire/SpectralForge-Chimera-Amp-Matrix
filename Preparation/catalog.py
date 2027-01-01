@@ -58,11 +58,11 @@ FAMILIES = [
  ("mod","MODULATION","post",[("Classic Chorus","BOSS CE-2"),("Dimension","Roland Dimension D"),("Stone Phase","EHX Small Stone"),("Mistress Flange","EHX Electric Mistress"),("Eddy Vibrato","EHX Eddy"),("Pulsar Tremolo","EHX Pulsar")]),
 ]
 AMPS = [
- ("Glass","Fender '65 Twin Reverb"),("Brit Edge","Marshall JTM45"),("Tight 515","Peavey 6505 / 5150"),
- ("Wide Rect","Mesa Dual Rectifier"),("Liquid Lead","Mesa Mark IV Lead"),("Iron Tube","Ampeg SVT-VR"),
- ("Solid Punch","GK 800RB"),("Modern Bass","B7K Ultra + Aguilar DB751 chain"),("Chime 30","VOX AC30 Top Boost"),
+ ("Glass","Fender '65 Twin Reverb"),("Albion 45","Marshall JTM45"),("VIVØ","Peavey 6505 / 5150"),
+ ("Dual Kiln","Mesa Dual Rectifier"),("Marked IV","Mesa Mark IV Lead"),("Vesper VR","Ampeg SVT-VR"),
+ ("Rail 800","GK 800RB"),("Obsidian 751","B7K Ultra + Aguilar DB751 chain"),("Chime 30","VOX AC30 Top Boost"),
  ("Orange Crown","Orange Rockerverb 50 MKIII"),("Bassman Valve","Fender Super Bassman"),("Subway Clean","Mesa D-800+"),
- ("Match Chime","Matchless DC-30 / clone reference"),("Silk ODS","Dumble ODS / clone reference"),("Taste Punch","EICH T900")]
+ ("Match Chime","Matchless DC-30 / clone reference"),("Silk ODS","Dumble ODS / clone reference"),("Teuton 900","EICH T900")]
 
 
 def build_catalog():
@@ -90,8 +90,12 @@ def build_catalog():
                   ("imperial-mk2","Tone King Imperial MkII","candidate"),
                   ("express","Trainwreck Express","candidate"),("thunderbolt","Supro Thunderbolt Plus","candidate"),
                   ("od-100","Custom Audio Amplifiers OD-100","candidate"),("mk50-2","Cornford MK50 II","candidate")]
-    for key,name,priority in planned_amps:
-        models.append(dict(id="planned.amp."+key,name=name,reference=name,category="AMP",location="rig",
+    # Keep the reviewed hardware references independent of the displayed amp names.
+    planned_amp_names = {"svt-cl": "Vesper CL", "soldano": "Sable 100",
+                         "engl-e670fe": "Foundry 670", "1987x": "Plexus 87"}
+    for key,reference,priority in planned_amps:
+        name = planned_amp_names.get(key, reference)
+        models.append(dict(id="planned.amp."+key,name=name,reference=reference,category="AMP",location="rig",
                            status="not_implemented",priority=priority,active=key!="engl",controls_status="native_panel_pending",controls=[],sources=[],audio_in_prototype=False))
     # 1.7 POST expansion: three new models per BUS COMP / PREAMP / EQUALIZER section.
     for key,name,category in (("bus.3","Eventide Omnipressor","BUS COMP"),("bus.4","API 2500","BUS COMP"),("bus.5","Neve 33609","BUS COMP"),

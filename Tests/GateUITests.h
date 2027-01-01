@@ -34,6 +34,9 @@ inline void checkGateUI(ChimeraProcessor& processor,ChimeraEditor& editor,const 
     } peer(editor);
     settle();
     auto* canvas=editorSurface(editor);require(canvas!=nullptr,"Missing editor canvas");
+    const bool studio=editor.isStudio();
+    {Writes writes(processor);selectStudioView(editor,false);
+     require(writes.changes==0 && writes.gestures==0,"Showing the mixer to access Gate emitted host events");}
     // Gate / Expander opens directly from its visible top-bar entry.
     auto* entry=dynamic_cast<juce::TextButton*>(find(find,*canvas,"commonDynamics.open.gate"));
     require(entry && entry->isShowing() && entry->isEnabled() && entry->getButtonText().contains("GATE"),"Visible Gate entry missing from the top bar");
@@ -76,7 +79,7 @@ inline void checkGateUI(ChimeraProcessor& processor,ChimeraEditor& editor,const 
     slider->setValue(previous,juce::sendNotificationSync);settle();
     require(values()==initial,"Gate editing failed to preserve/restore the complete parameter state");
     auto* tone=dynamic_cast<juce::TextButton*>(find(find,*canvas,"path.tone.eq"));require(tone,"Gate spectrum has no return navigation");
-    {Writes writes(processor);tone->triggerClick();editor.setSize(1180,780);settle();
+    {Writes writes(processor);tone->triggerClick();editor.setSize(1180,780);settle();selectStudioView(editor,studio);
      require(values()==initial && writes.changes==0 && writes.gestures==0 && !spectrum->isShowing(),
              "Leaving Gate spectrum changed audio or kept its analyzer visible");}
 }

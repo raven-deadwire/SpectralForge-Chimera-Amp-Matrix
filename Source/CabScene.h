@@ -115,12 +115,12 @@ private:
     }
     spectralforge::cabLayout::Settings currentSettings() const {
         spectralforge::originalCab::Settings base{};base.cabinet=int(raw("design"));
-        return spectralforge::cabLayout::effectiveSettings({{base,expanded("driver"),0,0},layoutValue("layout"),0});
+        return spectralforge::cabLayout::effectiveSettings({{base,expanded("driver"),0,0},spectralforge::selectedCabLayout(processor.parameters(),lane),0});
     }
     int effectiveDesign() const {return int(spectralforge::cabLayout::isBass(currentSettings()));}
     juce::RangedAudioParameter* parameter(int slot,const char* suffix) {
         const auto id=(juce::String(slot ? "B" : "A")+suffix);
-        return processor.parameters().getParameter(layoutValue("layout")>0 && juce::String(suffix)=="unit"
+        return processor.parameters().getParameter(spectralforge::selectedCabLayout(processor.parameters(),lane)>0 && juce::String(suffix)=="unit"
             ? spectralforge::cabLayoutID(lane,id.toRawUTF8()) : spectralforge::originalCabID(lane,id.toRawUTF8()));
     }
     static void setParameter(juce::RangedAudioParameter* p,float value) {
@@ -307,7 +307,7 @@ public:
         const int nextDesign=effectiveDesign();
         const int nextAmp=processor.selectedAmpModel(lane);
         const int nextDriver=currentSettings().voice.driver;
-        const int nextLayout=layoutValue("layout");
+        const int nextLayout=spectralforge::selectedCabLayout(processor.parameters(),lane);
         bool changed=design!=nextDesign || ampModel!=nextAmp || driverModel!=nextDriver || layoutModel!=nextLayout;
         if(draggingSlot>=0 && (design!=nextDesign || driverModel!=nextDriver || layoutModel!=nextLayout))endMicDrag();
         layoutModel=nextLayout;cabinetImage.setVisible(false);
@@ -395,7 +395,7 @@ public:
         // writing even one geometry value after a slot returns to captured IR.
         if(!isShowing() || raw(slot ? "Bon" : "Aon")<=.5f
             || effectiveDesign()!=design
-            || layoutValue("layout")!=layoutModel
+            || spectralforge::selectedCabLayout(processor.parameters(),lane)!=layoutModel
             || currentSettings().voice.driver!=driverModel
             || int(raw(slot ? "Bmic" : "Amic"))!=geometry[size_t(slot)].model
             || expanded(slot ? "Bmic" : "Amic")!=geometry[size_t(slot)].expansion) {

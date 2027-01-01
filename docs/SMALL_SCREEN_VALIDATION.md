@@ -11,9 +11,12 @@ Baseline: main `f09eae237bfa79fe3548d5dcb6105cfddff21574`, including PR #114.
   cannot fit at 75% is scrollable, not rendered at a smaller scale.
 - Selecting 75/100/125/150% explicitly preserves that readable scale and uses
   scrolling if necessary. Fit screen returns to automatic sizing.
-- PRE → HEAD → CAB → TONE EQ → POST → FINAL EQ, ROUTING and SETTINGS retain
-  their existing actions. Wheel/trackpad and scrollbars pan the editor;
-  dragging a knob does not pan. Keyboard focus reveals off-screen controls.
+- Both Studio and Mixer show PRE, HEAD, CAB, DYNAMICS, POST, FINAL EQ,
+  CREATIVE and SYNTH. DYNAMICS reopens the last dynamics section. Check that
+  the TONE EQ shortcut is reachable on the lower strip in Studio and below the
+  dynamics controls in Mixer. Also check the TONE EQ block in ROUTING.
+- Wheel/trackpad and scrollbars pan the editor. Dragging a knob does not pan.
+  Keyboard focus reveals off-screen controls.
 - Artwork, hit tests, IR drop coordinates and meter invalidation share the
   same transformed, scrolled canvas.
 - Oversized HEAD/CAB, native AMP/POST detail, routing and settings dialogs
@@ -25,7 +28,10 @@ Baseline: main `f09eae237bfa79fe3548d5dcb6105cfddff21574`, including PR #114.
   or audio processing code is changed. Scroll/zoom values are editor-only.
   No new fields are written into a host project or preset.
 
-## Six direct dynamics entries — 2026-10-24 KST
+## Historical baseline for six direct dynamics entries — 2026-10-24 KST
+
+The following checks describe the earlier layout. For the current tab order
+and TONE EQ shortcut, see [Signal-path navigation](SIGNAL_PATH_EDITOR.md).
 
 The upper 230 × 130 navigation area now uses a two-column, three-row grid:
 Gate / Expander, Compressor, Limiter, Dynamic EQ, Multiband and De-esser.

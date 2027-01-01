@@ -9,7 +9,13 @@ Owner's decisions (2026-10-29):
 - the working names below, as proposed;
 - a new CREATIVE slot in POST, after DELAY and before REVERB.
 
-## The slot
+## The original 1.9 slot
+
+This document records the original design and measurements. The current
+[CREATIVE page](CREATIVE_PAGE.md) edits four independent slots. ROUTING
+opens each block and sets its saved POST position. The POST page has no
+CREATIVE row or strip. Projects still recall the original placement between
+DELAY and REVERB unless a different position or placement was saved.
 
 - **Position:** one processor in the POST chain, between DELAY and REVERB
   (`PostFXChain`).
@@ -29,14 +35,9 @@ Owner's decisions (2026-10-29):
 - **Tempo sync:** the rhythmic models (Gate Slicer, Step Harmonizer, Glitch
   Stutter) follow `creativeSync` and the session tempo. With Free, their rate
   comes from A.
-- **UI:**
-  - The POST page has a CREATIVE row beside "RACK / AFTER RIG MERGE", with
-    model, ON and ALL.
-  - ALL opens the full panel. Its A / B / C labels follow the model.
-  - The signal path shows a CREATIVE node between DELAY and REVERB. The
-    bottom-row nodes after it moved one place left.
-- **Artwork:** the slot has no rack artwork of its own; the panel uses the
-  model's colour. This is listed under "Not done".
+- The original POST strip had model, ON and ALL controls. ALL opened a
+  panel in the model's colour with model-specific A / B / C labels.
+  The signal path gained a CREATIVE node between DELAY and REVERB.
 
 ## Models
 
@@ -125,8 +126,8 @@ HarPeggiator is added to the public-name policy's forbidden terms.
 - **Processor and editor:**
   - In `ChimeraProcessor`, Bit Crush changes the output (up to 0.119 on a
     220 Hz tone).
-  - The strip and the panel are attached, and the panel's labels follow the
-    model.
+  - The original tests checked the strip and panel attachments and verified
+    that the panel labels followed the model.
   - The signal path shows the CREATIVE node with the selected model's name.
 
 Test-side corrections made during development:
@@ -141,9 +142,9 @@ Bugs the tests found in the DSP:
 - An inexact Mix 100 % (`dry + m(wet − dry)`, now `dry(1 − m) + wet·m`).
 - Grain levels that fell with density.
 
-## Not done
+## Open at the end of 1.9
 
-- **Rack artwork:** a rack face for the CREATIVE slot.
+- The dedicated page subsequently replaced the planned CREATIVE rack face.
 - **Advanced controls:** per-model controls beyond A / B / C, such as custom
   step patterns, freeze on demand, and grain position.
 - **Checks:** listening tests, and CPU measurement in a DAW.

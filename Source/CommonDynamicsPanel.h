@@ -1,5 +1,6 @@
 #pragma once
 #include "CommonDynamics.h"
+#include "StudioSurface.h"
 #include "ThreeBandSaturation.h"
 #include "FilterModulation.h"
 #include "DynamicsSpectrumPanel.h"
@@ -68,7 +69,7 @@ public:
         control(ceiling,"liveLimiterCeiling","Ceiling dBFS");control(limitRelease,"liveLimiterRelease","Release ms");
         gatePlacement.setTooltip("Swap the PRE and POST gate settings between the two sides of the rig.");
         limiterOn.setTooltip("Stereo-linked limiter after output trim. Live: sample peak, no lookahead or latency. Studio true peak: 1 ms lookahead on 4x interpolated peaks; reports its latency while selected.");limiterModeBox.setTooltip("Live: zero-latency sample-peak ceiling. Studio true peak: the ceiling holds intersample peaks too (dBTP), with about 1.2 ms latency.");
-        compOn.setTooltip("Clean stereo-linked compression after Tone EQ, before POST. Parallel mix blends aligned dry and compressed audio.");
+        compOn.setTooltip("Clean stereo-linked compression in the reorderable block before POST. Parallel mix blends aligned dry and compressed audio.");
 
         // The editor redirects native PRE/POST sources to their actual attached
         // detail editors via onCompressorSourceRequested.
@@ -304,13 +305,24 @@ public:
         autoUndo.setBounds(sideX+230,getHeight()-40,std::max(1,sideWidth-230),28);updateAutoView();repaint();
     }
     void paint(juce::Graphics& g) override {
-        const juce::Colour muted(0xff9fb4ad),text(0xffd9ebe3),line(0xff273b3d);
-        g.fillAll(juce::Colour(0xff121a1d));g.setColour(line);g.drawHorizontalLine(38,12.f,float(getWidth()-12));
+        const bool studio=studioSurface::enabled(*this);
+        const auto muted=studio?studioSurface::legend:juce::Colour(0xff9fb4ad);
+        const auto text=studio?studioSurface::gold:juce::Colour(0xffd9ebe3);
+        const auto line=studio?studioSurface::edge:juce::Colour(0xff273b3d);
+        if(studio)studioSurface::plate(g,getLocalBounds().toFloat(),true);
+        else g.fillAll(juce::Colour(0xff121a1d));
+        g.setColour(line);g.drawHorizontalLine(38,12.f,float(getWidth()-12));
         {
             const int sideX=std::max(600,getWidth()-338);g.drawVerticalLine(sideX-10,85.f,float(getHeight()-12));
             g.setFont(juce::FontOptions(12.f));g.setColour(muted);
-            if(autoText.isNotEmpty() && autoPage())g.drawFittedText(autoText,532,41,std::max(1,getWidth()-770),38,juce::Justification::centredLeft,2);
-            else {const int x=page==Page::multiband?732:page==Page::filter?652:532;g.drawText(contextText(),x,47,std::max(1,getWidth()-770-(x-532)),25,juce::Justification::centredLeft);}
+            // The gate's external-key button shares this row with the
+            // source description and Auto Set progress. Keep both clear.
+            const int infoLeft=page==Page::gate?gateKey.getRight()+8:page==Page::multiband?mbKey.getRight()+8:page==Page::filter?652:532;
+            const int infoWidth=std::max(1,getWidth()-238-infoLeft);
+            if(autoText.isNotEmpty() && autoPage())
+                g.drawFittedText(autoText,infoLeft,41,infoWidth,38,juce::Justification::centredLeft,2);
+            else
+                g.drawFittedText(contextText(),infoLeft,47,infoWidth,25,juce::Justification::centredLeft,1);
             g.setColour(text);g.setFont(juce::FontOptions(14.f,juce::Font::bold));
             const auto meter=currentReduction<0?"GAIN "+juce::String(-currentReduction,1)+" dB":"GR "+juce::String(currentReduction,1)+" dB";
             if(page!=Page::saturation && page!=Page::filter)g.drawText(meter,getWidth()-222,46,204,27,juce::Justification::centredRight);   // saturation has no gain reduction
@@ -467,7 +479,7 @@ private:
     void endMarkerGesture(){if(markerParameter){markerParameter->endChangeGesture();markerParameter=nullptr;}}
     juce::String contextText() const {
         switch(page) {
-            case Page::compressor:return "After Tone EQ / before POST";
+            case Page::compressor:return "Tone block / before POST";
             case Page::gate:return gateSide==0?"PRE RIG / clean DI detection / before PRE":"POST RIG / clean DI detection / after rig";
             case Page::expander:return raw("expAfterRig")>.5f?"Expander / clean DI detection / after rig":"Expander / clean DI detection / before rig";
             case Page::limiter:return dsp.limiterModeInUse()==1?"Final output / true peak":"Final output / sample peak";
@@ -482,7 +494,7 @@ private:
         }
     }
     void drawNote(juce::Graphics& g,int x,int y,const juce::String& text) const {
-        g.setColour(juce::Colour(0xff9fb4ad));g.setFont(juce::FontOptions(12.f));
+        g.setColour(studioSurface::enabled(*this)?studioSurface::legend:juce::Colour(0xff9fb4ad));g.setFont(juce::FontOptions(12.f));
         g.drawFittedText(text,x,y,getWidth()-x-16,std::max(1,getHeight()-y-12),juce::Justification::topLeft,4);
     }
     void timerCallback() override {if(isShowing())refresh();}

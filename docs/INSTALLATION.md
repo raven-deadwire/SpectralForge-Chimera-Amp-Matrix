@@ -1,10 +1,15 @@
-# SpectralForge Chimera — Open Beta 1.3.2 installation
+# SpectralForge Chimera | Installation
 
-Current public baseline: product `1.3.2`, package `1.3.2-beta.1` (2026-10-18 KST).
-Approved expiry for this version only: **2027-02-11T14:59:00Z / 2027-02-11 23:59:00 KST**.
+The Studio preview on this branch expires **2027-12-31 23:59:00 KST**
+(2027-12-31T14:59:00Z). Warnings begin 14 days earlier. Check the build ID
+in SETTINGS to identify your installation.
+
+The [published 1.7.0-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.7.0-beta.1)
+retains its original **2027-08-31 23:59:00 KST** deadline. Install the new
+build to use the extended deadline. Back up your sessions before updating.
+
 Read the matching `BETA_LIFECYCLE.txt` before installation; SETTINGS shows the
-installed build identity and expiry. The countdown improvement on this development
-branch does not approve or publish a new version or carry this date forward.
+installed build identity and expiry. The approved preview deadline applies to this branch only.
 At/after expiry new instances are muted; active instances keep processing until
 closed. Projects, presets, automation and personal/embedded IR state remain
 loadable/saveable. Close the DAW to update, then reopen the preserved project.
@@ -39,7 +44,8 @@ The platform/architecture requirements below are release-supported values. CPU a
 
 ## Windows 10/11 · x64
 
-Run `SpectralForge-Chimera-1.3.2-beta.1-win64-Setup.exe`.
+For the Studio preview run `SpectralForge-Chimera-update-<build-id>-win64-Setup.exe`.
+For the public build run `SpectralForge-Chimera-1.7.0-beta.1-win64-Setup.exe`.
 Select VST3, standalone and optional reference tools. Setup requires administrator privileges for the standard VST3 folder.
 
 - VST3: `C:\Program Files\Common Files\VST3\SpectralForge Chimera.vst3`
@@ -55,7 +61,7 @@ Windows Setup에서 앱과 VST3 경로를 각각 선택할 수 있습니다. 사
 
 ## macOS 12 or later · Apple Silicon and Intel
 
-Run `SpectralForge-Chimera-1.3.2-beta.1-macos-universal.pkg`.
+Run `SpectralForge-Chimera-1.7.0-beta.1-macos-universal.pkg`.
 The universal app, VST3 and AU contain both arm64 and x86_64 code. Package installation requires administrator authorization.
 
 - App: `/Applications/SpectralForge Chimera.app`
@@ -87,7 +93,7 @@ The release builder targets Ubuntu 22.04 with glibc 2.35 baseline. Other distrib
 Install the `.deb` with a dependency-resolving package manager:
 
 ```sh
-sudo apt install ./SpectralForge-Chimera-1.3.2-beta.1-linux-x86_64.deb
+sudo apt install ./SpectralForge-Chimera-1.7.0-beta.1-linux-x86_64.deb
 ```
 
 - Standalone: `/usr/bin/chimera-amp-matrix`

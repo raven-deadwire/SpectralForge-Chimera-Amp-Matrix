@@ -1,10 +1,11 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "CreativeFX.h"
+#include "CreativePresets.h"
 #include "SynthPage.h"
 #include "RasterArtwork.h"
 
-// The CREATIVE page (docs/CREATIVE_PAGE.md): both CREATIVE slots on one page
+// The CREATIVE page (docs/CREATIVE_PAGE.md): all four CREATIVE slots on one page
 // of their own. Each slot has its model tiles, the model's three controls
 // under their real names, the slicer's step grid, the Laser's sweep graph,
 // and the placement of the slot in the signal path. Every control is attached
@@ -36,6 +37,7 @@ class CreativeLook final : public synthUI::SynthLook {
 public:
     void setFinish(juce::Colour value) noexcept { finish=value; }
     void drawButtonBackground(juce::Graphics& g,juce::Button& button,const juce::Colour& base,bool over,bool down) override {
+        if(studioSurface::enabled(button)){studioSurface::button(g,button,over,down);return;}
         const auto id=button.getComponentID();
         const bool model=id.startsWith("creativeTile") || (id.startsWith("slot") && id.contains("creativeTile"));
         const bool slot=id.startsWith("creativePage.slot");
@@ -57,6 +59,7 @@ public:
         }
     }
     void drawRotarySlider(juce::Graphics& g,int x,int y,int w,int h,float position,float start,float end,juce::Slider& slider) override {
+        if(studioSurface::enabled(slider)){synthUI::SynthLook::drawRotarySlider(g,x,y,w,h,position,start,end,slider);return;}
         const auto r=juce::Rectangle<int>(x,y,w,h).toFloat().reduced(2.f);
         const float radius=juce::jmin(r.getWidth(),r.getHeight())*.5f-1.5f;
         if(radius<5.f){synthUI::SynthLook::drawRotarySlider(g,x,y,w,h,position,start,end,slider);return;}
@@ -393,7 +396,7 @@ public:
         laserMode.setVisible(zap);laser.setVisible(zap);diagram.setModel(m);diagram.setVisible(!slicer&&!zap);
         shownCustom=grid.custom();length.setEnabled(shownCustom);length.setAlpha(shownCustom?1.f:.45f);
         const int place=juce::jlimit(0,int(creativeInsertCount)-1,juce::roundToInt(state.getRawParameterValue(id("creativeInsert"))->load()));shownPlace=place;
-        static const std::array<const char*,creativeInsertCount> notes{"Before the amps, like a pedal: the amp distorts the effect.","After the amps and cabinets, before TONE EQ and dynamics.","In the POST rack, at the CREATIVE block's position (drag it on the POST page).","After the whole POST rack."};
+        static const std::array<const char*,creativeInsertCount> notes{"Before the amps, like a pedal: the amp distorts the effect.","After the amps and cabinets, before TONE EQ and dynamics.","In the POST rack, at the CREATIVE block's position (move it in ROUTING).","After the whole POST rack."};
         placementNote.setText(notes[size_t(place)],juce::dontSendNotification);
         resized();repaint();
         if(changed && appearanceChanged)appearanceChanged();
@@ -403,13 +406,22 @@ public:
         const auto stage=display.toFloat();
         const int m=model();
         const auto finish=creativeFinish(m);
-        creativePlate(g,browserRail.toFloat().expanded(3.f,3.f),finish,.86f);
-        creativePlate(g,controlRail.toFloat().expanded(4.f,3.f),finish,.79f);
-        creativePlate(g,placementRail.toFloat().expanded(1.f,0.f),finish,.88f);
-        creativePlate(g,stage,finish,.87f);
+        const bool studio=studioSurface::enabled(*this);
+        const auto rail=[&](juce::Rectangle<float> box,float opacity) {
+            if(studio) {
+                studioSurface::plate(g,box);
+                // Keep the selected model's finish visible beneath the controls.
+                g.setColour(finish.withAlpha(.18f));
+                g.fillRoundedRectangle(box.reduced(2.f),3.f);
+            } else creativePlate(g,box,finish,opacity);
+        };
+        rail(browserRail.toFloat().expanded(3.f,3.f),.86f);
+        rail(controlRail.toFloat().expanded(4.f,3.f),.79f);
+        rail(placementRail.toFloat().expanded(1.f,0.f),.88f);
+        rail(stage,.87f);
         // Gate Slicer/Laser retain their existing displays; the other seven
         // models have parameter-driven educational windows, not decorative blanks.
-        g.setColour(finish.withAlpha(.71f));g.fillRoundedRectangle(stage.getX()+12.f,stage.getY()+28.f,juce::jmax(1.f,stage.getWidth()-24.f),2.f,1.f);
+        g.setColour((studio?studioSurface::gold:finish).withAlpha(.71f));g.fillRoundedRectangle(stage.getX()+12.f,stage.getY()+28.f,juce::jmax(1.f,stage.getWidth()-24.f),2.f,1.f);
         g.setColour(inkColour);g.setFont(juce::FontOptions(9.f,juce::Font::bold));
         g.drawText("PLACEMENT",placementLabel,juce::Justification::centredLeft);
     }
@@ -474,11 +486,11 @@ private:
 
 class CreativePage final : public juce::Component {
 public:
-    explicit CreativePage(ChimeraProcessor& owner) {
+    explicit CreativePage(ChimeraProcessor& owner):presets(owner.parameters()) {
         setComponentID("creativePage");setTitle("Creative");setLookAndFeel(&look);
         title.setText("CREATIVE",juce::dontSendNotification);title.setFont(juce::FontOptions(15.f,juce::Font::bold));title.setColour(juce::Label::textColourId,inkColour);addAndMakeVisible(title);
-        hint.setText("Four slots. Each one picks a model and where it runs: before the amps, after them, in the POST rack or after it.",juce::dontSendNotification);
-        hint.setFont(juce::FontOptions(10.f));hint.setColour(juce::Label::textColourId,mutedColour);addAndMakeVisible(hint);
+        presets.changed=[this]{views[size_t(shown)]->refresh();};
+        addAndMakeVisible(presets);
         for(int i=0;i<postSlotCount;++i){
             views[size_t(i)]=std::make_unique<CreativeSlotView>(owner,i);addChildComponent(*views[size_t(i)]);
             views[size_t(i)]->appearanceChanged=[this,i]{if(i==shown) refreshFinish();};
@@ -493,7 +505,7 @@ public:
     ~CreativePage() override {setLookAndFeel(nullptr);}
     // Display only: which slot's controls are on screen.
     void showSlot(int slot) {
-        shown=juce::jlimit(0,postSlotCount-1,slot);
+        shown=juce::jlimit(0,postSlotCount-1,slot);presets.setSlot(shown);
         for(int i=0;i<postSlotCount;++i){views[size_t(i)]->setVisible(i==shown);tabs[size_t(i)].setToggleState(i==shown,juce::dontSendNotification);}
         if(views[size_t(shown)])views[size_t(shown)]->refresh();
         refreshFinish();
@@ -501,11 +513,17 @@ public:
     int shownSlot() const noexcept {return shown;}
     CreativeSlotView& view(int slot) {return *views[size_t(slot)];}
     juce::Component* control(const juce::String& componentID) {
+        if(auto* c=presets.findChildWithID(componentID))return c;
         for(auto& v:views)if(auto* c=v->control(componentID))return c;
         return findChildWithID(componentID);
     }
     void paint(juce::Graphics& g) override {
         const auto body=getLocalBounds().toFloat();
+        if(studioSurface::enabled(*this)) {
+            studioSurface::plate(g,body,true);
+            studioSurface::plate(g,body.reduced(8.f).withHeight(29.f));
+            return;
+        }
         const auto active=views[size_t(shown)]->model();
         const auto finish=creativeFinish(active);
         g.setColour(juce::Colour(0xff12181d));g.fillRoundedRectangle(body,6.f);
@@ -517,7 +535,7 @@ public:
     void resized() override {
         auto r=getLocalBounds().reduced(12,8);
         auto top=r.removeFromTop(28);title.setBounds(top.removeFromLeft(110));
-        for(auto& tab:tabs)tab.setBounds(top.removeFromLeft(68).reduced(0,2));top.removeFromLeft(14);hint.setBounds(top);
+        for(auto& tab:tabs)tab.setBounds(top.removeFromLeft(68).reduced(0,2));top.removeFromLeft(14);presets.setBounds(top);
         r.removeFromTop(8);
         for(auto& v:views)v->setBounds(r);
     }
@@ -529,6 +547,6 @@ private:
         repaint();
     }
     CreativeLook look;   // declared first: destroyed after every child that uses it
-    juce::Label title,hint;std::array<juce::TextButton,postSlotCount> tabs;std::array<std::unique_ptr<CreativeSlotView>,postSlotCount> views;int shown{};
+    CreativePresetBar presets;juce::Label title;std::array<juce::TextButton,postSlotCount> tabs;std::array<std::unique_ptr<CreativeSlotView>,postSlotCount> views;int shown{};
 };
 } // namespace spectralforge::creativeUI

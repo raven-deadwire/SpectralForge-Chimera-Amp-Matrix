@@ -48,16 +48,16 @@ See [factory dynamics/EQ implementation and validation](https://github.com/raven
 | Clean Sustain | Clean & Ambient | Glass, optical compression, short plate | 1×12 / Silver 12; controlled arpeggios and sustained clean lines |
 | Bell Clean | Clean & Ambient | Chime 30, restrained spring | 2×12 / Silver 12; bright clean picking |
 | Ambient Clean | Clean & Ambient | Glass, Spatial Chorus, tape delay, hall | 2×12 / Silver 12; spacious layered parts |
-| Edge Chime | Edge & Rock | Chime 30, mild Echo Lift | 2×12 / Verdant 25; touch-sensitive breakup |
+| Edge Chime | Edge & Rock | Chime 30, mild Echo Pre | 2×12 / Verdant 25; touch-sensitive breakup |
 | Prism Edge | Edge & Rock | Prism Chime, light optical control, spring | 2×12 / Verdant 25; articulate boutique chime |
-| Classic Crunch | Edge & Rock | Brit Edge, Treble Lift, short spring | 2×12 / Verdant 25; classic rock rhythm |
-| Tight Rhythm | High gain | Tight 515 RHYTHM 7.6 / POST 6.3, BRIGHT/CRUNCH, Optical, Green Drive 10/10/10 | 4×12 / Ember 30; dense, controlled metal rhythm |
-| Amber Heavy | High gain | Amber Crown DIRTY 7.6, Studio FET, Treble Lift, Green Drive 10/10/5 | 4×12 / Crimson 12; dense heavy rhythm |
-| Melodic Death Rhythm | High gain | Tight 515 LEAD 8.6 / POST 4.0, Variable Mu, Treble Lift, Green Drive 3/6/5 | 4×12 / Ember 30; saturated low-tuned rhythm |
-| Melodic Lead | Lead & Texture | Liquid Lead, dark delay, plate | 2×12 / Ember 30; melodic solos |
-| Silk Smooth Lead | Lead & Texture | Silk Lead, Gold Drive then boost, dark delay | 2×12 / Ember 30; smooth, expressive lead |
-| Filter Lead | Lead & Texture | Brit Edge, pick-responsive filter, Treble Lift and stronger Green Drive | 2×12 / Ember 30; saturated filter lead with tempo-following delay |
-| Fuzz Texture | Lead & Texture | Micro Lift before Big Sustain, Glass, chorus, plate | 4×12 / Crimson 12; sustaining fuzz layers |
+| Classic Crunch | Edge & Rock | Albion 45, Rangecrown, short spring | 2×12 / Verdant 25; classic rock rhythm |
+| Tight Rhythm | High gain | VIVØ RHYTHM 7.6 / POST 6.3, BRIGHT/CRUNCH, Optical, Green Howl 10/10/10 | 4×12 / Ember 30; dense, controlled metal rhythm |
+| Amber Heavy | High gain | Amber Crown DIRTY 7.6, Falcon 76, Rangecrown, Green Howl 10/10/5 | 4×12 / Crimson 12; dense heavy rhythm |
+| Melodic Death Rhythm | High gain | VIVØ LEAD 8.6 / POST 4.0, Variable Mu, Rangecrown, Green Howl 3/6/5 | 4×12 / Ember 30; saturated low-tuned rhythm |
+| Melodic Lead | Lead & Texture | Marked IV, dark delay, plate | 2×12 / Ember 30; melodic solos |
+| Silk Smooth Lead | Lead & Texture | Silk Lead, Aurum then boost, dark delay | 2×12 / Ember 30; smooth, expressive lead |
+| Filter Lead | Lead & Texture | Albion 45, pick-responsive filter, Rangecrown and stronger Green Howl | 2×12 / Ember 30; saturated filter lead with tempo-following delay |
+| Fuzz Texture | Lead & Texture | Micro 133 before Blackwing Pi, Glass, chorus, plate | 4×12 / Crimson 12; sustaining fuzz layers |
 
 ## Bass presets
 
@@ -66,13 +66,13 @@ These presets select modeled bass cabinets, with the authored low/high cuts reta
 | Preset | Category | Main sound | Use |
 |---|---|---|---|
 | Finger Round | Clean & Dynamics | Vintage Valve, optical levelling | Warm fingerstyle foundation |
-| Modern Clean | Clean & Dynamics | Taste Punch, mild VCA | Broad, clear modern bass foundation |
-| Pick Punch | Clean & Dynamics | Solid Punch, FET control, upper mids | Clear picked rock bass |
+| Modern Clean | Clean & Dynamics | Teuton 900, mild VCA | Broad, clear modern bass foundation |
+| Pick Punch | Clean & Dynamics | Rail 800, FET control, upper mids | Clear picked rock bass |
 | Slap Studio | Clean & Dynamics | Metro Clean, VCA control, mild low-mid scoop | Slap with controlled peaks |
-| Modern Grind | Drive & Texture | Modern Bass and Micro Bass | Aggressive upper harmonics with retained lows |
-| Vintage Bass DI | Drive & Texture | Iron Tube and Bass DI, gentle Variable Mu | Warm rock DI character |
-| Wool Bass Fuzz | Drive & Texture | Wool Bass fuzz into Metro Clean | Gated sustain with a filtered top |
-| Bass Envelope | Drive & Texture | Bass Envelope followed by VCA | Pick-responsive sweep with a dry-low blend |
+| Modern Grind | Drive & Texture | Obsidian 751 and Onyx B3 | Aggressive upper harmonics with retained lows |
+| Vintage Bass DI | Drive & Texture | Vesper VR and NoAmp DI, gentle Variable Mu | Warm rock DI character |
+| Wool Bass Fuzz | Drive & Texture | Mammoth Wool fuzz into Metro Clean | Gated sustain with a filtered top |
+| Bass Envelope | Drive & Texture | Deep 82 followed by VCA | Pick-responsive sweep with a dry-low blend |
 
 The envelope precedes the compressor so its detector can follow playing dynamics. Reduce **Sense** if the filter opens too easily; increase it for a quieter instrument. Fuzz sustain also depends on the instrument level.
 
@@ -82,12 +82,12 @@ Dual means **one input signal feeding two amplifier rigs**. “Guitar + Bass” 
 
 | Preset | Pair | Routing | Starting point |
 |---|---|---|---|
-| G+G Clean / Crunch | Glass + Brit Edge | Blend, 35% Rig B | Clean definition with crunch underneath |
-| G+G Tight / Wide | Tight 515 LEAD + Wide Rect CH3/SOLO | Blend, 35% Rig B | Shared Variable Mu, Treble Lift and Green Drive; dense dual rhythm |
-| G+B Low Anchor | Metro Clean + Tight 515 | Crossover, 220 Hz | Clean bass foundation and guitar-head upper grit |
+| G+G Clean / Crunch | Glass + Albion 45 | Blend, 35% Rig B | Clean definition with crunch underneath |
+| G+G Tight / Wide | VIVØ LEAD + Dual Kiln CH3/SOLO | Blend, 35% Rig B | Shared Variable Mu, Rangecrown and Green Howl; dense dual rhythm |
+| G+B Low Anchor | Metro Clean + VIVØ | Crossover, 220 Hz | Clean bass foundation and guitar-head upper grit |
 | G+B Air / Weight | Vintage Valve + Chime 30 | Crossover, 320 Hz | Warm weight below the split and brighter upper articulation |
 | B+B Warm / Definition | Vintage Valve + Metro Clean | Blend, 40% Rig B | Round bass body plus clean definition |
-| B+B Clean / Grind | Metro Clean + Modern Bass | Crossover, 250 Hz | Clean low B with a driven upper band |
+| B+B Clean / Grind | Metro Clean + Obsidian 751 | Crossover, 250 Hz | Clean low B with a driven upper band |
 
 Each guitar and bass rig uses its assigned modeled CAB, including the 6×10 low anchor and bass-grind paths. Select each rig in CABINET to inspect or adjust its assignment. Rig levels retain the authored blend roles; adjust the second level and blend to suit the instrument.
 
@@ -97,9 +97,9 @@ The LOW band in the four original Matrix presets below is a **clean DI foundatio
 
 | Preset | Splits | MID / HIGH models | Use |
 |---|---|---|---|
-| Bass Matrix | 180 Hz / 1.2 kHz | Modern Bass / Solid Punch | Clean LOW with modeled 6×10 MID and 4×10 HIGH |
-| Low B Foundation | 140 Hz / 1.4 kHz | Modern Bass / Solid Punch | Five- and six-string bass with a restrained top |
-| Pick Attack Matrix | 180 Hz / 1.6 kHz | Iron Tube / Modern Bass | Warm mids and clearer pick attack |
+| Bass Matrix | 180 Hz / 1.2 kHz | Obsidian 751 / Rail 800 | Clean LOW with modeled 6×10 MID and 4×10 HIGH |
+| Low B Foundation | 140 Hz / 1.4 kHz | Obsidian 751 / Rail 800 | Five- and six-string bass with a restrained top |
+| Pick Attack Matrix | 180 Hz / 1.6 kHz | Vesper VR / Obsidian 751 | Warm mids and clearer pick attack |
 | Spectral Texture | 200 Hz / 1.8 kHz | Chime 30 / Amber Crown | Experimental guitar/bass texture with slow phase and hall |
 
 ## Deadwire Signature presets
@@ -108,15 +108,15 @@ These three presets are mix-role reconstructions derived from the Deadwire stere
 
 | Signature | Splits | LOW / MID / HIGH | Default modeled CABs: LOW / MID / HIGH |
 |---|---|---|---|
-| Crom Cruach | 200 Hz / 1.8 kHz | Taste Punch / Modern Bass / Tight 515 | Bass 2×12 / Bass 6×10 / Guitar 4×12 |
-| Wild Hunt | 165 Hz / 1.5 kHz | Taste Punch / Solid Punch / Tight 515 | Bass 4×10 / Bass 4×10 / Guitar 4×12 |
-| Azhi Dahaka | 135 Hz / 1.2 kHz | Classic Tube / Modern Bass / Night Harvest | Bass 6×10 / Bass 6×10 / Guitar 4×12 |
+| Crom Cruach | 200 Hz / 1.8 kHz | Teuton 900 / Obsidian 751 / VIVØ | Bass 2×12 / Bass 6×10 / Guitar 4×12 |
+| Wild Hunt | 165 Hz / 1.5 kHz | Teuton 900 / Rail 800 / VIVØ | Bass 4×10 / Bass 4×10 / Guitar 4×12 |
+| Azhi Dahaka | 135 Hz / 1.2 kHz | Vesper CL / Obsidian 751 / Night Harvest | Bass 6×10 / Bass 6×10 / Guitar 4×12 |
 
 These signatures no longer search for named external or private IR targets. Their modeled cabinets are available on every installation, with no missing-file fallback. The existing imported files remain in the user's library. Select a personal WAV/AIFF with **IR LIBRARY → OPEN IR** or **ADD FOLDER** and save a user preset to keep a custom capture in that rig.
 
 ## Recall behavior
 
-Loading a factory preset initializes all sound parameters, then applies its sound: amp and effect models, bypass states, tone controls, cabinet source, routing, crossover, gate, oversampling and output. A delay, fuzz, solo, polarity flip or transpose from the preceding sound cannot stay enabled accidentally. The gain section normally returns to **Fuzz → Boost → Drive**; **Silk Smooth Lead** selects **Fuzz → Drive → Boost**, and **Fuzz Texture** puts its Micro Lift before the fuzz. The detector order follows the authored recipe. A boost before a driven amplifier adds saturation as well as level.
+Loading a factory preset initializes all sound parameters, then applies its sound: amp and effect models, bypass states, tone controls, cabinet source, routing, crossover, gate, oversampling and output. A delay, fuzz, solo, polarity flip or transpose from the preceding sound cannot stay enabled accidentally. The gain section normally returns to **Fuzz → Boost → Drive**; **Silk Smooth Lead** selects **Fuzz → Drive → Boost**, and **Fuzz Texture** puts its Micro 133 before the fuzz. The detector order follows the authored recipe. A boost before a driven amplifier adds saturation as well as level.
 
 The original 31 presets and three bass signatures preserve input gain/mode, tempo/host-follow, click, tuner settings and MIDI assignments. Full-rig snapshot banks also restore their authored performance settings, as described below for the guitar signatures. All factory presets turn the doubler and transpose off. **Filter Lead** uses the retained current tempo; other delays use their stored millisecond value. Imported IR assets remain available, but a factory preset never selects User IR. Save a user preset if you want to keep a custom IR, parameter changes and chosen routing. Existing saved projects, user presets and A/B states restore their stored values; new factory CAB, EQ and dynamics recipes apply when the factory preset is selected again.
 
@@ -138,9 +138,9 @@ assigning the new modeled CABs. Isolated DI/listening and actual DAW acceptance 
 
 | Song | Routing | PRE | Native amps | POST |
 |---|---|---|---|---|
-| A Path To Alsatia | Dual Blend, 38% B | Studio FET → Gold Drive | Hot Lead overdrive + Liquid Lead lead | FET Limiter → Inductor EQ → Precision Delay → Plate |
-| Feel My Wrath | Dual Blend, 30% B | Yellow Asym | Fourfold CH3 + Tight 515 | Dry; Console VCA saved bypassed |
-| Blackhearted | Matrix 140 / 1800 Hz | Yellow Asym after LOW tap | Clean LOW + Fourfold CH3 MID + Night Harvest GAIN I HIGH | Console Four EQ; dry space |
+| A Path To Alsatia | Dual Blend, 38% B | Falcon 76 → Aurum | Sable 100 overdrive + Marked IV lead | FET Limiter → Inductor EQ → Vector 229 → Plate |
+| Feel My Wrath | Dual Blend, 30% B | Solar Drive | Fourfold CH3 + VIVØ | Dry; Console VCA saved bypassed |
+| Blackhearted | Matrix 140 / 1800 Hz | Solar Drive after LOW tap | Clean LOW + Fourfold CH3 MID + Night Harvest GAIN I HIGH | Console Four EQ; dry space |
 | Dark Matters of Throne | Matrix 160 / 1500 Hz | Obsession after LOW tap | Clean LOW + Blue Storm lead MID + Night Harvest GAIN I HIGH | Iron Colour → Passive Tube EQ; dry space |
 
 Recall builds a complete native-state snapshot, including inactive model
