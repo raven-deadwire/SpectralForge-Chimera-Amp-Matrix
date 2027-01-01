@@ -21,7 +21,7 @@ void require(bool condition, const char* message) {
 }
 
 int main() {
-    constexpr Metadata studio{"1.7.0-beta.1", source, 1830265140, 1209600, true};
+    constexpr Metadata studio{"1.8.0-beta.1", source, 1830265140, 1209600, true};
     // Original public deadline, then the new 14-day warning and inclusive KST cutoff.
     static_assert(spectralforge::beta::evaluate(studio, 1819724340).status == Status::valid);
     static_assert(spectralforge::beta::evaluate(studio, 1830265140 - 1209601).status == Status::valid);

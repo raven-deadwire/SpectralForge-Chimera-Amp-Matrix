@@ -2,8 +2,8 @@
 
 ## Current public release and lifecycle
 
-The Studio preview on this branch expires **2027-12-31 23:59:00 KST**
-(2027-12-31T14:59:00Z). Warnings begin 14 days earlier. Check the build ID
+This source is **1.8.0-beta.1**, not yet published. It expires
+**2027-12-31 23:59:00 KST** (2027-12-31T14:59:00Z). Warnings begin 14 days earlier. Check the build ID
 in SETTINGS to identify your installation.
 
 The [published 1.7.0-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.7.0-beta.1)
