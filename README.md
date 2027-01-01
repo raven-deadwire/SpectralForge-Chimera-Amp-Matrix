@@ -25,7 +25,7 @@ Help is under **SETTINGS → Manual** inside the app, in English, German and Kor
 
 ## Beta status
 
-The **Studio preview** on this branch expires **2027-12-31 23:59:00 KST** (2027-12-31T14:59:00Z). Check the build ID in SETTINGS. See the [Windows preview guide](docs/STUDIO_CANDIDATE_KO.md).
+This source is **1.8.0-beta.1**, not yet published. It expires **2027-12-31 23:59:00 KST** (2027-12-31T14:59:00Z). Check the build ID in SETTINGS. See the [Windows preview guide](docs/STUDIO_CANDIDATE_KO.md).
 
 The [published 1.7.0-beta.1](https://github.com/raven-deadwire/SpectralForge-Chimera-Amp-Matrix/releases/tag/v1.7.0-beta.1) retains its **2027-08-31 23:59:00 KST** deadline. Previously installed binaries keep their own expiry. See the [lifecycle policy](docs/BETA_LIFECYCLE.md).
 

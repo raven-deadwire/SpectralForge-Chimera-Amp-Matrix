@@ -1,3 +1,58 @@
+# SpectralForge Chimera 1.8.0-beta.1 (open beta)
+
+**1.8.0-beta.1** collects what was integrated on main after the public
+1.7.0-beta.1. The catalogue keeps its 138 models; every new parameter is
+appended, so released parameter IDs, order and defaults are unchanged. This
+beta expires on **2027-12-31 23:59 KST**.
+
+**Changes the level of some saved projects:** a rig that plays a cabinet
+file IR (the two factory IRs, or an IR you loaded) now plays at the same
+level at every session sample rate. Until 1.7.0-beta.1 it was about 3 dB
+louder at 96 kHz and about 0.5 dB quieter at 44.1 kHz than at 48 kHz. A
+48 kHz session is unchanged. A session at another rate changes level when
+opened with this version: about -3.0 dB at 96 kHz, -2.6 dB at 88.2 kHz,
+-6.0 dB at 192 kHz, and +0.5 to +0.6 dB at 44.1 kHz (up to 1 dB with some
+loaded IRs). Saved values are not changed; OUTPUT LEVEL or the cabinet's
+mic level restores the earlier loudness. Modelled cabinets, "Filters
+only" and re-loaded cabinet exports are not affected. Measured with
+generated tones up to 5 kHz; not checked by ear or in a DAW.
+
+**New Studio layout:** eight tabs cover PRE, HEAD, CAB, DYNAMICS, POST,
+FINAL EQ, CREATIVE and SYNTH. PRE has ten slots, in series or as two
+parallel paths of five. POST adds two parallel rack cases, and MIXER opens
+a console with rig faders, limiter and loudness readings. Bass 8×10, 19
+CREATIVE presets and a SYNTH Easy view are new.
+
+**Renamed models:** 12 amps, 27 PRE pedals and 14 POST units have new
+display names. Saved model indices, parameter IDs and factory preset titles
+are unchanged.
+
+**Before you update:** back up your projects. Earlier projects open in
+series with their original PRE order. A project saved in this version does
+not keep its new routing when opened in 1.7.0-beta.1. Changing a model,
+the order or the routing in parallel PRE briefly mutes the sound. The new
+layout and routing were not checked by ear or in a DAW.
+
+**POST reverb key:** a key taken from MIDI now tracks held notes per channel,
+and the automatic key hears the lowest bass octave (from A0). Projects that
+use either can settle on a different key than before.
+
+Known limits:
+
+- No real guitar or bass DI listening and no real DAW or audio-device
+  acceptance test.
+- No publisher signing or macOS notarization.
+- A full POST rack (four slots) is heavy: on one shared Linux machine it took
+  about 84 % of a core at 48 kHz / 64 samples and more than one core at
+  96 kHz / 128 samples.
+- Some manual captures show earlier layouts.
+- The limits stated for 1.7.0-beta.1 still apply.
+
+Full notes (Korean): `docs/OPEN_BETA_1_8_RELEASE_NOTES.md`. An unexecuted
+check is never reported as passed.
+
+---
+
 # SpectralForge Chimera 1.7.0-beta.1 (open beta)
 
 **1.7.0-beta.1** collects what was integrated on main after the public
