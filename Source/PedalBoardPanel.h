@@ -429,6 +429,10 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         c.slider.getProperties().set("brightFace",!showMidi && !spectralforge::pedalStudio::dark(model));
         c.slider.setEnabled(spec.connected);c.midi.setEnabled(spec.connected);
         c.slider.setTooltip(spec.connected ? spec.label : "This hardware function is unavailable in the plugin.");
+        if(model==52 && index==2)c.slider.setTooltip("JACK output level. Select JACK to hear this control. The XLR output stays fixed.");
+        if(model==52 && index==5)c.slider.setTooltip("XLR has a fixed level. JACK adds the output buffer and JACK VOL control.");
+        if((model==52 && index==3) || (model==53 && index==2))
+            c.slider.setTooltip("Input trim with inverse output compensation. Raise to drive the circuit harder.");
         // SliderAttachment installs its own text functions. Apply panel units
         // after attachment so host normalization cannot overwrite the display.
         const auto id=spectralforge::pedalControlID(owner,model,index);c.slider.setComponentID(id);
@@ -456,7 +460,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
             c.slider.textFromValueFunction=[](double value){const float hz=spectralforge::PedalDreadfulPeril::midHz(float(value));return hz>=1000.f?juce::String(hz/1000.f,2)+" kHz":juce::String(juce::roundToInt(hz))+" Hz";};
             c.slider.valueFromTextFunction=[](const juce::String& text){const double hz=juce::jlimit(200.,2500.,text.getDoubleValue()*(text.containsIgnoreCase("k")?1000.:1.));return std::log(hz/200.)/std::log(2500./200.);};
         }
-        else if(model==40 || model==41 || model==42 || (model==43 && index==1) || (model==45 && index>=2 && index<=6) || model==46 || (model==47 && index==3) || (model==48 && (index==0 || index==7)) || ((model==49 || model==50) && index!=1 && index!=5)) {
+        else if(model==52 || model==53 || model==40 || model==41 || model==42 || (model==43 && index==1) || (model==45 && index>=2 && index<=6) || model==46 || (model==47 && index==3) || (model==48 && (index==0 || index==7)) || ((model==49 || model==50) && index!=1 && index!=5)) {
             // Para EQ gains and boost, Multi Comp gain, sens and balance are in dB.
             c.slider.textFromValueFunction=[](double value){return (value>0?"+":"")+juce::String(value,1)+" dB";};
             c.slider.valueFromTextFunction=[](const juce::String& text){return text.getDoubleValue();};

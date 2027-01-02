@@ -2,9 +2,12 @@
 #include "PluginProcessor.h"
 
 namespace parameterLayoutTests {
+inline int countThroughV59(const juce::AudioProcessor& processor) {
+    return processor.getParameters().size()-spectralforge::analogRoutingParameterCount-spectralforge::analogPedalParameterCount;
+}
 // POST parallel routing follows the complete extra PRE bank.
 inline int countThroughV55(const juce::AudioProcessor& processor) {
-    return processor.getParameters().size()-spectralforge::postParallelParameterCount
+    return countThroughV59(processor)-spectralforge::postParallelParameterCount
         -spectralforge::cabEightTenParameterCount-spectralforge::mixerParameterCount-spectralforge::postChainParameterCount;
 }
 // Older append-only checks use offsets from the end of version 53. Keep their

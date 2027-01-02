@@ -4,11 +4,11 @@
   "version": "1.10",
   "model_counts": {
     "amp": 36,
-    "pre": 51,
+    "pre": 53,
     "post": 39,
     "creative": 9,
     "synth": 3,
-    "total": 138
+    "total": 140
   },
   "preset_counts": {
     "factory": 31,

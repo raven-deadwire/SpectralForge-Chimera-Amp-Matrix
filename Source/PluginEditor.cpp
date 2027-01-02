@@ -237,7 +237,7 @@ ChimeraEditor::ChimeraEditor(ChimeraProcessor& p) : AudioProcessorEditor(&p),pro
     add(boardPanel);add(preEngineStatus);
     add(mixerButton);mixerButton.setComponentID("preMixer");
     mixerButton.setName("Rig mixer");
-    mixerButton.setTooltip("Mix input, rigs, room sends and master without leaving this page");
+    mixerButton.setTooltip("Choose the input buffer and mix rigs, full-band DI, room sends and master without leaving this page.");
     mixerButton.getProperties().set("primaryAction",true);
     mixerButton.onClick=[this]{
         if(mixerWindow){mixerWindow->toFront(true);return;}

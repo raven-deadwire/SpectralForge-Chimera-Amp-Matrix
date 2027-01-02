@@ -3,6 +3,7 @@
 #include "ChimeraArtworkData.h"
 #include "AmpCatalog.h"
 #include "PedalBoardCatalog.h"
+#include "PedalDIArt.h"
 #include "ModelCatalog.h"
 #include "LifecycleTrace.h"
 #include <array>
@@ -10,7 +11,7 @@
 namespace spectralforge::art {
 // Every selectable hardware reference has an original material/trim render.
 // Two Mu-Tron directions share their physical enclosure, not unrelated skins.
-enum class Surface { workbench, emblem, p808, pcentaur, prat, pm87, pdyna, pdiamond, pqtron, pmutron, pmuff, pface, pbender, prc, prange, pmicro, aglass, abrit, a515, arect, amark, asvt, agk, ahybrid, rsslvca, r1176, rla2a, rn73, rv5, risa, rssleq, rn73eq, rpultec, rce2, rdimension, rstone, rmistress, reddy, rpulsar, r2290, rre201, rmemory, remt, rlex, rspring, cmesa, campeg, cbassman, cdelta, pfet, pmu, pbddi, pb3k, pm82, paw3, pwool, pfactory, pep, plpb, achim30, aorange, abassman, asubway, amatchless, adumble, aeich, acinder, airon, afourfold, aclassictube, amonolith, anightharvest, ahotlead, abluestorm, pyellowasym, pobsession, pplus, pdualcircuit, pmanualwah, pgraphiceq, pchorus, pdimension, pphase, pflange, pvibrato, ptremolo, pmonoctave, pspectraloctave, aspecialedition, anastrond, aniflheimr, pparaeq, pmulticomp, ptightboost, ppowerwah, pbasssynth, pdreadfulperil, pseveneq, pmultiwah, poctavefuzz, pvioletrage, pfiredrake, ppitchbend, acrystal, abluestack, aeightyfire, afortress, anorthlight, rpolar, rthrust, rdiode, rdiscrete, rdesk, rclear, rstepped, rair, rcurve, rtapcloud, rbloom, rdualdig, rhallprime, rvoid, rgated, rspin, rthrob, rring, cslicer, charmonizer, ctimebend, czap, cfreqshift, cfreeze, cglitch, cbitcrush, cgrain, sdvergr, sseidr, smimir, atwinstone, asovereign, arailspike, askybolt, aatelier, aweald, count, cabEight=campeg, cabFour=cmesa, cabTwo=cbassman };
+enum class Surface { workbench, emblem, p808, pcentaur, prat, pm87, pdyna, pdiamond, pqtron, pmutron, pmuff, pface, pbender, prc, prange, pmicro, aglass, abrit, a515, arect, amark, asvt, agk, ahybrid, rsslvca, r1176, rla2a, rn73, rv5, risa, rssleq, rn73eq, rpultec, rce2, rdimension, rstone, rmistress, reddy, rpulsar, r2290, rre201, rmemory, remt, rlex, rspring, cmesa, campeg, cbassman, cdelta, pfet, pmu, pbddi, pb3k, pm82, paw3, pwool, pfactory, pep, plpb, achim30, aorange, abassman, asubway, amatchless, adumble, aeich, acinder, airon, afourfold, aclassictube, amonolith, anightharvest, ahotlead, abluestorm, pyellowasym, pobsession, pplus, pdualcircuit, pmanualwah, pgraphiceq, pchorus, pdimension, pphase, pflange, pvibrato, ptremolo, pmonoctave, pspectraloctave, aspecialedition, anastrond, aniflheimr, pparaeq, pmulticomp, ptightboost, ppowerwah, pbasssynth, pdreadfulperil, pseveneq, pmultiwah, poctavefuzz, pvioletrage, pfiredrake, ppitchbend, acrystal, abluestack, aeightyfire, afortress, anorthlight, rpolar, rthrust, rdiode, rdiscrete, rdesk, rclear, rstepped, rair, rcurve, rtapcloud, rbloom, rdualdig, rhallprime, rvoid, rgated, rspin, rthrob, rring, cslicer, charmonizer, ctimebend, czap, cfreqshift, cfreeze, cglitch, cbitcrush, cgrain, sdvergr, sseidr, smimir, atwinstone, asovereign, arailspike, askybolt, aatelier, aweald, pgilded, pdeepstone, count, cabEight=campeg, cabFour=cmesa, cabTwo=cbassman };
 // Keep values stable: the editor styles working JUCE knobs from this palette.
 enum KnobStyle { black=0, cream=1, silver=2, gold=3, chrome=4, ssl=5, red=6, yellow=7, neve=8 };
 struct ModelStyle { Surface surface; int knobStyle; bool brightFace; };
@@ -158,7 +159,9 @@ inline ModelStyle surfaceStyle(Surface surface) {
         {Surface::arailspike,cream,false},
         {Surface::askybolt,black,true},
         {Surface::aatelier,black,true},
-        {Surface::aweald,black,true}
+        {Surface::aweald,black,true},
+        {Surface::pgilded,gold,false},
+        {Surface::pdeepstone,cream,false}
     }};
     return styles[static_cast<size_t>(surface)];
 }
@@ -179,6 +182,8 @@ struct RasterBank {
         constexpr std::array<const char*,static_cast<size_t>(Surface::count)> alphaNames{
             nullptr,nullptr,"p808alpha_png","pcentauralpha_png","pratalpha_png","pm87alpha_png","pdynaalpha_png","pdiamondalpha_png","pqtronalpha_png","pmutronalpha_png","pmuffalpha_png","pfacealpha_png","pbenderalpha_png","prcalpha_png","prangealpha_png","pmicroalpha_png","aglassalpha_png","abritalpha_png","a515alpha_png","arectalpha_png","amarkalpha_png","asvtalpha_png","agkalpha_png","ahybridalpha_png","rsslvcaalpha_png","r1176alpha_png","rla2aalpha_png","rn73alpha_png","rv5alpha_png","risaalpha_png","rssleqalpha_png","rn73eqalpha_png","rpultecalpha_png","rce2alpha_png","rdimensionalpha_png","rstonealpha_png","rmistressalpha_png","reddyalpha_png","rpulsaralpha_png","r2290alpha_png","rre201alpha_png","rmemoryalpha_png","remtalpha_png","rlexalpha_png","rspringalpha_png","cmesaalpha_png","campegalpha_png","cbassmanalpha_png","cdeltaalpha_png","pfetalpha_png","pmualpha_png","pbddialpha_png","pb3kalpha_png","pm82alpha_png","paw3alpha_png","pwoolalpha_png","pfactoryalpha_png","pepalpha_png","plpbalpha_png","achim30alpha_png","aorangealpha_png","abassmanalpha_png","asubwayalpha_png","amatchlessalpha_png","adumblealpha_png","aeichalpha_png","acinderalpha_png","aironalpha_png","afourfoldalpha_png","aclassictubealpha_png","amonolithalpha_png","anightharvestalpha_png","ahotleadalpha_png","abluestormalpha_png","pyellowasymalpha_png","pobsessionalpha_png","pplusalpha_png","pdualcircuitalpha_png","pmanualwahalpha_png","pgraphiceqalpha_png","pchorusalpha_png","pdimensionalpha_png","pphasealpha_png","pflangealpha_png","pvibratoalpha_png","ptremoloalpha_png","pmonoctavealpha_png","pspectraloctavealpha_png","aspecialeditionalpha_png",nullptr,nullptr,"pparaeqalpha_png","pmulticompalpha_png","ptightboostalpha_png","ppowerwahalpha_png","pbasssynthalpha_png","pdreadfulperilalpha_png","pseveneqalpha_png","pmultiwahalpha_png","poctavefuzzalpha_png","pvioletragealpha_png","pfiredrakealpha_png","ppitchbendalpha_png",nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr,nullptr
         };
+        images[size_t(Surface::pgilded)]=pedalStudio::diArt::shell(52);
+        images[size_t(Surface::pdeepstone)]=pedalStudio::diArt::shell(53);
         for(size_t i=0;i<names.size();++i) {
             if(!names[i])continue;
             int size=0;
@@ -275,7 +280,8 @@ inline ModelStyle boardPedalStyle(int model) {
     // PRE expansions: procedural skins (Tools/generate_pedal_skins.py).
     constexpr std::array<Surface,pedalModelCount-releasedPedalModelCount> expansions{
         Surface::pparaeq,Surface::pmulticomp,Surface::ptightboost,Surface::ppowerwah,Surface::pbasssynth,Surface::pdreadfulperil,
-        Surface::pseveneq,Surface::pmultiwah,Surface::poctavefuzz,Surface::pvioletrage,Surface::pfiredrake,Surface::ppitchbend};
+        Surface::pseveneq,Surface::pmultiwah,Surface::poctavefuzz,Surface::pvioletrage,Surface::pfiredrake,Surface::ppitchbend,
+        Surface::pgilded,Surface::pdeepstone};
     if(model>=releasedPedalModelCount && model<pedalModelCount) return surfaceStyle(expansions[static_cast<size_t>(model-releasedPedalModelCount)]);
     return surfaceStyle(Surface::workbench);
 }

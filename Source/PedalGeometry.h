@@ -372,6 +372,18 @@ inline Layout layout(int model,bool compact=false) {
             l.led=part(260,394,14,14);l.foot=part(241,416,52,53);l.actuator=A::plunger;
             break;
         }
+        case 52: // Wide valve chassis, three full-size pots, recessed options and power rocker.
+            body(S::wide,198,162);
+            control(0,41,48,54,52);control(1,100,48,54,52);control(2,159,48,54,52);
+            control(3,100,101,40,40);control(4,41,101,46,40,T::lever);
+            control(5,159,101,46,40,T::lever,"XLR/JACK");
+            l.art={12,149,54,40};title(150,88,111,25);
+            light(110,184,10);foot(172,154,30,32,A::toggle);break;
+        case 53: // Low, chamfered enclosure with the input trim set between two main dials.
+            body(S::bevel,196,139);
+            control(0,49,61,62,57);control(1,151,61,62,57);
+            control(2,100,70,36,43);title(124,110,73,22);
+            l.art={28,147,86,34};light(135,131,11);foot(162,133,37,39,A::plunger);break;
         default: l.body={0,0,200,242};l.name={10,87,180,65};break;
     }
     return l;

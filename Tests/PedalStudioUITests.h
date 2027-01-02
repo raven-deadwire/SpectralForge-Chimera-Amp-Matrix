@@ -209,7 +209,7 @@ inline void checkEffectLettering() {
             throw std::runtime_error(std::string("Missing effect lettering for ")+name);
         printsSeen.insert(path);
     };
-    for(int model=1;model<=51;++model)
+    for(int model=1;model<pedalModelCount;++model)
         if(model!=42 && model!=43)check(pedalMenuName(model)); // brush ideograms and Power Wah
     for(const auto& spec:postNativeModels)check(spec.name);
     for(int family:{10,1,2})for(int model=0;model<effectSelectableCount(family);++model)
@@ -570,6 +570,10 @@ inline void checkAllFaces(ChimeraProcessor& p,PedalBoardPanel& board) {
             if(model==15)require(controls.size()==4 && !controls[3]->isEnabled(),"Dynamic Wah MODE changed");
             if(treadle(model))exerciseHardware(p,board,owner,model,0);
             if(model==43)exerciseHardware(p,board,owner,model,2);
+            if(model==52) {
+                exerciseHardware(p,board,owner,model,4);
+                exerciseHardware(p,board,owner,model,5);
+            }
             if(model==51) {
                 exerciseHardware(p,board,owner,model,1,true);
                 exerciseHardware(p,board,owner,model,2);

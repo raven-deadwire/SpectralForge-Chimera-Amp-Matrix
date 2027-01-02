@@ -190,6 +190,23 @@ inline void detailing(Graphics& g,int model,const Layout& l,Rect r) {
     }
     if(sideWah(model)){classicWah::deck(g,l,model);return;}
     if(model==51){redArc::deck(g,l);return;}
+    if(model==52 || model==53) {
+        const auto line=enamel(design(model).accent);
+        g.setColour(line.withAlpha(.72f));
+        g.strokePath(contour(r.reduced(6.f),l.shape,model),juce::PathStrokeType(.85f));
+        const float divider=model==52?145.f:120.f;
+        g.drawLine(12.f,divider,188.f,divider,.9f);
+        if(model==52) {
+            g.drawLine(12.f,divider-2.f,188.f,divider-2.f,.45f);
+            for(float x:{73.f,126.f})g.fillRoundedRectangle(x,182.f,22.f,2.f,1.f);
+        } else {
+            for(int i=0;i<4;++i) {
+                const float x=118.f+float(i)*5.f;
+                g.drawLine(x,174.f,x+6.f,154.f,1.3f);
+            }
+        }
+        return;
+    }
     modPanels::paint(g,model,l,r);
 }
 } // namespace casting
