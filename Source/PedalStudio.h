@@ -1,5 +1,6 @@
 #pragma once
 #include "PedalStudioHardware.h"
+#include "PedalDIArt.h"
 #include "PedalLettering.h"
 #include "PedalCastings.h"
 #include <ChimeraArtworkData.h>
@@ -30,12 +31,13 @@ struct Artwork {
             case Sheet::c:return load(c,preprintC_png,preprintC_pngSize);
             case Sheet::mammoth:return load(mammoth,premammoth_png,premammoth_pngSize);
             case Sheet::cthulhu:return load(cthulhu,precthulhu_png,precthulhu_pngSize);
-            case Sheet::fuzz:case Sheet::none:break;
+            case Sheet::filament:case Sheet::monolith:case Sheet::fuzz:case Sheet::none:break;
         }
         return metal;
     }
     Image engraving(int model) {
         const auto& d=design(model);
+        if(d.sheet==Sheet::filament || d.sheet==Sheet::monolith)return diArt::engraving(model);
         const auto& src=sheet(d.sheet);
         const int width=d.right-d.left,height=d.bottom-d.top;
         if(!src.getBounds().contains(juce::Rectangle<int>(d.left,d.top,width,height)))return {};

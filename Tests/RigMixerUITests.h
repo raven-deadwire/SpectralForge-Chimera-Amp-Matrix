@@ -65,6 +65,22 @@ inline void run(const juce::File& directory) {
     };
     const auto capture=[&](const char* name){
         panel.refresh();
+        // All mixer controls must still fit the original 940 x 606 console
+        // when Matrix displays three rigs as well as the full-band DI.
+        const auto fits=[](juce::Component& parent){
+            for(auto* a:parent.getChildren())if(a->isVisible()){
+                require(!a->getBounds().isEmpty() && parent.getLocalBounds().contains(a->getBounds()),
+                        "A visible mixer control is clipped");
+                for(auto* b:parent.getChildren())if(a!=b && b->isVisible())
+                    require(!a->getBounds().intersects(b->getBounds()),"Overlapping mixer controls");
+            }
+        };
+        fits(panel);
+        for(auto* child:panel.getChildren())if(child->isVisible() &&
+                (dynamic_cast<spectralforge::rigMixer::Strip*>(child) || dynamic_cast<spectralforge::rigMixer::InputBuffer*>(child)))
+            fits(*child);
+        auto* di=nativeUITests::find<>(panel,"mixer.strip5");
+        require(di && di->isVisible(),"DI strip missing in this routing mode");
         const auto output=directory.getChildFile(juce::String(name)+".png");
         juce::MemoryOutputStream stream;
         const auto image=panel.createComponentSnapshot(panel.getLocalBounds());
@@ -74,6 +90,13 @@ inline void run(const juce::File& directory) {
 
     const float dry=play(24,.76f);
     require(dry>.40f && !panel.truePeakMode(),"Invalid limiter input fixture");
+    require(value("mixDIOn")<.5f && !slider("mixDIFader").isEnabled() &&
+            withinTolerance(value("inputBuffer"),0.f) && !slider("bufferTrim").isEnabled() && !slider("bufferLoad").isEnabled(),
+            "New input buffer or DI active by default");
+    for(double db:{-12.,0.})
+        require(std::abs(slider("mixDIFader").valueToProportionOfLength(db)
+                       - slider("rigFader1").valueToProportionOfLength(db))<1.e-5,
+                "DI fader scale differs from the rig faders");
     click("liveLimiterOn");
     require(value("liveLimiterOn")>.5f && slider("liveLimiterCeiling").isEnabled(),"Limiter button not attached");
     slider("liveLimiterCeiling").setValue(-12.,juce::sendNotificationSync);
@@ -139,6 +162,39 @@ inline void run(const juce::File& directory) {
     play(96,.34f);capture("mixer-matrix");
     require(p.rigMeter(0)>0 && p.rigMeter(1)>0 && p.rigMeter(2)>0 && p.outputMeter()>0,
             "An active matrix strip has no signal");
-    std::cout<<"PASS mixer UI: limiter ceiling / GR / mode, loudness reset, single mics, active solo clear, LOW DI send and stored values\n";
+
+    auto* inputBuffer=nativeUITests::find<juce::ComboBox>(panel,"mixer.inputBuffer");
+    require(inputBuffer && inputBuffer->getNumItems()==4,"Missing input buffer options");
+    inputBuffer->setSelectedItemIndex(1,juce::sendNotificationSync);
+    require(withinTolerance(value("inputBuffer"),1.f) && slider("bufferTrim").isEnabled() && !slider("bufferLoad").isEnabled(),
+            "Tube buffer controls not attached");
+    inputBuffer->setSelectedItemIndex(2,juce::sendNotificationSync);
+    require(withinTolerance(value("inputBuffer"),2.f) && slider("bufferLoad").isEnabled(),"Vari-Z load missing");
+    slider("bufferLoad").setValue(63.,juce::sendNotificationSync);
+    slider("bufferTrim").setValue(3.,juce::sendNotificationSync);
+    click("bufferStudio");
+    require(value("bufferStudio")>.5f && withinTolerance(value("bufferLoad"),63.f)
+            && withinTolerance(value("bufferTrim"),3.f),"Buffer control failed to update its parameter");
+    click("mixDIOn");
+    require(value("mixDIOn")>.5f && slider("mixDIFader").isEnabled() && slider("mixDITrim").isEnabled(),
+            "Enabling DI did not activate both gain controls");
+    slider("mixDITrim").setValue(-2.,juce::sendNotificationSync);
+    slider("mixDIFader").setValue(-6.,juce::sendNotificationSync);
+    play(96,.34f);
+    require(p.mixerDIPeak()>0.f && withinTolerance(value("mixDITrim"),-2.f)
+            && withinTolerance(value("mixDIFader"),-6.f),"DI peak or gain controls failed");
+    capture("mixer-analog-di");
+    click("mixDIInvert");click("mixDIMute");click("mixDISolo");
+    require(value("mixDISolo")>.5f,"DI solo did not engage");
+    click("clearSolo");
+    require(value("mixDISolo")<.5f && value("mixDIInvert")>.5f && value("mixDIMute")>.5f,
+            "Clear solo did not preserve DI mute and polarity");
+    click("mixDIOn");
+    require(!slider("mixDIFader").isEnabled() && withinTolerance(value("mixDIFader"),-6.f),
+            "Disabling the DI changed its saved level");
+    set("inputBuffer",3);
+    require(inputBuffer->getSelectedItemIndex()==3 && !slider("bufferLoad").isEnabled()
+            && withinTolerance(value("bufferLoad"),63.f),"FET mode lost the saved Vari-Z setting");
+    std::cout<<"PASS mixer UI: limiter ceiling / GR / mode, loudness reset, single mics, active solo clear, LOW DI send, full-band DI and common buffer\n";
 }
 } // namespace rigMixerUITests

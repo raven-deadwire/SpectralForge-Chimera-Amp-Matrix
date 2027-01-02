@@ -715,11 +715,13 @@ void gainAndGR() {
 #include "PresetGainTests.h"
 #include "NiflheimrPresetTests.h"
 #include "CabPreparedStateTests.h"
+#include "AnalogRoutingTests.h"
 int main(int argc,char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
     std::cout<<std::unitbuf;
     try {
         if(argc==3&&juce::String(argv[1])=="--niflheimr-presets"){niflheimrPresetTests::run(juce::File(argv[2]));return 0;}
+        if(argc==2&&juce::String(argv[1])=="--analog-routing"){analogRoutingTests::run();return 0;}
         if(argc==2&&juce::String(argv[1])=="--cab-prepared-state-only"){cabPreparedStateTests::run();return 0;}
         if(argc==3&&juce::String(argv[1])=="--original-channel-levels"){originalChannelLevelProbe(juce::File(argv[2]),false);return 0;}
         if(argc==4&&juce::String(argv[1])=="--owner-original-reference"){ownerOriginalReference(juce::File(argv[2]),juce::File(argv[3]));return 0;}

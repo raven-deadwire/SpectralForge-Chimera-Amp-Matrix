@@ -134,6 +134,8 @@ if(WIN32)
   endif()
 endif()
 enable_testing()
+add_executable(ChimeraAnalogEngineTests Tests/AnalogEngine.cpp)
+add_test(NAME ChimeraAnalogEngineTests COMMAND ChimeraAnalogEngineTests)
 juce_add_console_app(ChimeraStandaloneAudioDevicesTests PRODUCT_NAME "Chimera Standalone Audio Device Tests")
 target_sources(ChimeraStandaloneAudioDevicesTests PRIVATE Tests/StandaloneAudioDevicesTests.cpp)
 target_include_directories(ChimeraStandaloneAudioDevicesTests PRIVATE Source)
@@ -533,6 +535,7 @@ juce_add_console_app(ChimeraIntegratedProcessorTests PRODUCT_NAME "Chimera Integ
 target_sources(ChimeraIntegratedProcessorTests PRIVATE Tests/IntegratedProcessorTests.cpp)
 target_include_directories(ChimeraIntegratedProcessorTests PRIVATE Source)
 target_link_libraries(ChimeraIntegratedProcessorTests PRIVATE ChimeraAmpMatrix ChimeraArtwork ChimeraManual juce::juce_cryptography juce::juce_audio_utils juce::juce_dsp)
+add_test(NAME ChimeraAnalogRoutingTests COMMAND ChimeraIntegratedProcessorTests --analog-routing)
 add_test(NAME ChimeraIntegratedProcessorTests COMMAND ChimeraIntegratedProcessorTests "${CMAKE_BINARY_DIR}/signature-snapshots")
 
 # Room Core 1.3.3 plumbing contracts (docs/ROOM_CORE_1_3_3.md section 7).

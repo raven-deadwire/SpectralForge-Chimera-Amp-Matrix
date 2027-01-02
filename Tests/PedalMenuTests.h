@@ -99,7 +99,7 @@ inline void run() {
     int ticked=0,groups=0;
     for(juce::PopupMenu::MenuItemIterator it(menu,false);it.next();)
         if(it.getItem().subMenu!=nullptr)++groups;
-    check(groups==10,"Pedals are not grouped into the ten exclusive effect types");
+    check(groups==11,"Pedals are not grouped into the eleven exclusive effect types");
     for(juce::PopupMenu::MenuItemIterator it(menu,true);it.next();) {
         const auto& item=it.getItem();if(item.itemID==0)continue;
         check(item.itemID>=1 && item.itemID<=pedalModelCount,"Pedal menu has a non-product target");
@@ -130,7 +130,7 @@ inline void run() {
             check(item.isTicked==(model==29),"Replace menu marks the wrong current model");
             ++shown;
         }
-        check(identified && cancel && shown==51,"Replace menu lost its title, cancel action or model inventory");
+        check(identified && cancel && shown==pedalModelCount-1,"Replace menu lost its title, cancel action or model inventory");
     }
     for(int family=0;family<int(modelFamilies.size());++family) {
         const auto names=effectFamilyMenuNames(family);
@@ -371,6 +371,6 @@ inline void run() {
         check(!dragProcessor.pedalBoardState().parallel && !blend->isVisible()
               && std::abs(dragProcessor.pedalBoardState().blend-.25f)<1.e-5f,"Series routing forgot the stored parallel blend");
     }
-    std::cout<<"PASS pedal menus: "<<pedalModelCount-1<<" DSPs in 10 exclusive categories, alias-only lists with separate readable hardware captions, async selection and popup reopen, immediate load/copy without dialogs, ON/OFF, four-control 2 by 2 layouts, all "<<fiveControlModels<<" five-control models with real callbacks, creative 3 + 2 layouts, compressor spectrum editors, and user-only board activation\n";
+    std::cout<<"PASS pedal menus: "<<pedalModelCount-1<<" DSPs in 11 exclusive categories, alias-only lists with separate readable hardware captions, async selection and popup reopen, immediate load/copy without dialogs, ON/OFF, four-control 2 by 2 layouts, all "<<fiveControlModels<<" five-control models with real callbacks, creative 3 + 2 layouts, compressor spectrum editors, and user-only board activation\n";
 }
 }

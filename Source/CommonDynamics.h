@@ -116,6 +116,7 @@ public:
     // on or off. A mode change fades the output out (10 ms), swaps, and fades
     // in (into Studio only once its lookahead line has refilled); the
     // processor reports the new latency from the block after the swap.
+    int maximumLimiterLatency() const noexcept{return studio.latency();}
     int limiterLatency() const noexcept{return activeLimiterMode.load()==1?studio.latency():0;}
     int limiterModeInUse() const noexcept{return activeLimiterMode.load();}
     void limit(juce::AudioBuffer<float>& audio) noexcept {

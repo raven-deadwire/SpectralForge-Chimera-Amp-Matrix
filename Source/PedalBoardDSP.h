@@ -15,6 +15,7 @@
 #include "PedalVioletRageDSP.h"
 #include "PedalFireDrakeDSP.h"
 #include "PedalPitchBendDSP.h"
+#include "PedalAnalogDSP.h"
 
 namespace spectralforge {
 // These are original, experimental control curves. They do not transform the
@@ -101,6 +102,7 @@ class PedalEffectInstance {
     PedalVioletRage violetRage;
     PedalFireDrake fireDrake;
     PedalPitchBend pitchBend;
+    PedalAnalog analogPre;
     std::array<std::array<F,2>,10> eq;
     juce::dsp::StateVariableTPTFilter<float> envelopeFilter;
     juce::AudioBuffer<float> dry,source;
@@ -224,12 +226,15 @@ class PedalEffectInstance {
         if(s.model==49) {violetRage.process(b,p);return violetRage.latency();}
         if(s.model==50) {fireDrake.process(b,p);return fireDrake.latency();}
         if(s.model==51) {pitchBend.process(b,p);return 0;}
+        if(s.model==52 || s.model==53) {analogPre.process(b,s);return analogPre.latency();}
         return 0;
     }
 public:
     void prepare(const juce::dsp::ProcessSpec& spec) {
         rate=spec.sampleRate;drive.prepare(spec);fuzz.prepare(spec);compressor.prepare(spec);boost.prepare(spec);modulation.prepare(spec);newDrive.prepare(spec);monoOctaver.prepare(spec);polyOctaver.prepare(spec);paraEQ.prepare(spec.sampleRate);multiComp.prepare(spec.sampleRate);tightBoost.prepare(spec.sampleRate,int(spec.maximumBlockSize));powerWah.prepare(spec.sampleRate);bassSynth.prepare(spec.sampleRate);dreadfulPeril.prepare(spec.sampleRate,int(spec.maximumBlockSize));sevenEQ.prepare(spec.sampleRate);multiWah.prepare(spec.sampleRate);octaveFuzz.prepare(spec.sampleRate,int(spec.maximumBlockSize));violetRage.prepare(spec.sampleRate,int(spec.maximumBlockSize));fireDrake.prepare(spec.sampleRate,int(spec.maximumBlockSize));pitchBend.prepare(spec.sampleRate);
+        analogPre.prepare(spec);
         fixedLatency=juce::jmax(juce::jmax(drive.latency(),fuzz.latency(),newDrive.latency()),juce::jmax(tightBoost.latency(),dreadfulPeril.latency(),juce::jmax(octaveFuzz.latency(),violetRage.latency(),fireDrake.latency())));
+        fixedLatency=juce::jmax(fixedLatency,analogPre.latency());
         dry.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);source.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);
         dryDelay.setMaximumDelayInSamples(maximumLatency());dryDelay.prepare(spec);dryDelay.setDelay(float(fixedLatency));padding.prepare(spec);
         auto mono=spec;mono.numChannels=1;for(auto& bank:eq)for(auto& f:bank){*f.coefficients=C::makePeakFilter(rate,1000,.707f,1);f.prepare(mono);}
@@ -242,12 +247,12 @@ public:
     // Dropping an extension slot also drops its delay line. Clear history once,
     // so reusing the slot cannot replay dry audio or an old compressor meter.
     void retireIfNeeded() {if(lastModel!=0)reset();}
-    void reset() {drive.reset();fuzz.reset();compressor.reset();boost.reset();modulation.reset();newDrive.reset();monoOctaver.reset();polyOctaver.reset();paraEQ.reset();multiComp.reset();tightBoost.reset();powerWah.reset();bassSynth.reset();dreadfulPeril.reset();sevenEQ.reset();multiWah.reset();octaveFuzz.reset();violetRage.reset();fireDrake.reset();pitchBend.reset();for(auto& bank:eq)for(auto& f:bank)f.reset();envelopeFilter.reset();dryDelay.reset();padding.reset();envelope=0;lastModel=0;filterClock=0;appliedGR=0;wet.setCurrentAndTargetValue(0);}
+    void reset() {drive.reset();fuzz.reset();compressor.reset();boost.reset();modulation.reset();newDrive.reset();monoOctaver.reset();polyOctaver.reset();paraEQ.reset();multiComp.reset();tightBoost.reset();powerWah.reset();bassSynth.reset();dreadfulPeril.reset();sevenEQ.reset();multiWah.reset();octaveFuzz.reset();violetRage.reset();fireDrake.reset();pitchBend.reset();analogPre.reset();for(auto& bank:eq)for(auto& f:bank)f.reset();envelopeFilter.reset();dryDelay.reset();padding.reset();envelope=0;lastModel=0;filterClock=0;appliedGR=0;wet.setCurrentAndTargetValue(0);}
     void process(juce::AudioBuffer<float>& b,const PedalInstanceState& state) {
         const int slotLatency=latency(state.model);dryDelay.setDelay(float(slotLatency));
         source.makeCopyOf(b,true);dry.makeCopyOf(b,true);juce::dsp::AudioBlock<float> dryBlock(dry);juce::dsp::ProcessContextReplacing<float> dryContext(dryBlock);dryDelay.process(dryContext);
         const bool active=state.model>0 && state.model<pedalModelCount && pedalModel(state.model).implemented && !state.bypass;
-        if(lastModel!=state.model) {drive.reset();fuzz.reset();compressor.reset();boost.reset();modulation.reset();newDrive.reset();monoOctaver.reset();polyOctaver.reset();paraEQ.reset();multiComp.reset();tightBoost.reset();powerWah.reset();bassSynth.reset();dreadfulPeril.reset();sevenEQ.reset();multiWah.reset();octaveFuzz.reset();violetRage.reset();fireDrake.reset();pitchBend.reset();envelopeFilter.reset();padding.reset();for(auto& bank:eq)for(auto& f:bank)f.reset();envelope=0;filterClock=0;wet.setCurrentAndTargetValue(0);lastModel=state.model;}
+        if(lastModel!=state.model) {drive.reset();fuzz.reset();compressor.reset();boost.reset();modulation.reset();newDrive.reset();monoOctaver.reset();polyOctaver.reset();paraEQ.reset();multiComp.reset();tightBoost.reset();powerWah.reset();bassSynth.reset();dreadfulPeril.reset();sevenEQ.reset();multiWah.reset();octaveFuzz.reset();violetRage.reset();fireDrake.reset();pitchBend.reset();analogPre.reset();envelopeFilter.reset();padding.reset();for(auto& bank:eq)for(auto& f:bank)f.reset();envelope=0;filterClock=0;wet.setCurrentAndTargetValue(0);lastModel=state.model;}
         wet.setTargetValue(active?1.f:0.f);appliedGR=0;
         if(!active && !wet.isSmoothing()) {b.makeCopyOf(dry,true);return;} // Empty/bypassed: no effect DSP.
         const int native=processModel(b,state);padding.setDelay(float(juce::jmax(0,slotLatency-native)));

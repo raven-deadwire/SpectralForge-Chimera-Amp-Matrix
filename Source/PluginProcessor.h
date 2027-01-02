@@ -17,6 +17,7 @@
 #include "SignalOrderParameters.h"
 #include "PostParallel.h"
 #include "MixerParameters.h"
+#include "AnalogRouting.h"
 #include "DeEsser.h"
 #include "ChimeraDSP.h"
 #include "FXParameters.h"
@@ -201,6 +202,7 @@ public:
     // Observe only while the mixer is open. No UI object lives on the audio thread.
     void observeRigLevels(bool open) noexcept {mixObservers.fetch_add(open?1:-1,std::memory_order_relaxed);}
     float rigMeter(int lane) const noexcept {return mixPeaks[size_t(juce::jlimit(0,2,lane))].load(std::memory_order_relaxed);}
+    float mixerDIPeak() const noexcept {return mixerDirect.peak();}
     float inputMeter() const { return inputPeak.load(); }
     float outputMeter() const { return outputPeak.load(); }
     // Studio loudness / true peak of the final output (docs/LOUDNESS_METER_1_5.md).
@@ -494,6 +496,10 @@ private:
     std::array<std::array<std::atomic<float>*,18>,3> laneParameters{};
     juce::SmoothedValue<float> inputGain, outputGain, tuningMute;
     std::array<std::atomic<float>*,3> mixerTrims{};
+    spectralforge::AnalogRoutingParameters analogParameters;
+    spectralforge::AnalogInput analogInput;
+    spectralforge::MixerDirect mixerDirect;
+    spectralforge::KeyDelay bufferKeyDelay;
     std::array<std::atomic<float>,3> mixPeaks{};
     std::atomic<int> mixObservers{};
     std::atomic<float> inputPeak{0},outputPeak{0},gateGain{1},lowCompGain{0};

@@ -69,6 +69,7 @@ ChimeraProcessor::ChimeraProcessor(const spectralforge::beta::Metadata& metadata
     gateRangeDb=state.getRawParameterValue("gateRangeDb");
     gate2.bind(state);expander.bind(state);room.bind(state);signalOrder.bind(state);activeOrder=signalOrder.read({});
     postRouting.bind(state);
+    analogParameters.bind(state);
     for(int i=0;i<3;++i)mixerTrims[size_t(i)]=state.getRawParameterValue(spectralforge::mixerTrimID(i));
     synthOutput=state.getRawParameterValue("synthOutput");keyComp=state.getRawParameterValue("scKeyComp");
     keyGates=state.getRawParameterValue("scKeyGates");keyMultiband=state.getRawParameterValue("scKeyMultiband");
@@ -201,6 +202,9 @@ void ChimeraProcessor::prepareToPlay(double sr,int block)
     std::array<spectralforge::AmpNativeState,3> initialNativeStates{};
     for(int i=0;i<3;++i)initialNativeStates[(size_t)i]=nativeAmps.read(ampContext(i));
     engine.prepare(spec,initialNativeStates); preFX.prepare(spec); pedalBoard.prepare(spec); postFX.prepare(spec);creative.prepare(spec);for(auto& rack:postFXExtra)rack.prepare(spec);for(auto& slot:creativeExtra)slot.prepare(spec);synth.prepare(sr,int(spec.maximumBlockSize));utilities.prepare(spec);levelMatch.prepare(sr,int(spec.numChannels)); tuner.prepare(sr);toneEQ.prepare(sr);finalEQ.prepare(sr);dynamics.prepare(sr);multiband.prepare(sr);saturation.prepare(sr,maximumBlock);filterModulation.prepare(sr);deesser.prepare(sr);
+    analogInput.prepare(spec,analogParameters.read());
+    mixerDirect.prepare(spec,engine.latency());
+    bufferKeyDelay.prepare(analogInput.maximumLatency(),maximumBlock);
     dynamicsAnalysisState.prepare(sr,int(spec.maximumBlockSize));
     audioBoard=boardParameters.read();
     const int maximumGateDelay=juce::jmax(preFX.latency(true),pedalBoard.maximumLatency()+preFX.transpose.latency())+engine.latency();
@@ -210,8 +214,8 @@ void ChimeraProcessor::prepareToPlay(double sr,int block)
     postRouting.prepare(sr,maximumBlock,postFX.latency()*spectralforge::postSlotCount,activeOrder.post);
     {spectralforge::FXState slot1;slot1.tempo=tempoMeter.load();int reported=0;for(int e=0;e<postExtraSlots;++e){preampExtraActive[(size_t)e]=spectralforge::PostFXChain::engaged(readPostSlot(e+1,slot1),spectralforge::postPreampModule);if(preampExtraActive[(size_t)e])reported|=1<<e;}preampExtraReported.store(reported);}
     gate2Gain.store(1);expanderGain.store(1);
-    hostBypass.prepare(postFX.latency()*spectralforge::postSlotCount+engine.latency()
-        +juce::jmax(preFX.latency(true),pedalBoard.maximumLatency()+preFX.transpose.latency()));
+    hostBypass.prepare(maximumGateDelay+analogInput.maximumLatency()+saturation.maximumLatency()
+                       +dynamics.maximumLimiterLatency()+postFX.latency()*spectralforge::postSlotCount);
     preReduction.store(0);postReduction.store(0);for(auto& meter:postPeaks)meter.store(0);for(auto& slot:postPeaksExtra)for(auto& meter:slot)meter.store(0);
     for(auto& meter:nativePostMeters)meter.store(0);for(auto& slot:nativePostMetersExtra)for(auto& meter:slot)meter.store(0);
     std::array<int,3> sources{};
@@ -231,7 +235,7 @@ void ChimeraProcessor::prepareToPlay(double sr,int block)
     // reported, so the host gets the active mode's delay from the first block.
     preFX.transpose.setMode(transposeQualityMode.load());
     const bool pitchActive=globals[pitchOn]->load()>.5f && int(globals[semitones]->load())!=0;
-    setLatencySamples(saturation.latency()+dynamics.limiterLatency()+postFX.latency()+extraPreampLatency()+engine.latency()+(audioBoard.enabled ? pedalBoard.latency(audioBoard)+(pitchActive ? preFX.transpose.latency() : 0) : preFX.latency(pitchActive)));
+    setLatencySamples(analogInput.latency()+saturation.latency()+dynamics.limiterLatency()+postFX.latency()+extraPreampLatency()+engine.latency()+(audioBoard.enabled ? pedalBoard.latency(audioBoard)+(pitchActive ? preFX.transpose.latency() : 0) : preFX.latency(pitchActive)));
 }
 bool ChimeraProcessor::isBusesLayoutSupported(const BusesLayout& buses) const
 {
@@ -344,7 +348,6 @@ void ChimeraProcessor::processBlock(juce::AudioBuffer<float>& hostBuffer,juce::M
                 auto* k=key.getWritePointer(c);for(int i=0;i<n;++i)if(!std::isfinite(k[i]))k[i]=0.f;
             }
             externalKey=key.getNumChannels()>0?&key:nullptr;
-            toneKeyDelayed=toneKeyDelay.process(externalKey,saturation.latency());for(int n=0;n<spectralforge::postSlotCount;++n)postKeyDelayed[(size_t)n]=postKeyDelays[(size_t)n].process(externalKey,postFX.latency()*(n+1));
             chunkPpq=std::isfinite(hostPpq)?hostPpq+double(offset+done)*hostPpqBpm/60.0/rate:hostPpq;
             busLeft=synthBus.getNumChannels()>0?synthBus.getWritePointer(0,offset+done):nullptr;
             busRight=synthBus.getNumChannels()>1?synthBus.getWritePointer(1,offset+done):busLeft;
@@ -400,6 +403,7 @@ void ChimeraProcessor::processBlockBypassed(juce::AudioBuffer<float>& hostBuffer
     // Use the currently reported delay; parameter changes take effect when the
     // wet graph next processes (or prepareToPlay is called), as before.
     if(buffer.getNumChannels()>0)synthCapture.push(buffer.getReadPointer(0),buffer.getNumChannels()>1?buffer.getReadPointer(1):nullptr,buffer.getNumSamples());   // the input is the same when bypassed
+    mixerDirect.clearMeter();
     hostBypass.process(buffer.getArrayOfWritePointers(),buffer.getNumChannels(),buffer.getNumSamples(),getLatencySamples(),true);
     loudness.process(buffer.getArrayOfReadPointers(),buffer.getNumChannels(),buffer.getNumSamples());   // bypassed: still what leaves the plugin
 }
@@ -421,6 +425,9 @@ void ChimeraProcessor::resetProcessingIfPending()
 }
 void ChimeraProcessor::resetProcessing(bool hostBypassToo)
 {
+    analogInput.reset(analogParameters.read());
+    bufferKeyDelay.process(nullptr,0);
+    mixerDirect.reset();
     postRouting.reset();
     for(auto& p:mixPeaks)p.store(0.f,std::memory_order_relaxed);
     engine.reset();preFX.reset();pedalBoard.reset();postRigGate.reset();gate2.reset();expander.reset();postFX.reset();creative.reset();for(auto& rack:postFXExtra)rack.reset();for(auto& slot:creativeExtra)slot.reset();synth.reset();utilities.reset();
@@ -485,9 +492,15 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
     {   // SYNTH output: the guitar mix, its own bus, or both. Without a SYNTH bus it stays in the mix.
         const int output=juce::jlimit(0,2,juce::roundToInt(synthOutput->load()));const bool bus=busLeft!=nullptr;
         synth.setOutputs(output!=1 || !bus,bus && output>=1);
-        if(bus){synth.writeBus(busLeft,busRight,buffer.getNumSamples());delaySynthBus(busLeft,busRight,buffer.getNumSamples());}
+        if(bus)synth.writeBus(busLeft,busRight,buffer.getNumSamples());
     }
     synthTracked.store(synth.read().on?synth.pitchTracker().hz():0.0,std::memory_order_relaxed);
+    // Keep tuner, input metering and pitch detection on the original input.
+    // The buffer is shared by both PRE branches, including the legacy route.
+    const auto analogState=analogParameters.read();
+    analogInput.process(buffer,analogState);
+    externalKey=bufferKeyDelay.process(externalKey,analogInput.latency());
+    toneKeyDelayed=toneKeyDelay.process(externalKey,saturation.latency());for(int n=0;n<spectralforge::postSlotCount;++n)postKeyDelayed[(size_t)n]=postKeyDelays[(size_t)n].process(externalKey,postFX.latency()*(n+1));
     auto fx=spectralforge::readFX(fxParameters);fx.reverbControls=reverbControlParameters[0].read();fx.ppq=chunkPpq;fx.keyNotes=reverbKeyNotes.mask;fx.envelopeFirst=preOrderParameter->load()>.5f;fx.boostAfterDrive=gainOrderParameter->load()>.5f;for(size_t i=0;i<modelParameters.size();++i)fx.models[i]=modelExtensionParameters[i]?spectralforge::effectSelectedModel(int(i),modelParameters[i]->load(),modelExtensionParameters[i]->load()):(int)modelParameters[i]->load();fx.tempo=tempoMeter.load();if(fx.delaySync)fx.delayMs=60000.f/tempoMeter.load();
     fx.postNative=nativePost.read();
     ExtraFX fxExtra;for(int e=0;e<postExtraSlots;++e)fxExtra[(size_t)e]=readPostSlot(e+1,fx);
@@ -531,8 +544,10 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
     boardReduction.store(audioBoard.enabled ? pedalBoard.compressorReduction() : 0.f);
     preReduction.store(audioBoard.enabled ? pedalBoard.compressorReduction() : preFX.compressor.reduction());
     measureStage(1,buffer);
-    const int latency=saturation.latency()+dynamics.limiterLatency()+postFX.latency()+extraPreampLatency()+engine.latency()+(audioBoard.enabled ? pedalBoard.latency(audioBoard)+(pitching ? preFX.transpose.latency() : 0) : preFX.latency(pitching));
+    mixerDirect.capture(buffer);
+    const int latency=analogInput.latency()+saturation.latency()+dynamics.limiterLatency()+postFX.latency()+extraPreampLatency()+engine.latency()+(audioBoard.enabled ? pedalBoard.latency(audioBoard)+(pitching ? preFX.transpose.latency() : 0) : preFX.latency(pitching));
     if(getLatencySamples()!=latency) setLatencySamples(latency);
+    if(busLeft!=nullptr)delaySynthBus(busLeft,busRight,buffer.getNumSamples());
     engine.setOversampling(effectiveOversampling());
     syncOriginalCabRequests();
     std::array<spectralforge::LaneState,3> lanes{};
@@ -552,7 +567,10 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
         applyCabinetParameters(i,engine.cabinet(i));
     }
     lanes[0].lowComp=lowCompParameter->load();lanes[0].lowAmpMix=lowAmpMixParameter->load();
-    const bool dualCross=value(mode)==1 && extras[dualType]->load()>.5f;
+    const auto routingMode=static_cast<spectralforge::RoutingMode>(int(value(mode)));
+    const int activeRigs=routingMode==spectralforge::RoutingMode::classic?1:routingMode==spectralforge::RoutingMode::dual?2:3;
+    const bool rigSolo=std::any_of(lanes.begin(),lanes.begin()+activeRigs,[](const auto& lane){return lane.solo;});
+    const bool dualCross=routingMode==spectralforge::RoutingMode::dual && extras[dualType]->load()>.5f;
     // Room Core: the engine fills the send bus only while the room is on (or
     // its send is fading out after Room off).
     const auto roomSends=room.sends();
@@ -584,7 +602,7 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
     const bool captureMics=(micLaneAsked<0 ? value(mode)==0 : value(mode)==1 ? micLane<2 : value(mode)==2)
         && autoSetCaptureState.listening(spectralforge::autoset::Tap::micA);
     for(int lane=0;lane<3;++lane)engine.cabinet(lane).setMicCapture(captureMics && lane==micLane);
-    engine.process(buffer,(spectralforge::RoutingMode)(int)value(mode),dualCross ? extras[dualFrequency]->load() : value(x1),value(x2),lanes,audioBoard.enabled ? &pedalBoard.cleanOutput() : &preFX.cleanOutput(),dualCross,extras[dualBlend]->load(),
+    engine.process(buffer,routingMode,dualCross ? extras[dualFrequency]->load() : value(x1),value(x2),lanes,audioBoard.enabled ? &pedalBoard.cleanOutput() : &preFX.cleanOutput(),dualCross,extras[dualBlend]->load(),
                    roomBus,roomBus!=nullptr ? &roomSends : nullptr);
     if(mixObservers.load(std::memory_order_relaxed)>0) {
         for(int i=0;i<3;++i) {
@@ -610,6 +628,7 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
         autoSetCaptureState.push(spectralforge::autoset::Tap::micA,micA.getArrayOfReadPointers(),micA.getNumChannels(),micA.getNumSamples());
         autoSetCaptureState.push(spectralforge::autoset::Tap::micB,micB.getArrayOfReadPointers(),micB.getNumChannels(),micB.getNumSamples());
     }
+    mixerDirect.mix(buffer,roomBus,analogState,rigSolo,meterDecay);
     autoSetCaptureState.push(spectralforge::autoset::Tap::rig,buffer.getArrayOfReadPointers(),buffer.getNumChannels(),buffer.getNumSamples());
     // Post-rig gates attenuate the send bus with the direct sum's own gain.
     if(gateAtOutput) {spectralforge::DynamicsAnalysis::Scope capture(&dynamicsAnalysisState,spectralforge::DynamicsStage::gate,buffer);postRigGate.apply(buffer,roomBus);}
@@ -630,7 +649,7 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
     }
     // The wet return joins after the gates and before Tone EQ, so a tail
     // already in the room is not cut by a closing gate.
-    if(room.running())room.process(roomBus,buffer);
+    if(room.running())mixerDirect.returnRoom(room,roomBus,buffer);
     gate2Gain.store(gate2.reduction());expanderGain.store(expander.reduction());
     // SYNTH insert (docs/SYNTH_PAGE.md): after RIG SUM and the post-rig gates, before Tone EQ.
     // 1.4 signal order (docs/SIGNAL_ORDER_1_4.md): the tone / dynamics block and
@@ -1129,6 +1148,9 @@ spectralforge::appendPostParallelParameters(p);
 spectralforge::appendCabEightTenParameters(p);
 spectralforge::appendMixerParameters(p);
 spectralforge::appendPostChainParameters(p);
+// #435: append after the entire released v59 layout, including all PRE owners.
+spectralforge::appendAnalogPedalParameters(p);
+spectralforge::appendAnalogRoutingParameters(p);
 return p;
 }
 

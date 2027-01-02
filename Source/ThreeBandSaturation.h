@@ -239,7 +239,8 @@ public:
     }
     void reset() noexcept { live.reset(); studio.reset(); if (oversampling) oversampling->reset(); }
     // Latency of the selected quality; constant while it is selected, on or off.
-    int latency() const noexcept { return activeQuality == 1 && oversampling ? juce::roundToInt(oversampling->getLatencyInSamples()) : 0; }
+    int latency() const noexcept { return activeQuality == 1 ? maximumLatency() : 0; }
+    int maximumLatency() const noexcept { return oversampling ? juce::roundToInt(oversampling->getLatencyInSamples()) : 0; }
 
     void process(juce::AudioBuffer<float>& buffer) noexcept {
         const auto s = settings();

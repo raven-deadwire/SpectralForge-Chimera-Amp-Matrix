@@ -26,11 +26,11 @@ void operator delete[](void* p,std::size_t) noexcept {std::free(p);}
 
 namespace {
 using namespace spectralforge;
-constexpr int paraEQ=40,multiComp=41,tightBoost=42,powerWah=43,bassSynth=44,dreadfulPeril=45,sevenEQ=46,multiWah=47,octaveFuzz=48,violetRage=49,fireDrake=50,pitchBend=51;
+constexpr int paraEQ=40,multiComp=41,tightBoost=42,powerWah=43,bassSynth=44,dreadfulPeril=45,sevenEQ=46,multiWah=47,octaveFuzz=48,violetRage=49,fireDrake=50,pitchBend=51,gilded=52,deepstone=53;
 bool expansionID(const juce::String& id) {
     if(!id.startsWith("board") || !id.contains("_m"))return false;
     const int owner=id.substring(5).getIntValue(),model=id.fromFirstOccurrenceOf("_m",false,false).getIntValue();
-    return owner>=0 && owner<releasedPedalBoardCapacity && model>=releasedPedalModelCount && model<pedalModelCount;
+    return owner>=0 && owner<releasedPedalBoardCapacity && model>=releasedPedalModelCount && model<preAnalogModelCount;
 }
 void require(bool ok,const char* message) {if(!ok)throw std::runtime_error(message);}
 using Controls=std::array<float,12>;
@@ -39,7 +39,9 @@ Controls neutral() {Controls c{};const auto i=defaultPedalInstance(paraEQ);for(s
 void catalogAndMenu() {
     const auto& m=pedalModel(paraEQ);
     require(juce::String(m.id)=="pre.paraeq" && juce::String(m.name)=="Para EQ" && m.implemented && m.controlCount==11,"Para EQ catalog entry");
-    require(releasedPedalModelCount==40 && pedalModelCount==52,"Model counts");
+    require(releasedPedalModelCount==40 && preAnalogModelCount==52 && pedalModelCount==54,"Model counts");
+    for(int model:{gilded,deepstone})
+        require(pedalModel(model).implemented && pedalMenuEntries[size_t(model)].kind==PedalMenuKind::preamp,"Missing PRE DI preamp");
     require(juce::String(pedalMenuName(paraEQ))=="Para EQ" && pedalMenuEntries[paraEQ].kind==PedalMenuKind::equalizer,"Para EQ is not in the Equalizer menu");
     const auto n=neutral();
     require(n[1]==0 && n[4]==0 && n[7]==0 && juce::roundToInt(n[2])==1 && n[10]<.5f,"Para EQ does not start flat with medium Q and boost off");
@@ -92,7 +94,7 @@ void parametersAppend() {
         const auto prefix="board"+juce::String(owner);
         structural(prefix+"Model",base++,released?1:55,255,0);
         structural("boardOrder"+juce::String(owner),base++,released?1:55,released?4:owner,owner);
-        for(int model=0;model<pedalModelCount;++model) {
+        for(int model=0;model<preAnalogModelCount;++model) {
             const int version=!released?55:model<40?1:model<46?16:17;
             int& index=version==16?groupA:version==17?groupB:base;
             const auto bank=prefix+"_m"+juce::String(model)+"_";
@@ -113,6 +115,30 @@ void parametersAppend() {
     const auto* firstPost=p->parameters().getParameter("postParallel");
     require(firstPost && firstPost->getParameterIndex()==extra && firstPost->getVersionHint()==56,
             "POST parallel routing must follow boardBlend without shifting the PRE owners");
+    int next=parameterLayoutTests::countThroughV59(*p);
+    const int firstAnalog=next;
+    for(int owner=0;owner<pedalBoardCapacity;++owner) {
+        const auto prefix="board"+juce::String(owner);
+        const auto* selector=p->parameters().getParameter(prefix+"Model");
+        for(int model:{gilded,deepstone}) {
+            require(juce::roundToInt(selector->convertFrom0to1(float(model)/255.f))==model,"DI model changed PRE selection normalization");
+            const auto bank=prefix+"_m"+juce::String(model)+"_";
+            checkID(bank+"bypass",next++,60,true);
+            const auto check=[&](const char* name,float lo,float hi) {
+                const auto* q=checkID(bank+name,next++,60,true);
+                require(std::abs(q->convertFrom0to1(0.f)-lo)<.001f && std::abs(q->convertFrom0to1(1.f)-hi)<.001f
+                        && std::abs(q->convertFrom0to1(q->getDefaultValue()))<.001f,"Unexpected PRE DI control range or default");
+            };
+            if(model==gilded) {
+                check("bass",0,18);check("treble",0,20);check("volume",-60,12);
+                check("trim",-18,18);check("lowcut",0,1);check("output",0,1);
+            } else {
+                check("gain",0,24);check("level",-60,12);check("trim",-18,18);
+            }
+        }
+    }
+    require(next-firstAnalog==110 && analogPedalParameterCount==110,"Wrong PRE DI bank count");
+    std::cout<<"PASS 110 PRE DI parameters appended at version 60 across ten owners\n";
     std::cout<<"PASS ten PRE owners: preserved released IDs and ranges, "<<extraPedalParameterCount<<" appended parameters at version 55\n";
     std::cout<<"PASS expansion parameters: "<<pedalExpansionParameterCount<<" appended as one contiguous block after every released parameter, PRE A at version 16 then PRE B at 17\n";
 }
@@ -186,12 +212,31 @@ void oldProjects() {
     // into a processor whose Para EQ was edited.
     auto source=std::make_unique<ChimeraProcessor>();juce::MemoryBlock data;source->getStateInformation(data);
     auto xml=juce::AudioProcessor::getXmlFromBinary(data.getData(),int(data.getSize()));require(xml!=nullptr,"State is not binary XML");
-    std::vector<juce::XmlElement*> remove;for(auto* child:xml->getChildIterator())if(expansionID(child->getStringAttribute("id")))remove.push_back(child);
-    require(remove.size()==size_t(pedalExpansionParameterCount),"Fixture did not hold the expansion banks");
+    std::vector<juce::XmlElement*> remove;
+    for(auto* child:xml->getChildIterator()) {
+        const auto id=child->getStringAttribute("id");
+        if(expansionID(id) || (id.startsWith("board") && (id.contains("_m52_") || id.contains("_m53_"))))
+            remove.push_back(child);
+    }
+    require(remove.size()==size_t(pedalExpansionParameterCount+analogPedalParameterCount),"Fixture did not hold the expansion banks");
     for(auto* child:remove)xml->removeChildElement(child,true);
     juce::MemoryBlock legacy;juce::AudioProcessor::copyXmlToBinary(*xml,legacy);
-    auto target=std::make_unique<ChimeraProcessor>();auto* gain=target->parameters().getParameter(pedalControlID(0,paraEQ,1));gain->setValueNotifyingHost(gain->convertTo0to1(9.f));
+    auto target=std::make_unique<ChimeraProcessor>();auto* gain=target->parameters().getParameter(pedalControlID(0,paraEQ,1));
+    // One original and one extension owner must survive save and restore.
+    source->setPedalModel(0,gilded);source->setPedalModel(9,deepstone);
+    const auto output=pedalControlID(0,gilded,5),drive=pedalControlID(9,deepstone,0);
+    source->parameters().getParameter(output)->setValueNotifyingHost(1.f);
+    source->parameters().getParameter(drive)->setValueNotifyingHost(.5f);
+    juce::MemoryBlock current;source->getStateInformation(current);
+    target->setStateInformation(current.getData(),int(current.getSize()));
+    const auto board=target->pedalBoardState();
+    require(board.instances[0].model==gilded && board.instances[0].controls[5]>.5f
+            && board.instances[9].model==deepstone && std::abs(board.instances[9].controls[0]-12.f)<.001f,
+            "New DI banks or model selections did not round-trip");
+    gain->setValueNotifyingHost(gain->convertTo0to1(9.f));
     target->setStateInformation(legacy.getData(),int(legacy.getSize()));
+    require(target->parameters().getParameter(output)->getValue()<.001f && target->parameters().getParameter(drive)->getValue()<.001f,
+            "A project without the DI banks retained values from the previous session");
     require(std::abs(gain->convertFrom0to1(gain->getValue()))<.01f,"An old project kept a Para EQ value from the session");
     auto* ratio=target->parameters().getParameter(pedalControlID(3,multiComp,0));
     require(std::abs(ratio->convertFrom0to1(ratio->getValue())-3.f)<.01f,"An old project did not restore the Multi Comp default");
@@ -766,10 +811,12 @@ void noAllocation() {
     PedalBoardDSP board;board.prepare({48000,256,2});
     PedalBoardState state;state.enabled=true;
     for(auto& instance:state.instances)instance=defaultPedalInstance(paraEQ);
+    state.instances[3]=defaultPedalInstance(gilded);state.instances[7]=defaultPedalInstance(deepstone);
     state.instances[9]=defaultPedalInstance(39);state.instances[9].bypass=true;
     allocations=0;countAllocations=true;
     for(bool parallel:{false,true,false})for(int tap=0;tap<=pedalBoardCapacity;++tap) {
         state.parallel=parallel;state.lowTap=tap;state.blend=float(tap)/pedalBoardCapacity;
+        state.instances[3].controls[5]=float(tap%2);state.instances[7].controls[0]=float(2*tap);
         std::rotate(state.order.begin(),state.order.begin()+1,state.order.end());
         board.process(b,state);
     }

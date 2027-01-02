@@ -5,7 +5,7 @@
 namespace spectralforge::pedalStudio {
 // One registered print per stable model. The white/red/black separations have
 // hand-trimmed bounds. No slot number, bank or parameter chooses the artwork.
-enum class Sheet { none, a, fuzz, b, c, cthulhu, mammoth };
+enum class Sheet { none, a, fuzz, b, c, cthulhu, mammoth, filament, monolith };
 enum class Knob { black, ivory, brass, chrome, blue, red, amber, oxblood };
 struct Design {
     const char* motif;
@@ -75,7 +75,9 @@ inline constexpr std::array<Design,pedalModelCount> designs{{
     {"twin volcanoes",Sheet::c,374,559,740,838,0x242022,0xfff6e6,0xf57a51,Knob::black},
     {"bat",Sheet::c,740,559,1137,838,0x400780,0xfef5ff,0xc5aade,Knob::chrome},
     {"fire dragon",Sheet::c,1137,559,1518,838,0x242526,0xfff9e8,0xf6a773,Knob::black},
-    {"longbow",Sheet::c,1518,559,1877,838,0xb62019,0xffe9db,0x28181c,Knob::black}
+    {"longbow",Sheet::c,1518,559,1877,838,0xb62019,0xffe9db,0x28181c,Knob::black},
+    {"gilded filament",Sheet::filament,0,0,256,192,0x1d1a1b,0xffedc6,0xf1b451,Knob::brass},
+    {"submerged monolith",Sheet::monolith,0,0,320,152,0x213646,0xe2eff4,0x7fdac9,Knob::ivory}
 }};
 static_assert([] {
     for(size_t i=1;i<designs.size();++i) {

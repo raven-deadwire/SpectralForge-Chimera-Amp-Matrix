@@ -5,7 +5,7 @@
 #include <cmath>
 #include <juce_core/juce_core.h>
 namespace spectralforge {
-inline constexpr int releasedPedalBoardCapacity=5, pedalBoardCapacity=10, pedalMaxControls=12, pedalModelCount=52;
+inline constexpr int releasedPedalBoardCapacity=5, pedalBoardCapacity=10, pedalMaxControls=12, pedalModelCount=54;
 // Models below this keep their parameters in the released layout; later ones append (PedalBoardParameters.h).
 inline constexpr int releasedPedalModelCount=40;
 struct PedalControlSpec { const char* id; const char* label; float minimum, maximum, initial, interval; bool connected; const char* choices; };
@@ -63,6 +63,8 @@ inline constexpr std::array<PedalModelSpec,pedalModelCount> pedalModels{{
  {"pre.violetrage","Violet Rage","DRIVE",true,6,{{{"volume","VOLUME",-24.0f,6.0f,-12.0f,0.001f,true,""},{"gain","GAIN",0.0f,1.0f,0.5f,0.001f,true,""},{"bass","BASS",-12.0f,12.0f,0.0f,0.001f,true,""},{"middle","MIDDLE",-12.0f,12.0f,0.0f,0.001f,true,""},{"treble","TREBLE",-12.0f,12.0f,0.0f,0.001f,true,""},{"aggression","AGGRESSION",0.0f,2.0f,1.0f,1.0f,true,"OFF|RED|BLUE"}}}},
  {"pre.firedrake","Fire Drake","DRIVE",true,6,{{{"volume","VOLUME",-24.0f,6.0f,-12.0f,0.001f,true,""},{"gain","GAIN",0.0f,1.0f,0.6f,0.001f,true,""},{"bass","BASS",-12.0f,12.0f,0.0f,0.001f,true,""},{"mids","MIDS",-12.0f,12.0f,0.0f,0.001f,true,""},{"treble","TREBLE",-12.0f,12.0f,0.0f,0.001f,true,""},{"mode","MODE",0.0f,1.0f,0.0f,1.0f,true,"OPEN|TIGHT"}}}},
  {"pre.pitchbend","Red Arc","PITCH",true,3,{{{"position","TREADLE",0.0f,1.0f,0.0f,0.001f,true,""},{"setting","SETTING",0.0f,20.0f,1.0f,1.0f,true,"2 OCT UP|OCT UP|5TH UP|4TH UP|2ND DN|4TH DN|5TH DN|OCT DN|2 OCT DN|DIVE BOMB|2ND UP-3RD UP|b3 UP-3RD UP|3RD UP-4TH UP|4TH UP-5TH UP|5TH UP-6TH UP|5TH UP-7TH UP|4TH DN-3RD DN|5TH DN-4TH DN|OCT DN-OCT UP|DETUNE SHALLOW|DETUNE DEEP"},{"mode","MODE",0.0f,1.0f,0.0f,1.0f,true,"CLASSIC|CHORDS"}}}},
+ {"pre.gilded","Gilded DI","PREAMP",true,6,{{{"bass","BASS",0.0f,18.0f,0.0f,0.001f,true,""},{"treble","TREBLE",0.0f,20.0f,0.0f,0.001f,true,""},{"volume","JACK VOL",-60.0f,12.0f,0.0f,0.001f,true,""},{"trim","TRIM",-18.0f,18.0f,0.0f,0.001f,true,""},{"lowcut","LO CUT",0.0f,1.0f,0.0f,1.0f,true,"OFF|90 Hz"},{"output","OUTPUT",0.0f,1.0f,0.0f,1.0f,true,"XLR|JACK"}}}},
+ {"pre.deepstone","Deepstone","PREAMP",true,3,{{{"gain","GAIN",0.0f,24.0f,0.0f,0.001f,true,""},{"level","LEVEL",-60.0f,12.0f,0.0f,0.001f,true,""},{"trim","TRIM",-18.0f,18.0f,0.0f,0.001f,true,""}}}},
 }};
 inline const PedalModelSpec& pedalModel(int model) { return pedalModels[(size_t)juce::jlimit(0,pedalModelCount-1,model)]; }
 inline juce::String pedalControlID(int owner,int model,int control) { return "board"+juce::String(owner)+"_m"+juce::String(model)+"_"+juce::String(pedalModel(model).controls[(size_t)control].id).replaceCharacter('.','_'); }

@@ -7,7 +7,7 @@ namespace spectralforge {
 // Product names are presentation data. Hardware references and stable DSP /
 // automation identifiers remain in their original catalogs and saved state.
 enum class PedalMenuKind { empty, compressor, boost, overdrive, distortion, fuzz,
-                           envelope, wah, equalizer, modulation, pitch };
+                           envelope, wah, equalizer, modulation, pitch, preamp };
 struct PedalMenuEntry { const char* name; PedalMenuKind kind; };
 inline constexpr std::array<PedalMenuEntry,pedalModelCount> pedalMenuEntries{{
     {"Empty / +",PedalMenuKind::empty},
@@ -61,15 +61,18 @@ inline constexpr std::array<PedalMenuEntry,pedalModelCount> pedalMenuEntries{{
     {"Octave Fuzz",PedalMenuKind::fuzz},
     {"Violet Rage",PedalMenuKind::distortion},
     {"Fire Drake",PedalMenuKind::distortion},
-    {"Red Arc",PedalMenuKind::pitch}
+    {"Red Arc",PedalMenuKind::pitch},
+    {"Gilded DI",PedalMenuKind::preamp},
+    {"Deepstone",PedalMenuKind::preamp}
 }};
 struct PedalMenuGroup { PedalMenuKind kind; const char* label; };
-inline constexpr std::array<PedalMenuGroup,10> pedalMenuGroups{{
+inline constexpr std::array<PedalMenuGroup,11> pedalMenuGroups{{
     {PedalMenuKind::compressor,"Compressor"}, {PedalMenuKind::boost,"Boost"},
     {PedalMenuKind::overdrive,"Overdrive"}, {PedalMenuKind::distortion,"Distortion"},
     {PedalMenuKind::fuzz,"Fuzz"}, {PedalMenuKind::envelope,"Envelope Filter"},
     {PedalMenuKind::wah,"Wah"}, {PedalMenuKind::equalizer,"Equalizer"},
-    {PedalMenuKind::modulation,"Modulation"}, {PedalMenuKind::pitch,"Pitch / Octave"}
+    {PedalMenuKind::modulation,"Modulation"}, {PedalMenuKind::pitch,"Pitch / Octave"},
+    {PedalMenuKind::preamp,"Preamp / DI"}
 }};
 inline const char* pedalMenuName(int model) {
     return pedalMenuEntries[(size_t)juce::jlimit(0,pedalModelCount-1,model)].name;
@@ -102,7 +105,9 @@ inline const char* pedalDescription(int model) {
         "Octave fuzz / sub / octave up",
         "Amp-style distortion / aggression",
         "High-gain distortion / open-tight",
-        "Pitch shift / harmony / detune"
+        "Pitch shift / harmony / detune",
+        "Tube DI / boost EQ / jack level",
+        "Bass preamp / low-mid density"
     }};
     return descriptions[(size_t)juce::jlimit(0,pedalModelCount-1,model)];
 }

@@ -24,11 +24,12 @@ inline void addModelBank(juce::AudioProcessorValueTreeState::ParameterLayout& la
 // released parameter, one expansion group after another (each group owner by
 // owner), so a later group never moves an earlier one's indices.
 struct PedalExpansionGroup { int firstModel,endModel,version; };
+inline constexpr int preAnalogModelCount=52; // End of both pre-expansion owner ranges.
 inline constexpr std::array<PedalExpansionGroup,2> pedalExpansionGroups{{
     {releasedPedalModelCount,46,16},   // 1.4 PRE Expansion A
-    {46,pedalModelCount,17}}};         // 1.5 PRE Expansion B
+    {46,preAnalogModelCount,17}}};         // 1.5 PRE Expansion B
 inline constexpr int pedalExpansionParameterVersion=16;
-inline constexpr int pedalExpansionParameterCount=[]{int n=0;for(int model=releasedPedalModelCount;model<pedalModelCount;++model)n+=1+pedalModels[(size_t)model].controlCount;return releasedPedalBoardCapacity*n;}();
+inline constexpr int pedalExpansionParameterCount=[]{int n=0;for(int model=releasedPedalModelCount;model<preAnalogModelCount;++model)n+=1+pedalModels[(size_t)model].controlCount;return releasedPedalBoardCapacity*n;}();
 inline void addPedalBoardParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
     using ID=juce::ParameterID;
     // Keep the host names, ranges and ordinals of the released board. Restore
@@ -51,7 +52,7 @@ inline void appendPedalExpansionParameters(juce::AudioProcessorValueTreeState::P
 inline constexpr int extraPedalParameterVersion=55;
 inline constexpr int extraPedalParameterCount=[] {
     int perOwner=2; // model selection and order insertion rank
-    for(const auto& model:pedalModels)perOwner+=1+model.controlCount;
+    for(int m=0;m<preAnalogModelCount;++m)perOwner+=1+pedalModels[size_t(m)].controlCount;
     return (pedalBoardCapacity-releasedPedalBoardCapacity)*perOwner+3; // LOW extension, split and blend
 }();
 inline void appendExtraPedalParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
@@ -62,7 +63,7 @@ inline void appendExtraPedalParameters(juce::AudioProcessorValueTreeState::Param
         const auto name="PRE owner "+juce::String(owner+1);
         layout.add(std::make_unique<juce::AudioParameterInt>(ID{pedalModelID(owner),version},name+" model",0,255,0,structural));
         layout.add(std::make_unique<juce::AudioParameterInt>(ID{pedalOrderID(owner),version},name+" insertion rank",0,owner,owner,structural));
-        for(int model=0;model<pedalModelCount;++model)pedal_detail::addModelBank(layout,owner,model,version);
+        for(int model=0;model<preAnalogModelCount;++model)pedal_detail::addModelBank(layout,owner,model,version);
     }
     layout.add(std::make_unique<juce::AudioParameterInt>(ID{"boardLowTapExtra",version},
         "PRE LOW tap beyond position 5",0,pedalBoardCapacity-releasedPedalBoardCapacity,0,structural));
@@ -70,6 +71,20 @@ inline void appendExtraPedalParameters(juce::AudioProcessorValueTreeState::Param
         "PRE parallel routing",false,juce::AudioParameterBoolAttributes().withAutomatable(false)));
     layout.add(std::make_unique<juce::AudioParameterFloat>(ID{"boardBlend",version},
         "PRE parallel A to B",juce::NormalisableRange<float>{0.f,1.f},.5f));
+}
+// Never extend the owner-major v17/v55 loops. Otherwise each new bank
+// would shift every later owner's parameter indices in existing projects.
+inline constexpr int analogPedalParameterVersion=60;
+inline constexpr int analogPedalModelEnd=54;
+inline constexpr int analogPedalParameterCount=[] {
+    int perOwner=0;
+    for(int m=preAnalogModelCount;m<analogPedalModelEnd;++m)perOwner+=1+pedalModels[size_t(m)].controlCount;
+    return pedalBoardCapacity*perOwner;
+}();
+inline void appendAnalogPedalParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout) {
+    for(int owner=0;owner<pedalBoardCapacity;++owner)
+        for(int m=preAnalogModelCount;m<analogPedalModelEnd;++m)
+            pedal_detail::addModelBank(layout,owner,m,analogPedalParameterVersion);
 }
 struct PedalBoardParameterCache {
     std::atomic<float>* enabled{};

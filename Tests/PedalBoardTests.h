@@ -179,6 +179,8 @@ inline void run() {
             if(model==45 && control==7)instance.controls[4]=9.f;   // MID FREQ moves a MID with gain
             if(model==47 && control==3)instance.controls[4]=1.f;   // Multi Wah: BOOST level needs BOOST ON
             if(model==48 && (control==4 || control==7 || control==8))instance.controls[6]=1.f;   // Octave Fuzz: the octave-up voice needs OCTAVE UP ON
+            if(model==52 && control==2)instance.controls[5]=1.f; // JACK VOL acts only on the unbalanced output.
+            if(model==52 && control==5)instance.controls[2]=-12.f;
             auto high=low;instance.controls[(size_t)control]=spec.controls[(size_t)control].minimum;
             high.instances[0].controls[(size_t)control]=spec.controls[(size_t)control].maximum;
             const float delta=difference(render(a,low,48000,256,70,true),render(b,high,48000,256,70,true));
@@ -188,6 +190,12 @@ inline void run() {
     }
     require(unresponsive==0,"Connected PRE control has no response in its active route");
     std::cout<<"PASS PRE controls="<<audited<<" explicitly_unavailable="<<unavailable<<'\n';
+    {
+        PedalBoardDSP a,b;for(auto* dsp:{&a,&b})dsp->prepare({48000,256,2});
+        PedalBoardState xlr;xlr.enabled=true;xlr.instances[0]=defaultPedalInstance(52);
+        auto changed=xlr;changed.instances[0].controls[2]=-24.f;
+        require(difference(render(a,xlr,48000),render(b,changed,48000))==0.f,"Gilded DI XLR level follows JACK VOL");
+    }
     {
         PedalBoardDSP a,b;for(auto* dsp:{&a,&b})dsp->prepare({48000,256,2});
         PedalBoardState flat;flat.instances[0]=defaultPedalInstance(4);flat.instances[0].controls[1]=0;
