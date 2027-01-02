@@ -67,17 +67,17 @@ inline void slider(G& g,R bounds,int model,int index,bool enabled,bool hover) {
     g.fillEllipse(disc(b+(enabled?4.f:-4.f),y,1.6f));
 }
 
-// These bezels and dark lenses are part of the chassis. Don't report
-// invented gain reduction when the DSP exposes no metering signal.
+// Unlit lenses and glass are part of the chassis. reduction() lights them
+// from the gain reduction the pedal applies.
+inline float lensX(int i,bool compact) {return 100.f+(compact?5.f:10.f)*(float(i)-4.5f);}
 inline void lenses(G& g,float y,bool compact) {
-    const auto spacing=compact?5.f:10.f;
     if(compact) {
         g.setColour(C(0xff0e1316));g.fillRoundedRectangle(73,y-3.8f,54,7.6f,2);
         lettering(g,"20    10     5     3    1",{73,y-12,54,8},5.7f,C(0xff16171a));
         lettering(g,"REDUCTION",{74,y+4,52,8},6.f,C(0xff16171a));
     }
     for(int i=0;i<10;++i) {
-        const auto x=100.f+spacing*(float(i)-4.5f);
+        const auto x=lensX(i,compact);
         const auto lens=disc(x,y,compact?1.7f:3.3f);
         g.setColour(C(0xff202023));g.fillEllipse(lens);
         g.setGradientFill({C(compact?0xff465449:0xff9a8663),x,lens.getY(),C(0xff231f1a),x,lens.getBottom(),false});
@@ -97,10 +97,48 @@ inline void meter(G& g,float x) {
         g.drawLine(x+r*std::sin(angle),115-r*std::cos(angle),
                    x+23*std::sin(angle),115-23*std::cos(angle),.8f);
     }
-    lettering(g,"VU",{x-10,99,20,10},7.5f,C(0xff332b23));
-    g.setColour(C(0xff3c3121));g.drawLine(x,115,x-12,97,.85f);
+    lettering(g,"GR",{x-10,99,20,10},7.5f,C(0xff332b23));
     g.setColour(C(0x40ffffff));g.fillRect(glass.withHeight(9));
     g.setColour(C(0xff171720));g.fillEllipse(disc(x,115,4));
+}
+
+// Steps from right to left follow the printed 1, 3, 5, 10 and 20 dB.
+inline int reductionSteps(float db) noexcept {
+    int lit=0;for(float step:{1.f,2.f,3.f,4.f,5.f,7.f,10.f,13.f,16.f,20.f})lit+=db>=step;
+    return lit;
+}
+// A needle rests at the start of the red zone and falls in proportion to the
+// gain, like the scale of a VU meter.
+inline float reductionAngle(float db) noexcept {
+    return -.736f+1.012f*std::pow(10.f,-juce::jlimit(0.f,60.f,db)/20.f);
+}
+inline bool hasReductionMeter(int model) noexcept {return model==6 || model==9 || model==10;}
+inline juce::Rectangle<int> reductionArea(int model) noexcept {
+    if(model==6)return {72,20,56,10};
+    if(model==9)return {49,137,102,10};
+    return model==10?juce::Rectangle<int>{12,85,176,36}:juce::Rectangle<int>{};
+}
+// Smallest change worth a repaint: one lens, or about a third of a pixel.
+inline int reductionKey(int model,float db) noexcept {
+    return model==10?juce::roundToInt(70.f*reductionAngle(db)):hasReductionMeter(model)?reductionSteps(db):0;
+}
+inline void reduction(G& g,int model,float db) {
+    if(model==10) {
+        for(float x:{32.f,168.f}) {
+            const float angle=reductionAngle(db);
+            g.setColour(C(0xff3c3121));
+            g.drawLine(x+4*std::sin(angle),115-4*std::cos(angle),x+21*std::sin(angle),115-21*std::cos(angle),.95f);
+        }
+        return;
+    }
+    if(!hasReductionMeter(model))return;
+    const bool compact=model==6;
+    for(int i=0,lit=reductionSteps(db);i<lit;++i) {
+        const auto lens=disc(lensX(9-i,compact),compact?25.f:142.f,compact?1.7f:3.3f);
+        g.setColour(C(0x50ff4a30));g.fillEllipse(lens.expanded(compact?.9f:1.6f));
+        g.setColour(C(0xffff4a30));g.fillEllipse(lens);
+        g.setColour(C(0xffffd0b8));g.fillEllipse(lens.reduced(compact?.9f:1.9f));
+    }
 }
 
 inline void paint(G& g,int model,const Layout& l,R top) {

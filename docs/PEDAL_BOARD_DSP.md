@@ -21,6 +21,7 @@ MIDI assignments.
   second switch, its label identifies the independent boost, gate or octave.
 - Drag the sliders on Graphic EQ or 7th One vertically. Click a mini toggle
   to cycle its settings.
+- The lamps on Clockwork 87 and Falcon 76 and both windows on Variable Mu show the gain reduction the pedal applies.
 - Drag the illustration to move the pedal. On Full Circle, drag the serpent around the rim.
 - Open the detail view for all controls and per-control MIDI Learn. On narrow
   panels **EDIT** opens this view and **+** copies the pedal.

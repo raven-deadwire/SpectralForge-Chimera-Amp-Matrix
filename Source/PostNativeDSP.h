@@ -39,7 +39,7 @@ struct Model {
     std::array<Biquad,6> filters{};
     std::array<float,postNativeMaxControls> v{},targets{};
     std::array<float,2> detectorLow{},dc{};
-    float controlPole{},power{},gr{},slowMemory{},fade{1},meterDb{-120},meterOutput{-120},meterInput{-120};
+    float controlPole{},power{},gr{},slowMemory{},fade{1},meterPole{},meterOutput{},meterInput{};
     float trim{1},level{1},targetTrim{1},targetLevel{1},wet{},targetWet{},reduction{};bool ready{};float gainMemory{1},offMemory{};
     GainCache makeupGain,inputGain,preampGain;
     std::array<ExpCache,2> envelopePoles;
@@ -54,9 +54,22 @@ struct Model {
         detectorPole=static_cast<float>(std::exp(-1./(rate*detectorTime)));
         detectorLowPole=static_cast<float>(1.-std::exp(-juce::MathConstants<double>::twoPi*1200./rate));
         memoryPole=static_cast<float>(std::exp(-1./(rate*(index==2?1.2:.5))));
-        dcPole=static_cast<float>(1.-std::exp(-juce::MathConstants<double>::twoPi*4./rate));reset();
+        dcPole=static_cast<float>(1.-std::exp(-juce::MathConstants<double>::twoPi*4./rate));
+        meterPole=static_cast<float>(1.-std::exp(-1./(rate*.065)));reset();
     }
-    void reset() noexcept {filterInputsReady=false;filters={};power=gr=slowMemory=0;fade=1;detectorLow={};dc={};clock=0;channelPower={};channelGr={};lastOutput={};sidechainLow={};limitGr=limitMemory=0;gainMemory=1;offMemory=0;wet=targetWet=0;reduction=0;meterDb=meterOutput=meterInput=-120;ready=false;}
+    void reset() noexcept {filterInputsReady=false;filters={};power=gr=slowMemory=0;fade=1;detectorLow={};dc={};clock=0;channelPower={};channelGr={};lastOutput={};sidechainLow={};limitGr=limitMemory=0;gainMemory=1;offMemory=0;wet=targetWet=0;reduction=0;meterOutput=meterInput=0;ready=false;}
+    // VU ballistics: the average of the rectified level, 99 % of a step after
+    // 300 ms, scaled so that a steady sine reads its peak level in dBFS.
+    static float levelDb(float average) noexcept {return juce::jmax(-120.f,db(average*juce::MathConstants<float>::halfPi));}
+    // What the front-panel meter shows in its current mode. Gain reduction is negative.
+    float meterReading() const noexcept {
+        const float in=levelDb(meterInput),out=levelDb(meterOutput),vu=out+18.f;
+        if(section==0&&index==1){const int mode=integer(6);return mode==0?-reduction:mode==3?-120.f:mode==2?vu-4.f:vu;}
+        if(section==0&&index==2)return integer(3)==1?-reduction:integer(3)==2?vu-6.f:vu;
+        if(section==0&&index==3&&integer(9)!=1)return integer(9)==0?in:out;
+        if(section==0)return -reduction;
+        return section==1&&index==2&&targets[11]<=.5f?in:out;
+    }
     void configure(const PostNativeBank& bank) noexcept {
         targets=bank.values;targetTrim=dbGain(bank.trimDb);targetLevel=dbGain(bank.levelDb);targetWet=bank.bypass?0.f:1.f;
         if(!ready){v=targets;trim=targetTrim;level=targetLevel;ready=true;updateFilters();}
@@ -200,7 +213,7 @@ struct Model {
     // `key`: the external sidechain frame, used by Console VCA's EXTERNAL SIDE-CHAIN switch.
     std::array<float,2> process(std::array<float,2> dry,int channels,const std::array<float,2>* key=nullptr) noexcept {
         frame();std::array<float,2> x=dry;for(int c=0;c<channels;++c)x[c]*=trim;
-        const float inputPeak=juce::jmax(std::abs(x[0]),channels>1?std::abs(x[1]):0.f);meterInput=db(inputPeak);
+        const float inputPeak=juce::jmax(std::abs(x[0]),channels>1?std::abs(x[1]):0.f);meterInput+=meterPole*(inputPeak-meterInput);
         if(section==0 && index>2) {expansionDynamics(x,channels);}
         else if(section==0) {
             float threshold=-18,ratio=4,attack=.01f,release=.1f,makeup=1,input=1,knee=6;bool compOn=true;float preGain=1;
@@ -240,10 +253,7 @@ struct Model {
         }
         float peak=0;
         for(int c=0;c<channels;++c){x[c]*=level;x[c]=juce::jlimit(-64.f,64.f,std::isfinite(x[c])?x[c]:0.f);x[c]=dry[c]+wet*(x[c]-dry[c]);peak=juce::jmax(peak,std::abs(x[c]));}
-        const float outDb=db(peak);meterOutput=.99f*meterOutput+.01f*outDb;
-        if(section==0&&index>2){if(index==3&&integer(9)==0)meterDb=meterInput;else if(index==3&&integer(9)==2)meterDb=meterOutput;else meterDb=-reduction;}
-        else if(section==0){if(index==0)meterDb=-reduction;else if(index==1){const int mode=integer(6);meterDb=mode==0?-reduction:mode==3?-120.f:meterOutput+18.f-(mode==2?4.f:0.f);}else meterDb=integer(3)==1?-reduction:meterOutput+18.f-(integer(3)==2?6.f:0.f);}
-        else if(section==1&&index==2)meterDb=targets[11]>.5f?meterOutput:meterInput;else meterDb=meterOutput;
+        meterOutput+=meterPole*(peak-meterOutput);
         return x;
     }
 };
@@ -276,7 +286,7 @@ public:
             for(int m=0;m<postNativeModelsPerSection;++m){const float weight=morph[s][m].getNextValue();if(weight>0.f || m==selected){const auto processed=engines[s][m].process(dry,channels,keyed?&frame:nullptr);for(int c=0;c<channels;++c)output[c]+=weight*processed[c];}}
             for(int c=0;c<channels;++c){float value=output[c];if(s==1){preampAlignment.pushSample(c,value);value=preampAlignment.popSample(c);}buffer.setSample(c,n,value);}
         }
-        readings[s]=engines[s][selected].meterDb;reductions[s]=engines[s][selected].reduction;
+        readings[s]=engines[s][selected].meterReading();reductions[s]=engines[s][selected].reduction;
     }
 };
 } // namespace spectralforge

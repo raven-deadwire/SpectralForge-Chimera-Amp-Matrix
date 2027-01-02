@@ -166,10 +166,12 @@ public:
             if(currentModel==2){const int mode=meterChoice(3);if(mode!=1){label=mode==0?"+4 ":"+10 ";unit=" VU";}}
             if(currentModel==3 && meterChoice(9)!=1){label=meterChoice(9)==0?"IN ":"OUT ";unit=" dBFS";}
         }else if(section==1 && currentModel==2)label=meterChoice(11)?"POST ":"INPUT ";
-        const float reading=processor.postNativeMeter(section,slot);
+        // -120 is the empty reading. No compressor reduces that far, so it means 0 dB here.
+        float reading=processor.postNativeMeter(section,slot);if(unit==" dB" && reading<=-120.f)reading=0;
         const auto caption=meterOff?juce::String("METER OFF"):label+juce::String(reading,1)+unit;
         // The arc is a relative indicator. The adjacent readout carries units.
         const float needle=unit==" VU"?(reading+20.f)/23.f:unit==" dB"?(reading+20.f)/20.f:(reading+60.f)/60.f;
+        updateScale(unit==" VU"?"VU":unit==" dB"?"GR":"dBFS");
         updateNeedle(meterOff || !std::isfinite(reading)?-1.f:juce::jlimit(0.f,1.f,needle));
         if(meterText.update(caption))meterLabel.setText(caption,juce::dontSendNotification);
         if(meterUnit.update(unit))meterLabel.setTooltip(unit==" VU"?"Digital VU reference: +4 dBu = -18 dBFS. Hardware meter calibration is not reproduced.":"Live processor meter");
@@ -178,7 +180,7 @@ public:
         if(!detailed) {
             g.setColour(juce::Colour(0xff171b1b).withAlpha(.9f));g.fillRoundedRectangle(getLocalBounds().toFloat(),4);
             constexpr int x=spectralforge::postHardware::faceX;
-            spectralforge::postHardware::rack(g,{x,0,float(getWidth()-x),spectralforge::postHardware::stripHeight},section+7,selectedModel(),compactNeedle);
+            spectralforge::postHardware::rack(g,{x,0,float(getWidth()-x),spectralforge::postHardware::stripHeight},section+7,selectedModel(),compactNeedle,compactScale);
             spectralforge::postHardware::paintRackStatus(g,juce::Colour(0xffc4a678),
                 bypass.getToggleState()?juce::Colour(0xff3a3a34):juce::Colour(0xffa5c1a0));
             return;
@@ -241,7 +243,12 @@ public:
         }
     }
 private:
-    float compactNeedle=-1.f;
+    float compactNeedle=-1.f;const char* compactScale=nullptr;
+    void updateScale(const char* next) {
+        if(detailed || (compactScale!=nullptr && juce::StringRef(compactScale)==juce::StringRef(next)))return;
+        compactScale=next;
+        repaint(spectralforge::postHardware::meter(spectralforge::postHardware::faceX,0,section+7,selectedModel()));
+    }
     void updateNeedle(float value) {
         if(detailed){content.updateNeedle(value);return;}
         if(juce::approximatelyEqual(compactNeedle,value))return;

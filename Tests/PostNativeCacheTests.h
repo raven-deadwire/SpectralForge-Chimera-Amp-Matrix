@@ -1,7 +1,8 @@
 #pragma once
 #include "reference/PostNativeDSPBeforeCache.h"
 
-// Compare complete audio and meter histories, including settled controls,
+// Level meters have VU ballistics since 1.8 and are tested in meterBallistics().
+// Compare complete audio and gain-reduction histories, including settled controls,
 // automation, bypass/model transitions, reset and re-prepare on the same object.
 inline void postNativeCacheParity()
 {
@@ -55,7 +56,7 @@ inline void postNativeCacheParity()
                 {
                     candidate.processSection(a, s, state.sections[s]);
                     reference.processSection(b, s, state.sections[s]);
-                    if (candidate.meter(s) != reference.meter(s) ||
+                    if ((reference.meter(s) == -reference.reduction(s) && candidate.meter(s) != reference.meter(s)) ||
                         candidate.reduction(s) != reference.reduction(s))
                         throw std::runtime_error("POST cache changed meter history");
                     for (int c = 0; c < channels; ++c)
