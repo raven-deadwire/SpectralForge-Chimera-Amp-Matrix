@@ -319,6 +319,7 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     spectralforge::ui::Changed<BoardKey> refreshKey;
     spectralforge::ui::Changed<int> compressorSourceKey;
     spectralforge::ui::Changed<int> reductionKey;
+    std::array<int,capacity> meterKeys{};unsigned timerTicks{};
     static bool isCompressorModel(int model) noexcept {
         return juce::isPositiveAndBelow(model,spectralforge::pedalModelCount)
             && spectralforge::pedalMenuEntries[(size_t)model].kind==spectralforge::PedalMenuKind::compressor;
@@ -327,6 +328,32 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
     float displayedReduction() const noexcept {
         if(!compressorDetailsShowing())return processor.pedalReduction();
         return processor.pedalBoardState().enabled?processor.pedalCompressorReduction(detailedOwner):0.f;
+    }
+    // The gain reduction of the pedal at a board position, 0 dB while it is off.
+    float pedalReductionAt(int position) const noexcept {
+        const auto state=processor.pedalBoardState();
+        return state.enabled?processor.pedalCompressorReduction(state.order[size_t(position)]):0.f;
+    }
+    void refreshReductionMeters() {
+        using namespace spectralforge::pedalStudio;
+        if(!studio || detailedOwner>=0 || !isShowing())return;
+        for(int i=0;i<capacity;++i) {
+            const int model=cards[size_t(i)].modelId;
+            if(!drivePanels::hasReductionMeter(model))continue;
+            const int key=drivePanels::reductionKey(model,pedalReductionAt(i));
+            if(std::exchange(meterKeys[size_t(i)],key)!=key)
+                repaint(project(studioSlotBounds(i),drivePanels::reductionArea(model),model).expanded(2));
+        }
+    }
+    void paintReduction(juce::Graphics& g,int position) const {
+        using namespace spectralforge::pedalStudio;
+        const int model=cards[size_t(position)].modelId;
+        if(!drivePanels::hasReductionMeter(model))return;
+        const auto source=canvas(model),target=project(studioSlotBounds(position),source,model);
+        const juce::Graphics::ScopedSaveState scope(g);
+        g.addTransform(juce::AffineTransform::scale(float(target.getWidth())/float(source.getWidth()),float(target.getHeight())/float(source.getHeight()))
+                           .translated(float(target.getX()),float(target.getY())));
+        drivePanels::reduction(g,model,pedalReductionAt(position));
     }
     static void stylePowerButton(juce::TextButton& button,bool modelPresent,bool bypassed) {
         const bool active=modelPresent&&!bypassed;
@@ -496,7 +523,10 @@ class PedalBoardPanel final : public juce::Component, private juce::Timer {
         detailViewport.setViewPosition(0,0);
         refresh();resized();repaint();
     }
+    // Pedal meters run at 30 Hz, the rest of the board at 10 Hz.
     void timerCallback() override {
+        refreshReductionMeters();
+        if(++timerTicks%3!=0)return;
         refresh(false);
         if(studio && isShowing() && detailedOwner<0)
             for(int i=0;i<capacity;++i)
@@ -757,7 +787,7 @@ public:
         tap.setChangeNotificationOnlyOnRelease(true);
         tap.onValueChange=[this]{if(!syncing)processor.setPedalLowTap(juce::roundToInt(tap.getValue()));};
         notice.setFont(juce::FontOptions(11.f));notice.setText("Drag a pedal to move it. Click its name to choose a model. Double-click a knob for precise entry.",juce::dontSendNotification);
-        startTimerHz(10);refresh();
+        startTimerHz(30);refresh();
     }
     ~PedalBoardPanel() override {stopTimer();for(auto& c:cards)c.model.setLookAndFeel(nullptr);}
     juce::Rectangle<int> studioSlotBounds(int position) const noexcept {
@@ -1141,6 +1171,7 @@ private:
                 g.fillRoundedRectangle(float(r.getCentreX()-width/2),float(r.getBottom()+1),float(width),37,4);
             }
             art.draw(g,r,model);
+            paintReduction(g,i);
             g.setFont(juce::FontOptions(13.f,juce::Font::bold));
             if(model<=0) {
                 g.setColour(juce::Colour(0xffcaba9b));

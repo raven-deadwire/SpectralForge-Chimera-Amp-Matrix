@@ -42,7 +42,9 @@ Nyquist at low sample rates.
 
 Compressor meters read actual applied gain reduction or output. The digital
 VU convention is −18 dBFS = +4 reference; +8 and +10 modes offset that readout by
-4 and 6 dB. It does not establish an interface's physical dBu calibration.
+4 and 6 dB. Input and output levels use VU ballistics: the average of the
+rectified level, 99 % of a step after 300 ms, scaled so that a steady sine reads
+its peak level. It does not establish an interface's physical dBu calibration.
 FET meter OFF smoothly bypasses its processing and blanks the meter, serving
 as a software power proxy. Attack OFF disables compression but preserves the
 amplifier path. Blue Channel's POST INSERT switch changes input/output metering;

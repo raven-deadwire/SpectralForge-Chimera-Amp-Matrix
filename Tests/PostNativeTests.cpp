@@ -53,9 +53,43 @@ void spatialControls() {
     }
     std::cout<<"PASS spatial POST: 12 models, "<<count<<" controls\n";
 }
+// A steady tone must hold every level meter still and read its peak level at
+// any pitch; a step follows the 300 ms of a VU meter; silence empties it.
+void meterBallistics() {
+    struct Case{const char* name;int section,model,control;float choice,offset;};
+    const Case cases[]{{"FET +4",0,1,6,1,18},{"FET +8",0,1,6,2,14},{"Optical +4",0,2,3,0,18},{"Optical +10",0,2,3,2,12},
+        {"Polar Press IN",0,3,9,0,0},{"Polar Press OUT",0,3,9,2,0},{"Blue Channel INPUT",1,2,11,0,0},{"Blue Channel POST",1,2,11,1,0},{"Discrete Lift",1,3,-1,0,0},{"EQ",2,0,-1,0,0}};
+    for(double rate:{44100.,96000.})for(const auto& c:cases)for(double hz:{41.2,82.4,1000.}) {
+        constexpr int size=64;PostNativeDSP dsp;dsp.prepare({rate,size,2});auto state=defaultPostNativeState();
+        state.sections[c.section].selected=c.model;auto& bank=state.sections[c.section].banks[c.model];bank.bypass=false;
+        if(c.control>=0)bank.values[c.control]=c.choice;
+        juce::AudioBuffer<float> b(2,size);long n=0;
+        const auto run=[&](double seconds,double amplitude,double* lo,double* hi,double* peak) {
+            for(const long end=n+long(seconds*rate);n<end;) {
+                for(int i=0;i<size;++i,++n){const float x=float(amplitude*std::sin(2*juce::MathConstants<double>::pi*hz*n/rate));b.setSample(0,i,x);b.setSample(1,i,x);}
+                dsp.processSection(b,c.section,state.sections[c.section]);
+                if(lo!=nullptr){*lo=std::min(*lo,double(dsp.meter(c.section)));*hi=std::max(*hi,double(dsp.meter(c.section)));*peak=std::max(*peak,double(b.getMagnitude(0,0,size)));}
+            }
+        };
+        const bool input=std::string(c.name).find("IN")!=std::string::npos;
+        run(3,.125,nullptr,nullptr,nullptr);double lo=999,hi=-999,peak=0;run(1,.125,&lo,&hi,&peak);
+        const double level=input?-18.06:20*std::log10(peak);
+        check(hi-lo<1.,std::string("Level meter shakes on a steady tone: ")+c.name);
+        check(std::abs((hi+lo)/2-c.offset-level)<1.,std::string("Level meter misreads a steady tone: ")+c.name);
+        if(input) {
+            run(.3,1.25,nullptr,nullptr,nullptr);const double after=dsp.meter(c.section);
+            check(std::abs(after-1.94)<1.,std::string("Level meter does not settle in 300 ms: ")+c.name);
+            run(.05,0,nullptr,nullptr,nullptr);check(dsp.meter(c.section)>-15.,std::string("Level meter drops at once: ")+c.name);
+        }
+        run(2,0,nullptr,nullptr,nullptr);
+        check(dsp.meter(c.section)-c.offset<-60,std::string("Level meter does not empty: ")+c.name);
+    }
+    std::cout<<"PASS level meters: steady tones at 41, 82 and 1000 Hz hold within 1 dB of their level\n";
+}
 }
 int main(){try{
     postNativeCacheParity();
+    meterBallistics();
     spatialControls();
     // Model controls may share words with utility controls. Every generated
     // host ID, including disabled hardware controls, must remain independent.

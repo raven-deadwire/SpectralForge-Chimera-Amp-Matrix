@@ -351,6 +351,33 @@ void checkRackWindow(ChimeraProcessor& processor,juce::Component& editor,int fir
     require(visible==4 && up && down && up->isEnabled()==(first>0) && down->isEnabled()==(first+4<position),
             "POST must show four consecutive rows and stop at the first and last visible block");
 }
+// A rack meter is empty before audio, reads the passing level whichever engine
+// plays, and empties again after the signal stops.
+void rackMeters() {
+    auto p=make();
+    for(int slot=0;slot<postSlotCount;++slot)for(int s=0;s<3;++s)require(p->postNativeMeter(s,slot)<=-120,"A rack meter shows a level before audio");
+    set(*p,"mode",0);set(*p,"ampon1",0);set(*p,"cab1",0);
+    for(const bool native:{true,false}) {
+        for(int s=1;s<3;++s)set(*p,postNativeModeID(s),native?1.f:0.f);
+        for(double amplitude:{.25,.0625}) {
+            run(*p,1000,amplitude);
+            for(int slot=0;slot<postSlotCount;++slot)for(int s=1;s<3;++s) {
+                const float reading=p->postNativeMeter(s,slot);
+                require(std::abs(reading-db(amplitude))<1.5,"Rack meter does not follow the signal: slot "+std::to_string(slot+1)+" section "+std::to_string(s)+" native "+std::to_string(native)+" reads "+std::to_string(reading));
+            }
+        }
+        run(*p,1000,0);
+        for(int slot=0;slot<postSlotCount;++slot)for(int s=1;s<3;++s)require(p->postNativeMeter(s,slot)<-60,"Rack meter keeps a stale level in silence");
+    }
+    // A second rack that stops playing must not keep its last reading.
+    for(int s=1;s<3;++s){set(*p,postSlotID(1,postNativeModeID(s)),1);set(*p,postSlotID(1,postNativeBypassID(s,0)),0);}
+    run(*p,1000,.25);
+    for(int s=1;s<3;++s)set(*p,postSlotID(1,postNativeBypassID(s,0)),1);
+    run(*p,1000,0);
+    for(int s=1;s<3;++s)require(p->postNativeMeter(s,1)<-60,"A switched-off second rack keeps a stale level");
+    std::cout<<"PASS rack meters follow the signal in four racks with the native and the released engine\n";
+}
+
 void postPageDrag() {
     auto p=make();auto editor=std::make_unique<ChimeraEditor>(*p);editor->setSize(1180,780);
     // Edge scrolling runs only while the editor is actually on screen.
@@ -358,7 +385,12 @@ void postPageDrag() {
     juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
     // Open the POST page through the compact signal path, as a user would.
     auto* path=findType<SignalPathView>(*editor);require(path!=nullptr && path->buttonFor("post")!=nullptr,"Compact signal path or its POST block missing");
-    path->buttonFor("post")->triggerClick();juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+    path->buttonFor("post")->triggerClick();
+    // A busy runner can take longer than one short wait to open the page.
+    for(int i=0;i<100;++i) {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+        if(auto* layer=findID(*editor,"postRackDrag");layer!=nullptr && layer->isVisible())break;
+    }
     auto* overlay=dynamic_cast<postRack::Overlay*>(findID(*editor,"postRackDrag"));
     auto* dynamicsRow=findID(*editor,"postNativePanel0");auto* eqRow=findID(*editor,"postNativePanel2");
     require(overlay!=nullptr && overlay->isVisible() && dynamicsRow!=nullptr && eqRow!=nullptr,"POST page drag layer or rack rows missing");
@@ -1196,7 +1228,7 @@ void reverbDecay() {
 }
 int main() {
     juce::ScopedJuceInitialiser_GUI init;
-    try {model();postParallelTests::run();rigMixerTests::run();toneRegion();postRegion();clickSafe();recallAndUndo();staleInput();pathAndCommands();dragging();postPageDrag();keyDelay();
+    try {model();postParallelTests::run();rigMixerTests::run();toneRegion();postRegion();clickSafe();recallAndUndo();staleInput();pathAndCommands();dragging();rackMeters();postPageDrag();keyDelay();
         secondSlotsBank();secondSlotsOldState();secondSlotsIndependent();secondSlotsBypass();secondSlotsLatency();secondSlotsOrder();secondSlotsState();secondSlotsPage();
         extraSlotsBank();extraSlotsAudio();extraSlotsOldState();extraSlotsAdd();extraSlotsPage();
         reverbControlsBank();reverbControlsAudio();reverbControlsState();reverbShape();reverbDecay();reverbShapeMore();reverbCharacter();reverbShimmer();reverbKey();reverbDraw();reverbKeyMidi();reverbKeyAuto();}

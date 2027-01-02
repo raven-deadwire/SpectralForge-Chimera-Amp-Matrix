@@ -137,7 +137,7 @@ inline void logo(G& g,int family,int model,Box plate,C ink) {
 
 // Chassis and components deliberately share the same placement data. The
 // readouts are updated only from the selected live processor bank.
-inline void rack(juce::Graphics& g,juce::Rectangle<float> r,int family,int model,float amount) {
+inline void rack(juce::Graphics& g,juce::Rectangle<float> r,int family,int model,float amount,const char* scale=nullptr) {
     using C=juce::Colour;
     const auto native=outboardFamily(family);
     model=juce::jlimit(0,(native?postNativeModelsPerSection:effectSelectableCount(family))-1,model);
@@ -160,7 +160,7 @@ inline void rack(juce::Graphics& g,juce::Rectangle<float> r,int family,int model
         silkscreen::logo(g,family,model,s.title.toFloat(),ink);
     }
     const float db=juce::Decibels::gainToDecibels(amount,-60.f);
-    stripMeter::paint(g,s,id,native?amount:juce::jlimit(0.f,1.f,(db+60.f)/60.f));
+    stripMeter::paint(g,s,id,native?amount:juce::jlimit(0.f,1.f,(db+60.f)/60.f),scale);
     if(!native && g.clipRegionIntersects(s.meter)) {
         g.setColour(stripMeter::phosphor(s.instrument));g.setFont(juce::FontOptions(11.5f,juce::Font::bold));
         g.drawText(juce::String(db,1)+" dBFS",

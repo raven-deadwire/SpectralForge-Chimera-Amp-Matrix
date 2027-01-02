@@ -52,6 +52,8 @@ ChimeraProcessor::ChimeraProcessor(const spectralforge::beta::Metadata& metadata
                                       .withOutput("Synth",juce::AudioChannelSet::stereo(),false)),
       betaClock(clock), betaLifecycle(metadata,clock(),tester.valid), testerHolder(tester.valid ? tester.name : juce::String{})
 {
+    for(auto& meter:nativePostMeters)meter.store(-120.f);
+    for(auto& slot:nativePostMetersExtra)for(auto& meter:slot)meter.store(-120.f);
     originalCabParameters.bind(state);
     toneEQ.bind(state,0);finalEQ.bind(state,1);
     dynamics.bind(state);multiband.bind(state);saturation.bind(state);filterModulation.bind(state);creative.bind(state);synth.bind(state);postFX.setCreative(&creative);deesser.bind(state);
@@ -213,7 +215,7 @@ void ChimeraProcessor::prepareToPlay(double sr,int block)
     hostBypass.prepare(postFX.latency()*spectralforge::postSlotCount+engine.latency()
         +juce::jmax(preFX.latency(true),pedalBoard.maximumLatency()+preFX.transpose.latency()));
     preReduction.store(0);postReduction.store(0);for(auto& meter:postPeaks)meter.store(0);for(auto& slot:postPeaksExtra)for(auto& meter:slot)meter.store(0);
-    for(auto& meter:nativePostMeters)meter.store(0);for(auto& slot:nativePostMetersExtra)for(auto& meter:slot)meter.store(0);
+    for(auto& meter:nativePostMeters)meter.store(-120.f);for(auto& slot:nativePostMetersExtra)for(auto& meter:slot)meter.store(-120.f);
     std::array<int,3> sources{};
     for(int i=0;i<3;++i) sources[i]=(int)laneParameters[i][16]->load();
     for(int i=0;i<3;++i) engine.cabinet(i).secondMic()->requestedSource.store(int(cabPanelParameters[i][9]->load()));
@@ -690,11 +692,16 @@ void ChimeraProcessor::process(juce::AudioBuffer<float>& buffer)
     postReduction.store(postFX.compressorReduction());
     reverbKeysFound[0].store(postFX.reverbKeyFound());for(int e=0;e<postExtraSlots;++e)reverbKeysFound[(size_t)e+1].store(postFXExtra[(size_t)e].reverbKeyFound());
     reverbShapePositions[0].store(postFX.reverbShapePosition());for(int e=0;e<postExtraSlots;++e)reverbShapePositions[(size_t)e+1].store(postFXExtra[(size_t)e].reverbShapePosition());
-    for(int section=0;section<3;++section)nativePostMeters[(size_t)section].store(postFX.nativeMeter(section));
-    for(int e=0;e<postExtraSlots;++e)for(int section=0;section<3;++section)nativePostMetersExtra[(size_t)e][(size_t)section].store(postFXExtra[(size_t)e].nativeMeter(section));
     for(size_t i=0;i<postPeaks.size();++i){
         postPeaks[i].store(juce::jmax(postFX.stagePeaks[i],postPeaks[i].load()*meterDecay));
         for(int e=0;e<postExtraSlots;++e)postPeaksExtra[(size_t)e][i].store(juce::jmax(postFXExtra[(size_t)e].stagePeaks[i],postPeaksExtra[(size_t)e][i].load()*meterDecay));}
+    // Without its native engine a preamp or EQ meter reads the signal passing the rack.
+    const auto nativeReading=[](const spectralforge::PostFXChain& rack,const auto& peaks,int section) {
+        if(rack.nativeMeterRuns(section))return rack.nativeMeter(section);
+        return section==0?-120.f:juce::Decibels::gainToDecibels(peaks[(size_t)section].load(),-120.f);
+    };
+    for(int section=0;section<3;++section)nativePostMeters[(size_t)section].store(nativeReading(postFX,postPeaks,section));
+    for(int e=0;e<postExtraSlots;++e)for(int section=0;section<3;++section)nativePostMetersExtra[(size_t)e][(size_t)section].store(nativeReading(postFXExtra[(size_t)e],postPeaksExtra[(size_t)e],section));
     utilities.process(buffer,tempoMeter.load(),extras[doublerOn]->load()>.5f,extras[doublerTime]->load(),extras[metronome]->load()>.5f,restartClick.exchange(false));
     finalEQ.process(buffer);
     tuningMute.setTargetValue(value(tunerOn)>.5f && value(tunerMute)>.5f ? 0.f : 1.f);
@@ -1949,7 +1956,7 @@ void ChimeraProcessor::processPostRack(juce::AudioBuffer<float>& buffer,const sp
             const int block=execution.slots[size_t(position)];
             const int rack=postBlockSlot(block),module=postBlockSection(block);
             auto& chain=rack==0?postFX:postFXExtra[size_t(rack-1)];
-            if(rack>0 && module==postPreampModule && !preampExtraActive[size_t(rack-1)]){chain.sleep(module);previous=block;continue;}
+            if(rack>0 && module==postPreampModule && !preampExtraActive[size_t(rack-1)]){chain.sleep(module,branch);previous=block;continue;}
             const auto* key=preamps==0?externalKey:postKeyDelayed[size_t(preamps-1)];
             chain.processModule(branch,rack==0?fx:extra[size_t(rack-1)],module,key,module==postCreativeModule && previous==postBlock(postDelayModule,rack));
             if(module==postPreampModule)++preamps;

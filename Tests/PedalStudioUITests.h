@@ -642,6 +642,50 @@ inline void captureGallery(ChimeraProcessor& p,ChimeraEditor& editor,PedalBoardP
         signalPathTests::capture(editor,directory,"PRE-models-"+juce::String(first).paddedLeft('0',2));
     }
 }
+// Reduction lamps and VU windows must follow the signal: still at rest, moving
+// under compression, and back after the pedal is switched off.
+inline void checkReductionMeters(ChimeraProcessor& p,ChimeraEditor& editor,PedalBoardPanel& board,const juce::File& directory) {
+    using namespace spectralforge::pedalStudio;
+    require(drivePanels::reductionSteps(0)==0 && drivePanels::reductionSteps(5.1f)==5 && drivePanels::reductionSteps(30)==10
+            && drivePanels::reductionAngle(0)>drivePanels::reductionAngle(1) && drivePanels::reductionAngle(1)>drivePanels::reductionAngle(20),
+            "Pedal reduction scale is not monotonic");
+    const auto order=p.pedalBoardState().order;constexpr std::array<int,3> models{6,9,10};
+    for(int i=0;i<spectralforge::pedalBoardCapacity;++i)p.setPedalModel(order[size_t(i)],i<int(models.size())?models[size_t(i)]:0);
+    for(size_t i=0;i<models.size();++i)set(p,spectralforge::pedalBypassID(order[i],models[i]),0);
+    const auto key=[&](size_t i){return drivePanels::reductionKey(models[i],p.pedalCompressorReduction(order[i]));};
+    const auto picture=[&](size_t i) {
+        const auto area=project(board.studioSlotBounds(int(i)),drivePanels::reductionArea(models[i]),models[i]);
+        juce::Image image(juce::Image::RGB,area.getWidth(),area.getHeight(),true,juce::SoftwareImageType{});
+        juce::Graphics g(image);g.setOrigin(-area.getX(),-area.getY());board.paint(g);return image;
+    };
+    const auto differs=[](const juce::Image& a,const juce::Image& b) {
+        int count=0;
+        for(int y=0;y<a.getHeight();++y)for(int x=0;x<a.getWidth();++x)count+=a.getPixelAt(x,y)!=b.getPixelAt(x,y);
+        return count;
+    };
+    juce::AudioBuffer<float> b(2,256);juce::MidiBuffer midi;long n=0;
+    const auto play=[&](float amplitude,int blocks) {
+        for(int k=0;k<blocks;++k) {
+            for(int i=0;i<256;++i,++n){const float x=amplitude*float(std::sin(2*juce::MathConstants<double>::pi*110*double(n)/48000));b.setSample(0,i,x);b.setSample(1,i,x);}
+            p.processBlock(b,midi);
+        }
+    };
+    require(dispatchUntilNative([&]{for(int i=0;i<3;++i)if(find<PedalSelector>(board,"boardModelAt"+juce::String(i))->getSelectedId()!=models[size_t(i)]+1)return false;return true;}),
+            "Reduction meter pedals did not appear");
+    play(0,400);settle(150);
+    std::array<juce::Image,3> rest;std::array<int,3> restKey{};
+    for(size_t i=0;i<3;++i){rest[i]=picture(i);restKey[i]=key(i);require(restKey[i]==drivePanels::reductionKey(models[i],0),"Pedal reports reduction in silence");}
+    play(.9f,400);settle(150);
+    for(size_t i=0;i<3;++i) {
+        std::cout<<"PRE reduction meter model "<<models[i]<<": "<<p.pedalCompressorReduction(order[i])<<" dB, "<<differs(rest[i],picture(i))<<" pixels moved\n";
+        require(key(i)!=restKey[i] && differs(rest[i],picture(i))>3,"Pedal reduction meter does not move with the signal");
+    }
+    signalPathTests::capture(editor,directory,"PRE-reduction-meters");
+    for(size_t i=0;i<3;++i)set(p,spectralforge::pedalBypassID(order[i],models[i]),1);
+    play(.9f,400);settle(150);
+    for(size_t i=0;i<3;++i)require(key(i)==restKey[i] && differs(rest[i],picture(i))==0,"Bypassed pedal still shows reduction");
+    std::cout<<"PASS PRE reduction meters follow the signal\n";
+}
 inline void run(const juce::File& directory) {
     checkMotifs();
     signalPathTests::Writes writes;
@@ -1013,6 +1057,7 @@ inline void run(const juce::File& directory) {
     selectStudioView(editor,!editor.isStudio());settle(60);require(!board->isStudio(),"Mixer thumbnails were not shown");
     press("boardPage1");checkAllFaces(p,*board);
     selectStudioView(editor,!editor.isStudio());settle(60);captureGallery(p,editor,*board,directory);
+    checkReductionMeters(p,editor,*board,directory);
     std::cout<<"PASS PRE studio: 59049 fixed-grid layouts, full and compact treadles, four scales, mixer paging, details, navigation isolation, pedal edits, serial insertion and parallel swap\n";
 }
 }

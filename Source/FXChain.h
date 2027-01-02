@@ -153,7 +153,7 @@ public:
 class PostFXChain {
     DynamicsModule compressor;ColourModule preamp;ConsoleEQ eq;
     PostNativeDSP native;juce::AudioBuffer<float> transition;
-    std::array<juce::SmoothedValue<float>,3> nativeMix;std::array<bool,3> nativeReady{};
+    std::array<juce::SmoothedValue<float>,3> nativeMix;std::array<bool,3> nativeReady{},nativeRuns{};
     float busReduction{};
     DynamicsAnalysis* analysis{};
     template<class Legacy> void processRack(juce::AudioBuffer<float>& buffer,int section,const FXState& state,Legacy&& legacy) {
@@ -161,6 +161,7 @@ class PostFXChain {
         const bool useNative=state.postNative.sections[section].nativeEnabled || state.postNative.sections[section].selected>=postNativeReleasedModelsPerSection;
         const int requestedSource=analysis?analysis->postNativeSource.load(std::memory_order_relaxed):-1;
         DynamicsAnalysis::Scope capture(section==0 && (requestedSource<0 || requestedSource==int(useNative))?analysis:nullptr,DynamicsStage::postCompressor,buffer);
+        nativeRuns[size_t(section)]=useNative;
         auto& mix=nativeMix[section];
         if(!nativeReady[section]) {mix.setCurrentAndTargetValue(useNative?1.f:0.f);nativeReady[section]=true;}else mix.setTargetValue(useNative?1.f:0.f);
         if(!mix.isSmoothing()) {if(useNative)native.processSection(buffer,section,state.postNative.sections[section]);else legacy(buffer);}
@@ -193,6 +194,8 @@ public:
     std::array<float,6> stagePeaks{};
     float compressorReduction() const {return busReduction;}
     float nativeMeter(int section) const {return native.meter(section);}
+    // False while the released module plays or the section is idle: its meter would be stale.
+    bool nativeMeterRuns(int section) const noexcept {return nativeRuns[size_t(juce::jlimit(0,2,section))];}
     float reverbShapePosition() const noexcept {return space.shapePosition();}
     int reverbKeyFound() const noexcept {return space.keyFound();}
     // `delayed`: the key delayed by the preamp's latency, for POST dynamics
@@ -201,7 +204,7 @@ public:
     void prepare(const juce::dsp::ProcessSpec& spec) {compressor.prepare(spec);preamp.prepare(spec);eq.prepare(spec);modulation.prepare(spec);echo.prepare(spec);space.prepare(spec);native.prepare(spec,preamp.latency());transition.setSize((int)spec.numChannels,(int)spec.maximumBlockSize);for(auto& mix:nativeMix){mix.reset(spec.sampleRate,.02);mix.setCurrentAndTargetValue(0);}nativeReady={};busReduction=0;stagePeaks={};holdSamples=juce::jmax(1,int(spec.sampleRate*.1));hold={};}
     int latency() const {return preamp.latency();}
     std::array<const juce::AudioBuffer<float>*,2> keys{};
-    void reset() {compressor.reset();preamp.reset();eq.reset();modulation.reset();echo.reset();space.reset();native.reset();nativeReady={};busReduction=0;stagePeaks={};hold={};}
+    void reset() {compressor.reset();preamp.reset();eq.reset();modulation.reset();echo.reset();space.reset();native.reset();nativeReady={};nativeRuns={};busReduction=0;stagePeaks={};hold={};}
     // Whether a section is switched on: the native engine's selected bank
     // when it plays, else the released module's switch. CREATIVE manages
     // itself (off and settled costs nothing).
@@ -221,7 +224,12 @@ public:
     }
     // Marks a section idle now (the processor stops the second preamp only at
     // an order-switch silence); it is reset when it runs again.
-    void sleep(int module) noexcept {if(module>=0 && module<postModuleCount)hold[(size_t)module]=0;}
+    // Its meter reads the passing signal, like any other idle section.
+    void sleep(int module,const juce::AudioBuffer<float>& passing) noexcept {
+        if(module<0 || module>=postModuleCount)return;
+        hold[(size_t)module]=0;
+        if(module<3){nativeRuns[(size_t)module]=false;stagePeaks[(size_t)module]=passing.getMagnitude(0,passing.getNumSamples());}
+    }
     // Whether `module` processes this block (always, except an idle second slot).
     bool runs(const FXState& state,int module) const noexcept {return !skipsIdle || module==postCreativeModule || engaged(state,module) || hold[(size_t)module]>0;}
     // Runs one module. `key`: the sidechain key for POST dynamics (already
@@ -234,6 +242,7 @@ public:
             if(engaged(state,module)){if(left==0)resetModule(module);left=holdSamples;}
             else if(left>0)left=juce::jmax(0,left-buffer.getNumSamples());
             else {   // idle: untouched, no cost; the meter reads the passing signal
+                if(module<3)nativeRuns[size_t(module)]=false;
                 const int stage=module<postCreativeModule?module:5;if(module!=postCreativeModule)peak(stage);return;
             }
         }
